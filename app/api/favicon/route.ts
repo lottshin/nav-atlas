@@ -9,6 +9,8 @@ import { listKnownFaviconSourcesForLink, resolveKnownFaviconSource } from "@/lib
 export const runtime = "nodejs";
 const FILE_METADATA_RETRY_WINDOW_MS = 12 * 60 * 60 * 1000;
 
+const FAVICON_RESPONSE_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox";
+
 function buildCacheControl(stale: boolean) {
   if (stale) {
     return "public, max-age=3600, stale-while-revalidate=86400";
@@ -17,19 +19,23 @@ function buildCacheControl(stale: boolean) {
   return "public, max-age=2592000, stale-while-revalidate=86400";
 }
 
-async function tryRefreshFileModeMetadata(linkId: string, candidate: number, currentSource: string) {
-  if (getStorageMode() !== "file" || candidate !== 0) {
-    return null;
+async function shouldRefreshFileModeMetadata(linkId: string) {
+  if (getStorageMode() !== "file") {
+    return false;
   }
 
   const metadata = (await getMetadataMapForLinks([linkId])).get(linkId) ?? null;
   const lastFetchedAt = Date.parse(metadata?.lastFetchedAt ?? "");
-  const shouldAttemptRefresh =
+
+  return (
     !metadata ||
     metadata.fetchStatus === "idle" ||
-    (metadata.fetchStatus === "error" && (!Number.isFinite(lastFetchedAt) || Date.now() - lastFetchedAt > FILE_METADATA_RETRY_WINDOW_MS));
+    (metadata.fetchStatus === "error" && (!Number.isFinite(lastFetchedAt) || Date.now() - lastFetchedAt > FILE_METADATA_RETRY_WINDOW_MS))
+  );
+}
 
-  if (!shouldAttemptRefresh) {
+async function tryRefreshFileModeMetadata(linkId: string, shouldCheckPrimary: boolean, currentSource: string) {
+  if (!shouldCheckPrimary || !(await shouldRefreshFileModeMetadata(linkId))) {
     return null;
   }
 
@@ -39,7 +45,7 @@ async function tryRefreshFileModeMetadata(linkId: string, candidate: number, cur
     return null;
   }
 
-  const refreshedSource = await resolveKnownFaviconSource(linkId, candidate);
+  const refreshedSource = await resolveKnownFaviconSource(linkId, 0);
   if (!refreshedSource || refreshedSource === currentSource) {
     return null;
   }
@@ -50,13 +56,43 @@ async function tryRefreshFileModeMetadata(linkId: string, candidate: number, cur
   };
 }
 
+async function resolveAllowedFaviconSource(linkId: string, candidate: number, requestedSource: string) {
+  const knownSources = await listKnownFaviconSourcesForLink(linkId);
+  if (!knownSources.length) {
+    return { source: null, isPrimaryCandidate: false };
+  }
+
+  if (requestedSource) {
+    const matchedIndex = knownSources.indexOf(requestedSource);
+    if (matchedIndex === -1) {
+      return { source: null, isPrimaryCandidate: false };
+    }
+
+    return {
+      source: requestedSource,
+      isPrimaryCandidate: matchedIndex === 0
+    };
+  }
+
+  if (!Number.isInteger(candidate) || candidate < 0) {
+    return { source: null, isPrimaryCandidate: false };
+  }
+
+  return {
+    source: knownSources[candidate] ?? null,
+    isPrimaryCandidate: candidate === 0
+  };
+}
+
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const linkId = searchParams.get("linkId")?.trim() ?? "";
   const sourceParam = searchParams.get("source")?.trim() ?? "";
-  const candidate = Number.parseInt(searchParams.get("candidate") ?? "", 10);
+  const candidateParam = searchParams.get("candidate");
+  const candidate = candidateParam !== null ? Number.parseInt(candidateParam, 10) : -1;
+  const hasValidCandidate = Number.isInteger(candidate) && candidate >= 0;
 
-  if (!sourceParam && (!linkId || !Number.isInteger(candidate) || candidate < 0)) {
+  if (!linkId || (!sourceParam && !hasValidCandidate)) {
     return NextResponse.json(
       {
         ok: false,
@@ -66,7 +102,7 @@ export async function GET(request: Request) {
     );
   }
 
-  const source = sourceParam || (await resolveKnownFaviconSource(linkId, candidate));
+  const { source, isPrimaryCandidate } = await resolveAllowedFaviconSource(linkId, candidate, sourceParam);
   if (!source) {
     return NextResponse.json(
       {
@@ -78,7 +114,7 @@ export async function GET(request: Request) {
   }
 
   const result = await resolveCachedFavicon(source);
-  const refreshed = !sourceParam && result.kind !== "hit" ? await tryRefreshFileModeMetadata(linkId, candidate, source) : null;
+  const refreshed = result.kind !== "hit" ? await tryRefreshFileModeMetadata(linkId, isPrimaryCandidate, source) : null;
   const finalSource = refreshed?.source ?? source;
   const finalResult = refreshed?.result ?? result;
 
@@ -86,12 +122,13 @@ export async function GET(request: Request) {
     return NextResponse.json(
       {
         ok: false,
-        message: finalResult.error || "Favicon not available."
+        message: "Favicon not available."
       },
       {
         status: 404,
         headers: {
-          "Cache-Control": "public, max-age=3600"
+          "Cache-Control": "public, max-age=3600",
+          "X-Content-Type-Options": "nosniff"
         }
       }
     );
@@ -99,14 +136,14 @@ export async function GET(request: Request) {
 
   const payload = new Uint8Array(finalResult.body.byteLength);
   payload.set(finalResult.body);
-  if (linkId) {
-    void rememberPreferredFaviconSource(linkId, finalSource);
-  }
+  void rememberPreferredFaviconSource(linkId, finalSource);
 
   return new NextResponse(payload, {
     status: 200,
     headers: {
       "Content-Type": finalResult.contentType,
+      "Content-Security-Policy": FAVICON_RESPONSE_CSP,
+      "X-Content-Type-Options": "nosniff",
       "Cache-Control": buildCacheControl(finalResult.stale),
       "X-Favicon-Cache": finalResult.stale ? "stale-hit" : refreshed ? "refreshed-hit" : "hit"
     }
@@ -126,7 +163,7 @@ export async function POST(request: Request) {
   const candidate = typeof body?.candidate === "number" ? Math.trunc(body.candidate) : -1;
   const requestedSource = typeof body?.source === "string" ? body.source.trim() : "";
 
-  if (!linkId || candidate < 0) {
+  if (!linkId || (!requestedSource && candidate < 0)) {
     return NextResponse.json(
       {
         ok: false,
@@ -136,24 +173,8 @@ export async function POST(request: Request) {
     );
   }
 
-  let source = await resolveKnownFaviconSource(linkId, candidate);
-  if (requestedSource) {
-    const knownSources = await listKnownFaviconSourcesForLink(linkId);
-    if (knownSources.includes(requestedSource)) {
-      source = requestedSource;
-    }
-  }
-
-  if (getStorageMode() === "file" && candidate === 0) {
-    try {
-      await refreshLinkMetadata(linkId);
-      if (!requestedSource) {
-        source = (await resolveKnownFaviconSource(linkId, candidate)) ?? source;
-      }
-    } catch {
-      // Ignore warm refresh failures and fall back to the current source.
-    }
-  }
+  const resolved = await resolveAllowedFaviconSource(linkId, candidate, requestedSource);
+  let source = resolved.source;
 
   if (!source) {
     return NextResponse.json(
@@ -165,6 +186,17 @@ export async function POST(request: Request) {
     );
   }
 
+  if (resolved.isPrimaryCandidate && (await shouldRefreshFileModeMetadata(linkId))) {
+    try {
+      await refreshLinkMetadata(linkId);
+      if (!requestedSource) {
+        source = (await resolveKnownFaviconSource(linkId, 0)) ?? source;
+      }
+    } catch {
+      // Ignore warm refresh failures and fall back to the current source.
+    }
+  }
+
   const result = await warmCachedFavicon(source);
   if (result.kind === "hit") {
     void rememberPreferredFaviconSource(linkId, source);
@@ -174,12 +206,13 @@ export async function POST(request: Request) {
     {
       ok: result.kind === "hit",
       stale: result.kind === "hit" ? result.stale : false,
-      message: result.kind === "hit" ? "Favicon warmed." : result.error || "Warm attempt skipped."
+      message: result.kind === "hit" ? "Favicon warmed." : "Warm attempt skipped."
     },
     {
       status: 200,
       headers: {
-        "Cache-Control": "no-store"
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
       }
     }
   );

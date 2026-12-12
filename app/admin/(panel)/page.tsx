@@ -3,6 +3,7 @@ import Link from "next/link";
 import { getAdminIntlLocale } from "@/lib/admin-locale";
 import { getAdminLocale } from "@/lib/admin-locale-server";
 import { getAdminOverviewPageData } from "@/lib/queries";
+import { toSafeHref } from "@/lib/url-safety";
 import { getDomain } from "@/lib/utils";
 
 function formatDateLabel(value: string, locale: "zh" | "en") {
@@ -112,7 +113,7 @@ export default async function AdminOverviewPage() {
           <div className="admin-stack-list">
             {featuredLinks.length ? (
               featuredLinks.map((link) => (
-                <a key={link.id} href={link.url} target="_blank" rel="noreferrer" className="admin-stack-item">
+                <a key={link.id} href={toSafeHref(link.url)} target="_blank" rel="noopener noreferrer" className="admin-stack-item">
                   <div className="admin-stack-topline">
                     <span className="admin-stack-title">{link.title}</span>
                     <span className="admin-record-count">{link.categoryName}</span>

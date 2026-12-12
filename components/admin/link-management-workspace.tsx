@@ -28,6 +28,7 @@ import type {
   TagRecord
 } from "@/lib/types";
 import { ADMIN_FEATURED_CATEGORY_FILTER } from "@/lib/types";
+import { toSafeHref } from "@/lib/url-safety";
 import { getDomain } from "@/lib/utils";
 
 type LinkManagementWorkspaceProps = {
@@ -640,7 +641,7 @@ export function LinkManagementWorkspace({
                               </SubmitButton>
                             </form>
                           ) : null}
-                          <a href={link.url} target="_blank" rel="noreferrer" className="section-link" aria-label={isZh ? `打开 ${link.title}` : `Open ${link.title}`}>
+                          <a href={toSafeHref(link.url)} target="_blank" rel="noopener noreferrer" className="section-link" aria-label={isZh ? `打开 ${link.title}` : `Open ${link.title}`}>
                             <ArrowUpRightIcon className="admin-inline-icon" />
                           </a>
                         </div>

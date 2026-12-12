@@ -1,3 +1,5 @@
+import { isHttpUrl, isSafeIconInput } from "@/lib/url-safety";
+
 export type ImportPreviewItem = {
   title: string;
   url: string;
@@ -44,10 +46,13 @@ export function parseJsonImportText(text: string): ImportPreviewItem[] {
       }
 
       const source = item as Record<string, unknown>;
-      const url = typeof source.url === "string" ? source.url : "";
-      if (!url) {
+      const url = typeof source.url === "string" ? source.url.trim() : "";
+      if (!url || !isHttpUrl(url)) {
         return null;
       }
+
+      const rawIcon = typeof source.icon === "string" ? source.icon.trim() : "";
+      const icon = isSafeIconInput(rawIcon) ? rawIcon : "";
 
       const sourceCategory =
         (typeof source.categoryName === "string" && source.categoryName) ||
@@ -62,7 +67,7 @@ export function parseJsonImportText(text: string): ImportPreviewItem[] {
           fallbackTitle(url),
         url,
         description: typeof source.description === "string" ? source.description : "",
-        icon: typeof source.icon === "string" ? source.icon : "",
+        icon,
         sourceCategory,
         sortOrder: typeof source.sortOrder === "number" ? source.sortOrder : index + 1
       };
@@ -84,7 +89,8 @@ export function parseBookmarksHtmlText(text: string): ImportPreviewItem[] {
       continue;
     }
 
-    if (!href) {
+    const normalizedHref = decodeHtml(href).trim();
+    if (!normalizedHref || !isHttpUrl(normalizedHref)) {
       continue;
     }
 
@@ -92,8 +98,8 @@ export function parseBookmarksHtmlText(text: string): ImportPreviewItem[] {
     const descriptionMatch = attrs.match(/description="([^"]*)"/i);
 
     items.push({
-      title: decodeHtml(stripTags(title)).trim() || fallbackTitle(href),
-      url: href,
+      title: decodeHtml(stripTags(title)).trim() || fallbackTitle(normalizedHref),
+      url: normalizedHref,
       description: descriptionMatch ? decodeHtml(descriptionMatch[1]).trim() : "",
       icon: "",
       sourceCategory: currentCategory || "Bookmarks",

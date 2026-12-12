@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { safeEqualSecret } from "@/lib/auth-env";
 import { cleanupFaviconCache } from "@/lib/favicon-cache";
 
 export const runtime = "nodejs";
@@ -14,10 +15,10 @@ function isAuthorized(request: Request) {
   const headerValue = request.headers.get("x-job-runner-secret")?.trim();
   const bearerValue = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim();
 
-  return headerValue === configuredSecret || bearerValue === configuredSecret;
+  return safeEqualSecret(headerValue, configuredSecret) || safeEqualSecret(bearerValue, configuredSecret);
 }
 
-async function handleCleanup(request: Request) {
+export async function POST(request: Request) {
   if (!isAuthorized(request)) {
     return NextResponse.json(
       {
@@ -35,12 +36,4 @@ async function handleCleanup(request: Request) {
     ranAt: new Date().toISOString(),
     summary
   });
-}
-
-export async function GET(request: Request) {
-  return handleCleanup(request);
-}
-
-export async function POST(request: Request) {
-  return handleCleanup(request);
 }

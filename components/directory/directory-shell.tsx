@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useId, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
@@ -19,6 +19,7 @@ import type {
   SearchFacetCounts,
   SiteSettingsRecord
 } from "@/lib/types";
+import { toSafeHref } from "@/lib/url-safety";
 
 type DirectoryPageKind = "home" | "category" | "tag" | "collection" | "view" | "search";
 
@@ -610,9 +611,9 @@ export function DirectoryShell({ categories, settings, commandItems, lensShortcu
                     {page.links.map((link) => (
                       <a
                         key={link.id}
-                        href={link.url}
+                        href={toSafeHref(link.url)}
                         target="_blank"
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                         className={`listing-card ${link.featured ? "is-featured" : ""}`}
                       >
                         <div className="listing-icon">

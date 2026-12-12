@@ -61,6 +61,7 @@ import type {
   UpdateSettingsInput,
   UpdateTagInput
 } from "@/lib/types";
+import { isHttpUrl, isSafeIconInput } from "@/lib/url-safety";
 import { DEFAULT_SETTINGS, resolveSecondaryEntrySource, safeTrim } from "@/lib/utils";
 
 async function requireAdmin() {
@@ -93,9 +94,13 @@ function parseSelectedIds(value: FormDataEntryValue | null) {
 }
 
 function assertUrl(value: string) {
-  try {
-    new URL(value);
-  } catch {
+  if (!isHttpUrl(value)) {
+    throw new Error("Invalid URL");
+  }
+}
+
+function assertSafeIcon(value: string) {
+  if (!isSafeIconInput(value)) {
     throw new Error("Invalid URL");
   }
 }
@@ -531,6 +536,7 @@ export async function saveLinkAction(_previousState: SaveLinkActionState, formDa
     }
 
     assertUrl(baseInput.url);
+    assertSafeIcon(baseInput.icon);
 
     if (id) {
       const input: UpdateLinkInput = { id, ...baseInput };
@@ -812,7 +818,10 @@ export async function applyImportBatchAction(formData: FormData) {
     throw new Error("No valid import items provided");
   }
 
-  normalizedItems.forEach((item) => assertUrl(item.url));
+  normalizedItems.forEach((item) => {
+    assertUrl(item.url);
+    assertSafeIcon(item.icon);
+  });
 
   const importResult = await importLinksBatch({
     items: normalizedItems,

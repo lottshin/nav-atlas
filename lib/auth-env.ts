@@ -1,3 +1,5 @@
+import { createHash, timingSafeEqual } from "node:crypto";
+
 import { isProductionBuild, requireEnv } from "@/lib/env";
 
 const buildPlaceholders = {
@@ -29,4 +31,14 @@ export function getAdminPassword() {
 
 export function getAuthSecret() {
   return readAuthEnv("AUTH_SECRET");
+}
+
+export function safeEqualSecret(candidate: string | null | undefined, expected: string): boolean {
+  if (typeof candidate !== "string") {
+    return false;
+  }
+
+  const candidateDigest = createHash("sha256").update(candidate, "utf8").digest();
+  const expectedDigest = createHash("sha256").update(expected, "utf8").digest();
+  return timingSafeEqual(candidateDigest, expectedDigest);
 }

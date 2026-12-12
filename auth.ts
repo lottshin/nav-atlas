@@ -1,7 +1,7 @@
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 
-import { getAdminPassword, getAdminUsername, getAuthSecret } from "@/lib/auth-env";
+import { getAdminPassword, getAdminUsername, getAuthSecret, safeEqualSecret } from "@/lib/auth-env";
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
   secret: getAuthSecret(),
@@ -22,8 +22,13 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       authorize(credentials) {
         const adminUsername = getAdminUsername();
         const adminPassword = getAdminPassword();
+        const username = typeof credentials?.username === "string" ? credentials.username : "";
+        const password = typeof credentials?.password === "string" ? credentials.password : "";
 
-        if (credentials?.username === adminUsername && credentials?.password === adminPassword) {
+        const usernameMatches = safeEqualSecret(username, adminUsername);
+        const passwordMatches = safeEqualSecret(password, adminPassword);
+
+        if (usernameMatches && passwordMatches) {
           return {
             id: "admin",
             name: adminUsername

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { safeEqualSecret } from "@/lib/auth-env";
 import { getStorageMode, getTaskRunnerBatchLimit } from "@/lib/env";
 import { runPendingJobs } from "@/lib/job-runner";
 
@@ -13,10 +14,10 @@ function isAuthorized(request: Request) {
   const headerValue = request.headers.get("x-job-runner-secret")?.trim();
   const bearerValue = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim();
 
-  return headerValue === configuredSecret || bearerValue === configuredSecret;
+  return safeEqualSecret(headerValue, configuredSecret) || safeEqualSecret(bearerValue, configuredSecret);
 }
 
-async function handleRun(request: Request) {
+export async function POST(request: Request) {
   if (getStorageMode() !== "database") {
     return NextResponse.json(
       {
@@ -48,12 +49,4 @@ async function handleRun(request: Request) {
     attemptedAt: new Date().toISOString(),
     summary
   });
-}
-
-export async function GET(request: Request) {
-  return handleRun(request);
-}
-
-export async function POST(request: Request) {
-  return handleRun(request);
 }

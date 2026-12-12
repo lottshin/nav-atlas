@@ -3,6 +3,7 @@ import "server-only";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 
+import { writeFileAtomic } from "@/lib/atomic-fs";
 import { isRemoteFaviconSource } from "@/lib/favicon-sources";
 
 const FAVICON_PREFERENCES_PATH = path.join(process.cwd(), "data", "favicon-preferences.json");
@@ -10,10 +11,6 @@ const FAVICON_PREFERENCES_PATH = path.join(process.cwd(), "data", "favicon-prefe
 type FaviconPreferenceMap = Record<string, string>;
 
 let writeQueue = Promise.resolve();
-
-async function ensurePreferencesDir() {
-  await fs.mkdir(path.dirname(FAVICON_PREFERENCES_PATH), { recursive: true });
-}
 
 async function readPreferences(): Promise<FaviconPreferenceMap> {
   try {
@@ -32,8 +29,7 @@ async function readPreferences(): Promise<FaviconPreferenceMap> {
 }
 
 async function writePreferences(preferences: FaviconPreferenceMap) {
-  await ensurePreferencesDir();
-  await fs.writeFile(FAVICON_PREFERENCES_PATH, JSON.stringify(preferences, null, 2), "utf8");
+  await writeFileAtomic(FAVICON_PREFERENCES_PATH, JSON.stringify(preferences, null, 2), "utf8");
 }
 
 export async function getPreferredFaviconSource(linkId: string) {

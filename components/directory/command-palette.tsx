@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import {
@@ -16,6 +16,7 @@ import {
   SunIcon
 } from "@/components/icons";
 import type { CommandItemRecord } from "@/lib/types";
+import { toSafeHttpUrl } from "@/lib/url-safety";
 
 type CommandPaletteProps = {
   open: boolean;
@@ -76,6 +77,31 @@ export function CommandPalette({ open, items, theme, onClose, onToggleTheme }: C
     return merged.filter((item) => `${item.label} ${item.hint} ${item.kind}`.toLowerCase().includes(keyword));
   }, [actionItems, items, query]);
 
+  const activate = useCallback(
+    (item: CommandItemRecord) => {
+      if (item.action === "theme") {
+        onToggleTheme();
+        onClose();
+        return;
+      }
+
+      if (isNavigationItem(item) && item.href) {
+        router.push(item.href);
+        onClose();
+        return;
+      }
+
+      if (item.kind === "link" && item.href) {
+        const safeUrl = toSafeHttpUrl(item.href);
+        if (safeUrl) {
+          window.open(safeUrl, "_blank", "noopener,noreferrer");
+        }
+        onClose();
+      }
+    },
+    [onClose, onToggleTheme, router]
+  );
+
   useEffect(() => {
     if (!open) {
       return;
@@ -84,6 +110,10 @@ export function CommandPalette({ open, items, theme, onClose, onToggleTheme }: C
     setQuery("");
     setSelectedIndex(0);
   }, [open]);
+
+  useEffect(() => {
+    setSelectedIndex(0);
+  }, [query]);
 
   useEffect(() => {
     if (!open) {
@@ -109,26 +139,7 @@ export function CommandPalette({ open, items, theme, onClose, onToggleTheme }: C
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [filteredItems, open, selectedIndex]);
-
-  const activate = (item: CommandItemRecord) => {
-    if (item.action === "theme") {
-      onToggleTheme();
-      onClose();
-      return;
-    }
-
-    if (isNavigationItem(item) && item.href) {
-      router.push(item.href);
-      onClose();
-      return;
-    }
-
-    if (item.kind === "link" && item.href) {
-      window.open(item.href, "_blank", "noopener,noreferrer");
-      onClose();
-    }
-  };
+  }, [activate, filteredItems, open, selectedIndex]);
 
   if (!open) {
     return null;

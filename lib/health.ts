@@ -1,5 +1,6 @@
 import "server-only";
 
+import { fetchSafeRemote, readResponseTextWithLimit } from "@/lib/ssrf-guard";
 import type { LinkCheckState, LinkRecord, LinkStatus } from "@/lib/types";
 import { getFaviconFallback, nowIso } from "@/lib/utils";
 
@@ -19,6 +20,7 @@ export const HEALTH_STALE_DAYS = 7;
 export const HEALTH_STALE_WINDOW_MS = HEALTH_STALE_DAYS * 24 * 60 * 60 * 1000;
 
 const REQUEST_TIMEOUT_MS = 8000;
+const HEALTH_MAX_HTML_BYTES = 2 * 1024 * 1024;
 
 function createAbortSignal(timeoutMs: number) {
   const controller = new AbortController();
@@ -62,16 +64,16 @@ async function fetchWithTimeout(url: string, init?: RequestInit) {
   const { signal, cleanup } = createAbortSignal(REQUEST_TIMEOUT_MS);
 
   try {
-    return await fetch(url, {
+    const { response } = await fetchSafeRemote(url, {
       ...init,
       signal,
       cache: "no-store",
-      redirect: "follow",
       headers: {
         Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         ...(init?.headers ?? {})
       }
     });
+    return response;
   } finally {
     cleanup();
   }
@@ -82,6 +84,7 @@ async function checkMainPage(url: string) {
   const contentType = response.headers.get("content-type") ?? "";
 
   if (!response.ok) {
+    await response.body?.cancel().catch(() => undefined);
     return {
       httpStatus: response.status,
       titleStatus: "error" as const,
@@ -90,6 +93,7 @@ async function checkMainPage(url: string) {
   }
 
   if (!/text\/html|application\/xhtml\+xml/i.test(contentType)) {
+    await response.body?.cancel().catch(() => undefined);
     return {
       httpStatus: response.status,
       titleStatus: "idle" as const,
@@ -97,7 +101,7 @@ async function checkMainPage(url: string) {
     };
   }
 
-  const html = await response.text();
+  const html = await readResponseTextWithLimit(response, HEALTH_MAX_HTML_BYTES);
   const title = extractTitle(html);
 
   return {
@@ -124,6 +128,7 @@ async function checkFavicon(url: string, preferredFaviconUrl: string | null) {
         Accept: "image/*,*/*;q=0.8"
       }
     });
+    await response.body?.cancel().catch(() => undefined);
 
     if (response.ok) {
       return {
@@ -143,6 +148,7 @@ async function checkFavicon(url: string, preferredFaviconUrl: string | null) {
         Accept: "image/*,*/*;q=0.8"
       }
     });
+    await response.body?.cancel().catch(() => undefined);
 
     return {
       faviconUrl,

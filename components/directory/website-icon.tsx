@@ -35,17 +35,16 @@ function buildPreferredSources(input: { url: string; icon: string; iconUrl?: str
   return [...prioritizeWithinGroup(explicitSources, preferredSource), ...prioritizeWithinGroup(fallbackSources, preferredSource)];
 }
 
-function toRenderableFaviconSource(value: string, linkId?: string) {
+function toRenderableFaviconSource(value: string, linkId: string, candidate: number) {
   if (!isRemoteFaviconSource(value)) {
     return value;
   }
 
   const params = new URLSearchParams({
+    linkId,
+    candidate: String(candidate),
     source: value
   });
-  if (linkId) {
-    params.set("linkId", linkId);
-  }
 
   return `/api/favicon?${params.toString()}`;
 }
@@ -68,7 +67,11 @@ export function WebsiteIcon({ linkId, url, icon, iconUrl, faviconUrl, preferredS
 
   const currentSource = sources[currentIndex];
   const canUseProxy = Boolean(linkId && currentSource && isRemoteFaviconSource(currentSource));
-  const renderSource = currentSource ? (isRemoteFaviconSource(currentSource) && !usingDirectRemoteFallback ? toRenderableFaviconSource(currentSource, linkId) : currentSource) : null;
+  const renderSource = currentSource
+    ? canUseProxy && linkId && !usingDirectRemoteFallback
+      ? toRenderableFaviconSource(currentSource, linkId, currentIndex)
+      : currentSource
+    : null;
 
   const warmCachedSource = useCallback(() => {
     if (!linkId || !currentSource || !isRemoteFaviconSource(currentSource) || !usingDirectRemoteFallback) {

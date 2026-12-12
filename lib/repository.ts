@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 
+import { writeFileAtomic } from "@/lib/atomic-fs";
 import { resolveCategoryIcon } from "@/lib/category-icons";
 import { prisma } from "@/lib/prisma";
 import type {
@@ -138,8 +139,7 @@ async function readLocalStore(): Promise<DirectoryStore> {
 }
 
 async function writeLocalStore(store: DirectoryStore) {
-  await ensureLocalStoreDir();
-  await fs.writeFile(LOCAL_STORE_PATH, JSON.stringify(ensureDirectoryStore(store), null, 2), "utf8");
+  await writeFileAtomic(LOCAL_STORE_PATH, JSON.stringify(ensureDirectoryStore(store), null, 2), "utf8");
 }
 
 async function mutateLocalStore<T>(mutator: (draft: DirectoryStore) => Promise<T> | T): Promise<T> {

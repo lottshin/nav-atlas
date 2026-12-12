@@ -1,6 +1,8 @@
 import { DirectoryShell } from "@/components/directory/directory-shell";
 import { getHomePageData } from "@/lib/queries";
 
+export const dynamic = "force-dynamic";
+
 export default async function HomePage() {
   const { categories, settings, featuredLinks, commandItems, lensShortcuts, secondaryEntryQuote } = await getHomePageData();
 

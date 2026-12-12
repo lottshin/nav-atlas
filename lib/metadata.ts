@@ -8,6 +8,7 @@ import { getLinkMetadataRecords, getLinkRecords, upsertLocalLinkMetadataRecord }
 import type { LinkMetadataRecord, MetadataFetchStatus } from "@/lib/types";
 import { getFaviconFallback } from "@/lib/utils";
 import { requireAdvancedDirectory } from "@/lib/feature-guard";
+import { fetchSafeRemote, readResponseTextWithLimit } from "@/lib/ssrf-guard";
 import { enqueueJob, enqueueSearchReindex } from "@/lib/tasks";
 
 type MetadataPayload = {
@@ -20,6 +21,7 @@ type MetadataPayload = {
 };
 
 const METADATA_REQUEST_TIMEOUT_MS = 12_000;
+const METADATA_MAX_HTML_BYTES = 2 * 1024 * 1024;
 const BROWSERISH_USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36";
 
@@ -187,22 +189,26 @@ function resolveMetadataUrl(value: string | null, baseUrl: string) {
 
 async function fetchMetadataDocument(targetUrl: string) {
   const { signal, cleanup } = createAbortSignal(METADATA_REQUEST_TIMEOUT_MS);
-  const response = await fetch(targetUrl, {
-    cache: "no-store",
-    redirect: "follow",
-    signal,
-    headers: buildMetadataRequestHeaders()
-  }).finally(cleanup);
+  try {
+    const { response, finalUrl } = await fetchSafeRemote(targetUrl, {
+      cache: "no-store",
+      signal,
+      headers: buildMetadataRequestHeaders()
+    });
 
-  if (!response.ok) {
-    throw new Error(`Metadata request returned HTTP ${response.status}`);
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new Error(`Metadata request returned HTTP ${response.status}`);
+    }
+
+    const html = await readResponseTextWithLimit(response, METADATA_MAX_HTML_BYTES);
+    return {
+      finalUrl,
+      html
+    };
+  } finally {
+    cleanup();
   }
-
-  const html = await response.text();
-  return {
-    response,
-    html
-  };
 }
 
 function resolveFetchStatus(value: string): MetadataFetchStatus {
@@ -327,11 +333,11 @@ export async function refreshLinkMetadata(linkId: string) {
   }
 
   try {
-    let response: Response;
+    let finalUrl: string;
     let html: string;
 
     try {
-      ({ response, html } = await fetchMetadataDocument(link.url));
+      ({ finalUrl, html } = await fetchMetadataDocument(link.url));
     } catch (error) {
       const origin = (() => {
         try {
@@ -345,12 +351,12 @@ export async function refreshLinkMetadata(linkId: string) {
         throw error;
       }
 
-      ({ response, html } = await fetchMetadataDocument(origin));
+      ({ finalUrl, html } = await fetchMetadataDocument(origin));
     }
 
     const extracted = extractMetadataFromHtml(html);
     const fallbackFavicon = link.faviconUrl || getFaviconFallback(link.url);
-    const resolvedBaseUrl = response.url || link.url;
+    const resolvedBaseUrl = finalUrl || link.url;
     const canonicalUrl = resolveMetadataUrl(extracted.canonicalUrl, resolvedBaseUrl);
     const faviconUrl = resolveMetadataUrl(extracted.faviconUrl, resolvedBaseUrl) || fallbackFavicon;
     const ogImageUrl = resolveMetadataUrl(extracted.ogImageUrl, resolvedBaseUrl);

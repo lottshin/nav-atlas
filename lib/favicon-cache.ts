@@ -4,7 +4,9 @@ import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 
+import { writeFileAtomic } from "@/lib/atomic-fs";
 import { listKnownRemoteFaviconSources } from "@/lib/favicon-route";
+import { fetchSafeRemote, PayloadTooLargeError, readResponseBytesWithLimit } from "@/lib/ssrf-guard";
 
 const FAVICON_CACHE_DIR = path.join(process.cwd(), "data", "favicon-cache");
 const FAVICON_FETCH_TIMEOUT_MS = 8000;
@@ -117,8 +119,7 @@ async function readMeta(cacheKey: string) {
 }
 
 async function writeMeta(cacheKey: string, meta: FaviconCacheMeta) {
-  await ensureCacheDir();
-  await fs.writeFile(getMetaPath(cacheKey), JSON.stringify(meta, null, 2), "utf8");
+  await writeFileAtomic(getMetaPath(cacheKey), JSON.stringify(meta, null, 2), "utf8");
 }
 
 async function removeDataFile(fileName: string | null) {
@@ -173,36 +174,24 @@ async function fetchRemoteFavicon(source: string, cacheKey: string, staleMeta?: 
   const { signal, cleanup } = createAbortSignal(FAVICON_FETCH_TIMEOUT_MS);
 
   try {
-    let refererOrigin = "";
-    try {
-      const parsed = new URL(source);
-      refererOrigin = parsed.origin;
-    } catch {
-      refererOrigin = "";
-    }
-
-    const response = await fetch(source, {
+    const { response } = await fetchSafeRemote(source, {
       signal,
       cache: "no-store",
-      redirect: "follow",
-      headers: {
+      headers: (targetUrl) => ({
         Accept: "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
         "Accept-Language": "zh-CN,zh;q=0.9,en-US;q=0.8,en;q=0.7",
-        ...(refererOrigin
-          ? {
-              Referer: `${refererOrigin}/`,
-              Origin: refererOrigin
-            }
-          : {}),
+        Referer: `${targetUrl.origin}/`,
+        Origin: targetUrl.origin,
         "Sec-Fetch-Dest": "image",
         "Sec-Fetch-Mode": "no-cors",
         "Sec-Fetch-Site": "same-site",
         "User-Agent":
           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36"
-      }
+      })
     });
 
     if (!response.ok) {
+      await response.body?.cancel().catch(() => undefined);
       const fetchedAt = new Date().toISOString();
       await writeMeta(
         cacheKey,
@@ -234,6 +223,7 @@ async function fetchRemoteFavicon(source: string, cacheKey: string, staleMeta?: 
 
     const contentType = normalizeContentType(response.headers.get("content-type"));
     if (!contentType) {
+      await response.body?.cancel().catch(() => undefined);
       const fetchedAt = new Date().toISOString();
       await writeMeta(
         cacheKey,
@@ -263,42 +253,46 @@ async function fetchRemoteFavicon(source: string, cacheKey: string, staleMeta?: 
       };
     }
 
-    const body = Buffer.from(await response.arrayBuffer());
-    if (body.byteLength > FAVICON_MAX_BYTES) {
-      const fetchedAt = new Date().toISOString();
-      await writeMeta(
-        cacheKey,
-        staleMeta?.status === "ok" && staleMeta.fileName && staleMeta.contentType
-          ? {
-              ...staleMeta,
-              source,
-              lastAttemptedAt: fetchedAt,
-              error: "Favicon exceeds size limit"
-            }
-          : {
-              source,
-              fetchedAt,
-              lastAttemptedAt: fetchedAt,
-              status: "error",
-              contentType: null,
-              fileName: null,
-              error: "Favicon exceeds size limit"
-            }
-      );
+    let body: Buffer;
+    try {
+      body = await readResponseBytesWithLimit(response, FAVICON_MAX_BYTES);
+    } catch (error) {
+      if (error instanceof PayloadTooLargeError) {
+        const fetchedAt = new Date().toISOString();
+        await writeMeta(
+          cacheKey,
+          staleMeta?.status === "ok" && staleMeta.fileName && staleMeta.contentType
+            ? {
+                ...staleMeta,
+                source,
+                lastAttemptedAt: fetchedAt,
+                error: "Favicon exceeds size limit"
+              }
+            : {
+                source,
+                fetchedAt,
+                lastAttemptedAt: fetchedAt,
+                status: "error",
+                contentType: null,
+                fileName: null,
+                error: "Favicon exceeds size limit"
+              }
+        );
 
-      return {
-        kind: "miss",
-        fetchedAt,
-        stale: false,
-        error: "Favicon exceeds size limit"
-      };
+        return {
+          kind: "miss",
+          fetchedAt,
+          stale: false,
+          error: "Favicon exceeds size limit"
+        };
+      }
+      throw error;
     }
 
     const fetchedAt = new Date().toISOString();
     const fileName = `${cacheKey}.bin`;
 
-    await ensureCacheDir();
-    await fs.writeFile(getDataPath(fileName), body);
+    await writeFileAtomic(getDataPath(fileName), body);
     await writeMeta(cacheKey, {
       source,
       fetchedAt,
