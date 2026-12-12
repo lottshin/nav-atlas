@@ -7,6 +7,11 @@ coverage
 *.log
 data
 docs
+design-system
+tests
+.github
+*.md
+homepage-light.png
 tmp*
 .git
 .gitignore

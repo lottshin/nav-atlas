@@ -3,6 +3,8 @@ import type { Metadata } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 
 import { ThemeSync } from "@/components/theme/theme-sync";
+import { getSettings } from "@/lib/repository";
+import { DEFAULT_SETTINGS } from "@/lib/utils";
 import "@/styles/globals.css";
 
 const inter = Inter({
@@ -28,54 +30,66 @@ function resolveMetadataBase() {
   }
 }
 
-const metadataBase = resolveMetadataBase();
+export async function generateMetadata(): Promise<Metadata> {
+  const metadataBase = resolveMetadataBase();
+  let settings = DEFAULT_SETTINGS;
 
-export const metadata: Metadata = {
-  title: "Nav Atlas",
-  description: "按分类浏览 AI、设计、影视与高频工具网站。",
-  applicationName: "Nav Atlas",
-  ...(metadataBase ? { metadataBase } : {}),
-  manifest: "/manifest.webmanifest",
-  icons: {
-    icon: [
-      {
-        url: "/icon.svg",
-        type: "image/svg+xml"
-      },
-      {
-        url: "/favicon.ico"
-      }
-    ],
-    shortcut: ["/favicon.ico"],
-    apple: [
-      {
-        url: "/apple-icon.png",
-        sizes: "180x180",
-        type: "image/png"
-      }
-    ]
-  },
-  openGraph: {
-    title: "Nav Atlas",
-    description: "按分类浏览 AI、设计、影视与高频工具网站。",
-    type: "website",
-    siteName: "Nav Atlas",
-    images: [
-      {
-        url: "/opengraph-image.png",
-        width: 1200,
-        height: 630,
-        alt: "Nav Atlas 默认分享图"
-      }
-    ]
-  },
-  twitter: {
-    card: "summary",
-    title: "Nav Atlas",
-    description: "按分类浏览 AI、设计、影视与高频工具网站。",
-    images: ["/twitter-image.png"]
+  try {
+    settings = await getSettings();
+  } catch {
+    settings = DEFAULT_SETTINGS;
   }
-};
+
+  const title = settings.siteName?.trim() || DEFAULT_SETTINGS.siteName;
+  const description = settings.heroSubtitle?.trim() || DEFAULT_SETTINGS.heroSubtitle;
+
+  return {
+    title,
+    description,
+    applicationName: title,
+    ...(metadataBase ? { metadataBase } : {}),
+    manifest: "/manifest.webmanifest",
+    icons: {
+      icon: [
+        {
+          url: "/icon.svg",
+          type: "image/svg+xml"
+        },
+        {
+          url: "/favicon.ico"
+        }
+      ],
+      shortcut: ["/favicon.ico"],
+      apple: [
+        {
+          url: "/apple-icon.png",
+          sizes: "180x180",
+          type: "image/png"
+        }
+      ]
+    },
+    openGraph: {
+      title,
+      description,
+      type: "website",
+      siteName: title,
+      images: [
+        {
+          url: "/opengraph-image.png",
+          width: 1200,
+          height: 630,
+          alt: `${title} 默认分享图`
+        }
+      ]
+    },
+    twitter: {
+      card: "summary",
+      title,
+      description,
+      images: ["/twitter-image.png"]
+    }
+  };
+}
 
 const themeScript = `
   (function () {
