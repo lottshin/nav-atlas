@@ -19,6 +19,7 @@ export type Guide = {
   introEn: string;
   items: GuideItem[];
   published: boolean;
+  featured?: boolean;
   createdAt: string;
   updatedAt: string;
 };
@@ -106,7 +107,7 @@ export async function saveGuide(input: Guide, intent: GuideIntent): Promise<Guid
     }
     const now = new Date(Math.max(Date.now(), previous ? Date.parse(previous.draft.updatedAt) + 1 : 0)).toISOString();
     const draft: Guide = {
-      id, title, titleEn, intro, introEn, slug, items, createdAt: previous?.draft.createdAt ?? now,
+      id, title, titleEn, intro, introEn, slug, items, featured: input.featured === true, createdAt: previous?.draft.createdAt ?? now,
       updatedAt: now, published: intent === "publish" || intent === "draft" && !!previous?.live
     };
     const live = intent === "publish" ? draft : intent === "withdraw" ? null : previous?.live ?? null;

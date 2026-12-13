@@ -45,7 +45,19 @@ export async function DirectoryShell({ data, title, categoryStart }: {
   const picks = searchResult ? initial.category || initial.tag || initial.collection || title
     ? [] : directoryWindow(featured, serials, 0, maxPageSize).rows
     : seed.rows.filter(site => site.featured);
-  const hasGuides = !searchResult && (await getPublishedGuides(catalog)).length > 0;
+  const published = await getPublishedGuides(catalog);
+  const featuredGuides = initial.category || initial.tag || initial.collection || title
+    ? [] : published.filter(guide => guide.featured);
+  const artById = featuredGuides.length ? new Map(catalog.map(site => [site.id, site])) : null;
+  // Only send the visible excerpt and the first illustration, never the draft or the full article.
+  const guides = featuredGuides.map(guide => {
+    const first = artById?.get(guide.items[0]?.linkId);
+    return {
+      slug: guide.slug, title: guide.title, titleEn: guide.titleEn, count: guide.items.length,
+      intro: Array.from(guide.intro).slice(0, 160).join(""), introEn: Array.from(guide.introEn).slice(0, 240).join(""),
+      art: first && { title: first.displayTitle, url: first.url, category: first.categoryName }
+    };
+  });
   return (
     <DirectoryDesk
       key={JSON.stringify([initial, title, categoryStart])}
@@ -62,7 +74,8 @@ export async function DirectoryShell({ data, title, categoryStart }: {
       siteCount={all.total}
       picks={picks}
       pickCount={featured.total}
-      hasGuides={hasGuides}
+      hasGuides={published.length > 0}
+      guides={guides}
       title={title}
     >
       {!searchResult && <Suspense fallback={null}><Colophon settings={settings} /></Suspense>}

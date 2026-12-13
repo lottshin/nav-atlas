@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import studio from "@/components/admin/studio.module.css";
+import { GuideBanner } from "@/components/directory/guide-banner";
 import { GuideArticle } from "@/components/guides/guide-article";
 import { englishCategory, englishTitle } from "@/lib/directory-english";
 import type { Guide, GuideEntry, GuideIntent, GuideSite } from "@/lib/guides";
@@ -13,6 +14,7 @@ import css from "./editor.module.css";
 
 type Props = {
   current?: GuideEntry;
+  hasLiveSites: boolean;
   selected: GuideSite[];
   suggestions: GuideSite[];
   categories: { id: string; name: string }[];
@@ -24,7 +26,7 @@ const empty: Guide = {
   createdAt: "", updatedAt: "", published: false
 };
 
-export function Editor({ current, selected, suggestions, categories, en }: Props) {
+export function Editor({ current, hasLiveSites, selected, suggestions, categories, en }: Props) {
   const router = useRouter();
   const t = (zh: string, english: string) => en ? english : zh;
   const [saved, setSaved] = useState(current);
@@ -34,16 +36,31 @@ export function Editor({ current, selected, suggestions, categories, en }: Props
   const [notice, setNotice] = useState("");
   const [error, setError] = useState(false);
   const [preview, setPreview] = useState(false);
+  const [banner, setBanner] = useState(false);
   const [previewEn, setPreviewEn] = useState(en);
   const [search, setSearch] = useState("");
   const [options, setOptions] = useState(suggestions);
   const [searchFailed, setSearchFailed] = useState(false);
   const [confirmWithdraw, setConfirmWithdraw] = useState(false);
   const used = useMemo(() => new Set(draft.items.map(item => item.linkId)), [draft.items]);
-  const dirty = JSON.stringify(draft) !== JSON.stringify(saved?.draft ?? empty);
+  // Older drafts have no featured field; toggling on and back off is not an edit.
+  const dirty = JSON.stringify({ featured: false, ...draft }) !== JSON.stringify({ featured: false, ...(saved?.draft ?? empty) });
   const available = options.filter(site => !used.has(site.id));
   const missing = draft.items.some(item => !sites.has(item.linkId));
+  const first = sites.get(draft.items[0]?.linkId);
+  const live = saved?.live;
+  const publicNow = live && (live.updatedAt !== current?.live?.updatedAt || hasLiveSites);
+  const onHomepage = Boolean(publicNow && live?.featured);
+  const featureText = !live
+    ? draft.featured ? t("发布后，专题会优先出现在首页轮播中。", "This guide will appear first in the homepage carousel when published.")
+      : t("开启并发布后，专题会出现在首页轮播中。", "Enable and publish to feature this guide in the homepage carousel.")
+    : onHomepage
+      ? draft.featured ? t("正在首页展示。保存草稿不会改变公开内容。", "Featured now. Draft edits stay private.")
+        : t("仍在首页展示，更新发布后才会移出轮播。", "Still featured until you publish your edits.")
+      : draft.featured ? t("更新发布后会加入首页轮播。", "Publish edits to add this guide to the homepage.")
+        : t("仅出现在专题列表中。更新发布后生效。", "Listed in Guides only. Changes apply on publication.");
   const messages: Record<string, string> = {
+    locked: t("已发布的专题不能直接更改网址。", "Unpublish before changing the address."),
     title: t("请填写专题标题。", "Enter a title."),
     duplicate: t("网址已被使用，请在更多选项中换一个。", "This address is taken. Change it under Options."),
     slug: t("网址只支持英文字母、数字和短横线。", "Use letters, numbers and hyphens for the address."),
@@ -120,7 +137,7 @@ export function Editor({ current, selected, suggestions, categories, en }: Props
         <h1>{preview ? t("预览专题", "Preview") : draft.id ? t("编辑专题", "Edit guide") : t("新建专题", "New guide")}</h1>
       </div>
       <div className={css.actions}>
-        <button className={studio.secondary} onClick={() => setPreview(!preview)}>
+        <button className={studio.secondary} onClick={() => { setBanner(false); setPreview(!preview); }}>
           {preview ? t("继续编辑", "Back to editor") : t("预览", "Preview")}
         </button>
         <button disabled={pending} className={studio.secondary} onClick={() => save("draft")}>{t("保存草稿", "Save draft")}</button>
@@ -130,12 +147,17 @@ export function Editor({ current, selected, suggestions, categories, en }: Props
       </div>
     </div>
     <div className={css.feedback} role="status" data-error={error && !!notice}>
-      {pending ? t("正在保存…", "Saving…") : notice || (dirty ? t("有未保存的修改", "Unsaved changes") :
-        saved?.live ? (saved.draft.updatedAt === saved.live.updatedAt ? t("已发布", "Published") :
+      <div className={css.status}>
+        <span data-state={onHomepage ? "featured" : publicNow ? "live" : "draft"}>
+          {onHomepage ? t("首页展示中", "Featured") : publicNow ? t("已公开", "Live") : t("未公开", "Private")}
+        </span>
+        {pending ? t("正在保存…", "Saving…") : notice || (dirty ? t("有未保存的修改", "Unsaved changes") :
+        live ? (!publicNow ? t("所有站点均已移除。", "No listed sites remain.") : saved?.draft.updatedAt === live.updatedAt ? t("内容已同步", "Up to date") :
           t("公开版保持原样，当前为未发布的改动。", "The live version has not changed.")) :
           t("仅自己可见，发布后访客才能阅读。", "Only published guides are public."))}
-      {saved?.live && <div className={css.actions}>
-        <Link target="_blank" href={"/guides/" + saved.live.slug}>{t("查看公开版", "View live")} ↗</Link>
+      </div>
+      {live && <div className={css.actions}>
+        {publicNow && <Link target="_blank" rel="noopener" href={"/guides/" + live.slug}>{t("查看公开版", "View live")} ↗</Link>}
         {confirmWithdraw ? <>
           <button disabled={pending} onClick={() => save("withdraw")}>{t("确认撤下并存为草稿", "Confirm unpublish")}</button>
           <button onClick={() => setConfirmWithdraw(false)}>{t("取消", "Cancel")}</button>
@@ -144,8 +166,25 @@ export function Editor({ current, selected, suggestions, categories, en }: Props
     </div>
     {missing && <p className={css.error}>{messages.missing}</p>}
     {preview ? <div className={css.preview}>
-      <button className={studio.secondary} onClick={() => setPreviewEn(!previewEn)}>{previewEn ? "中文" : "EN"}</button>
-      <GuideArticle guide={draft} sites={sites} en={previewEn} />
+      <div className={css.toolbar}>
+        <div role="group" aria-label={t("预览位置", "Preview layout")}>
+          <button aria-pressed={!banner} onClick={() => setBanner(false)}>{t("专题正文", "Article")}</button>
+          <button aria-pressed={banner} onClick={() => setBanner(true)}>{t("首页横幅", "Banner")}</button>
+        </div>
+        <div role="group" aria-label={t("预览语言", "Preview language")}>
+          <button aria-pressed={!previewEn} onClick={() => setPreviewEn(false)}>中文</button>
+          <button aria-pressed={previewEn} onClick={() => setPreviewEn(true)}>EN</button>
+        </div>
+      </div>
+      {banner ? <>
+        <GuideBanner guide={{
+          ...draft,
+          count: draft.items.filter(item => sites.has(item.linkId)).length,
+          art: first ? { title: first.title, url: first.url, category: categories.find(c => c.id === first.categoryId)?.name } : undefined
+        }} english={previewEn} />
+        <p className={studio.tip}>{draft.featured || onHomepage ? featureText :
+          t("仅预览效果。要放到首页，请在编辑时开启「首页精选」并发布。", "Preview only. Enable Featured in the editor and publish to show this banner.")}</p>
+      </> : <GuideArticle guide={draft} sites={sites} en={previewEn} />}
     </div> : <fieldset className={css.layout} disabled={pending}>
       <div className={css.content}>
         <div className={studio.paper}>
@@ -158,6 +197,18 @@ export function Editor({ current, selected, suggestions, categories, en }: Props
               placeholder={t("适合谁？这些网站怎么搭配使用？", "Who is this for? How do these sites work together?")}
               onChange={event => patch({ intro: event.target.value })}/>
           </label>
+          <div className={css.feature}>
+            <div>
+              <button role="switch" aria-checked={!!draft.featured} aria-describedby="guide-feature-note"
+                onClick={() => patch({ featured: !draft.featured })}>
+                {t("首页精选", "Feature on homepage")}<span aria-hidden="true"/>
+              </button>
+              <p id="guide-feature-note">{featureText}</p>
+            </div>
+            <button className={css.jump} onClick={() => { setBanner(true); setPreview(true); }}>
+              {t("预览横幅", "Preview banner")} →
+            </button>
+          </div>
           <details>
             <summary>{t("更多选项：英文版、专题网址", "Options: English copy and address")}</summary>
             <label>{t("英文标题", "English title")}

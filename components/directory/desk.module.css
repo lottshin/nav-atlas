@@ -53,8 +53,35 @@
   border-bottom: 1px solid var(--atlas-rule);
 }
 
-.brand { font-size: 18px; letter-spacing: .045em; font-weight: 760; gap: 12px; }
-.brand svg { color: var(--atlas-action); }
+.identity { display: flex; align-items: center; min-width: 0; }
+.brand { min-width: 0; font-size: 18px; letter-spacing: .045em; font-weight: 760; gap: 12px; }
+.brand svg { color: var(--atlas-action); flex: none; }
+.brand span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.guides {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-inline: clamp(12px, 2vw, 28px) 10px;
+  min-height: 42px;
+  flex: none;
+  font-size: 15px;
+  letter-spacing: -.01em;
+  font-weight: 600;
+}
+.guides::before {
+  content: "";
+  width: 1px; height: 16px;
+  margin-right: clamp(8px, 1.5vw, 19px);
+  background: var(--atlas-line);
+  transform: skewX(-14deg);
+}
+.guides svg { color: var(--atlas-action); transition: transform .2s ease; }
+.guides:hover, .guides:focus-visible { color: var(--atlas-action); }
+.guides:is(:hover,:focus-visible) svg { transform: translate(1px,-1px); }
+@media (max-width: 760px) {
+  .guides { font-size: 14px; margin-inline: 10px 4px; gap: 2px; }
+  .guides::before { margin-right: 7px; }
+}
 .tools { gap: 6px; margin-right: -9px; }
 .tools > * { width: 42px; height: 42px; justify-content: center; }
 .tools svg { width: 21px; }
@@ -276,7 +303,8 @@
   .page { --atlas-spacing: 8px; }
   .frame { width: 91%; }
   .header { height: 57px; }
-  .brand { font-size: 15px; gap: 8px; }
+  .identity { display: flex; align-items: center; min-width: 0; }
+.brand { min-width: 0; font-size: 15px; gap: 8px; }
   .brand svg { width: 26px; }
   .tools { gap: 0; margin-right: -8px; }
   .tools > * { width: 42px; }
@@ -516,5 +544,4 @@
 .home .list[aria-busy="true"] .empty { grid-column: 1 / -1; }
 .list[aria-busy="true"] .empty { animation: waiting .15s .12s both; }
 @keyframes waiting { from { opacity: 0; } to { opacity: 1; } }
-.options .guides { color: var(--atlas-action); font-weight: 600; }
 .empty button { color: var(--atlas-action); text-decoration: underline; }

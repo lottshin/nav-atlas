@@ -23,6 +23,7 @@ export default async function GuideDesk({ searchParams }: Props) {
     const chosen = new Set(current?.draft.items.map(item => item.linkId));
     const selected = links.filter(site => chosen.has(site.id)).map(pickGuideSite);
     return <Editor key={current?.draft.id || "new"} current={current} selected={selected}
+      hasLiveSites={!!current?.live?.items.some(item => ids.has(item.linkId))}
       suggestions={links.slice(0, 25).map(pickGuideSite)}
       categories={categories.map(({ id, name }) => ({ id, name }))} en={en} />;
   }
@@ -43,11 +44,17 @@ export default async function GuideDesk({ searchParams }: Props) {
       {guides.map(({ draft, live }) => {
         const published = live?.items.some(item => ids.has(item.linkId));
         const status = !live ? (en ? "Draft" : "草稿") : !published ? (en ? "No live sites" : "站点均已移除") :
-          live.updatedAt === draft.updatedAt ? (en ? "Published" : "已发布") : (en ? "Unpublished changes" : "有改动待发布");
+          live.featured ? (en ? "Featured" : "首页展示中") : (en ? "Published" : "已发布");
+        const pending = live && live.updatedAt !== draft.updatedAt;
         return <div className={css.row} key={draft.id}>
           <Link href={"/admin/guides?edit=" + draft.id}>
             <strong>{en && draft.titleEn || draft.title}</strong>
-            <small>{draft.items.length} {en ? "sites" : "个网站"}　·　{status}</small>
+            <small className={css.status}>
+              <span data-state={published && live?.featured ? "featured" : published ? "live" : "draft"}>{status}</span>
+              {draft.items.length} {en ? "sites" : "个网站"}
+              {pending && (en ? " · Unpublished changes" : " · 有改动待发布")}
+              {!live && draft.featured && (en ? " · Featured on publication" : " · 发布后精选")}
+            </small>
           </Link>
           {!live && <Discard id={draft.id} updatedAt={draft.updatedAt} en={en} />}
           {published && live && <Link className={css.jump} href={"/guides/" + live.slug} target="_blank">{en ? "View" : "查看"} ↗</Link>}

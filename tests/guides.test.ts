@@ -96,3 +96,16 @@ it("only allows the current owner session to remove an unchanged unpublished dra
   expect(await removeDraft(current.id, current.updatedAt)).toBe(true);
   expect(await getGuideArchive()).toEqual([]);
 });
+
+it("does not promote drafts or expose an unpublished change to the featured flag", async () => {
+  const saved = await saveGuide({ ...draft, featured: true }, "draft");
+  expect(await getPublishedGuides()).toHaveLength(0);
+  const first = await saveGuide(saved.draft, "publish");
+  expect((await getPublishedGuides())[0].featured).toBe(true);
+  const next = await saveGuide({ ...first.draft, featured: false }, "draft");
+  expect((await getPublishedGuides())[0].featured).toBe(true);
+  const updated = await saveGuide(next.draft, "publish");
+  expect((await getPublishedGuides())[0].featured).toBe(false);
+  await saveGuide(updated.draft, "withdraw");
+  expect(await getPublishedGuides()).toHaveLength(0);
+});

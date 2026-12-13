@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowUpRightIcon, MoonIcon, SearchIcon, SunIcon } from "@/components/icons";
 import { englishCategory, englishChip, englishDescription, englishTitle } from "@/lib/directory-english";
+import type { GuideSpotlight } from "./guide-banner";
 import { FeaturedBanner } from "./featured-banner";
 import { summaryFor } from "@/lib/directory-summary";
 import { categoryHref, compactPageSize, defaultPageSize } from "@/lib/category-pages";
@@ -27,6 +28,7 @@ type DeskProps = {
   picks: SiteCard[];
   pickCount: number;
   hasGuides: boolean;
+  guides: GuideSpotlight[];
   brand: string;
   siteTitle?: string;
   featuredLabel?: string;
@@ -95,7 +97,7 @@ function localizeSite(site: SiteCard) {
 
 const hints: Record<string, string> = { category: "分类", tag: "标签", collection: "集合", view: "视图" };
 
-export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, hasGuides, brand, siteTitle = "Nav Atlas", featuredLabel, commandItems, initial, defaultTheme, title, children, initialEnglish, categoryStart }: DeskProps) {
+export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, hasGuides, guides, brand, siteTitle = "Nav Atlas", featuredLabel, commandItems, initial, defaultTheme, title, children, initialEnglish, categoryStart }: DeskProps) {
   const [english, setEnglish] = useState(initialEnglish);
   const t = (zh: string, en: string) => english ? en : zh;
   const [zhBrand, enBrand] = brand.split("/").map(text => text.trim());
@@ -331,13 +333,18 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
       <a href="#main-content" className="skip-link">{t("跳到站点列表", "Skip to directory")}</a>
       <div className={styles.frame}>
         <header className={styles.header}>
-          <Link href="/" className={styles.brand} onClick={() => { setQuery(""); resetSelection(); }}>
-            <svg viewBox="0 0 38 32" width="33" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round" aria-hidden="true">
-              <path d="M2 7 13 2 25 7 36 2V25L25 30 13 25 2 30Z M13 2V25M25 7V30" />
-              <path d="M5 15 10 12M16 12 22 15M28 15 33 12" strokeWidth="4" />
-            </svg>
-            {english && enBrand ? enBrand : zhBrand}
-          </Link>
+          <div className={styles.identity}>
+            <Link href="/" className={styles.brand} onClick={() => { setQuery(""); resetSelection(); }}>
+              <svg viewBox="0 0 38 32" width="33" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round" aria-hidden="true">
+                <path d="M2 7 13 2 25 7 36 2V25L25 30 13 25 2 30Z M13 2V25M25 7V30" />
+                <path d="M5 15 10 12M16 12 22 15M28 15 33 12" strokeWidth="4" />
+              </svg>
+              <span>{english && enBrand ? enBrand : zhBrand}</span>
+            </Link>
+            {hasGuides && <Link href="/guides" className={styles.guides} prefetch={false}>
+              {t("专题", "Guides")}<ArrowUpRightIcon width={16}/>
+            </Link>}
+          </div>
           <div className={styles.tools}>
             <button type="button" onClick={toggleLanguage} aria-label={switchLabel} title={switchLabel}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -384,7 +391,7 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
           ))}
         </nav>
         <main id="main-content" className={home ? styles.home : styles.workspace} data-category={categoryPage}>
-          {home ? <FeaturedBanner sites={picks} count={pickCount} localize={english ? localizeSite : chineseSite} english={english} label={featuredLabel} />
+          {home ? <FeaturedBanner guides={guides} sites={picks} count={pickCount} localize={english ? localizeSite : chineseSite} english={english} label={featuredLabel} />
             : active && <Poster site={active} number={active.serial} term={term} english={english} />}
           <section className={styles.directory}>
             <div className={styles.bar} ref={bar}>
@@ -394,7 +401,6 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
                   <Link href={searchHref(params)} prefetch={false}>{t("结果链接", "Permalink")}</Link>
                   <Link href="/" onClick={() => { setQuery(""); resetSelection(); }}>{t("重置", "Reset")}</Link>
                 </>}
-                {home && hasGuides && <Link href="/guides" className={styles.guides}>{t("专题", "Guides")} →</Link>}
                 {pager}
               </div>
             </div>
