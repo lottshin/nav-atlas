@@ -1,6 +1,8 @@
 import "server-only";
 
-import { englishSearchText, matchDirectory } from "@/lib/directory-filter";
+import { normalizeCoverUrl } from "@/lib/link-editor";
+
+import { matchDirectory } from "@/lib/directory-filter";
 
 import { getPreferredFaviconSourceMap } from "@/lib/favicon-preferences";
 import { prisma } from "@/lib/prisma";
@@ -120,6 +122,9 @@ export async function getPublicDirectoryCatalog(): Promise<PublicDirectoryLink[]
       return {
         id: link.id,
         title: link.title,
+        titleEn: link.titleEn,
+        descriptionEn: link.descriptionEn,
+        coverUrl: normalizeCoverUrl(link.coverUrl ?? ""),
         url: link.url,
         description: link.description,
         icon: link.icon,
@@ -203,10 +208,9 @@ export async function searchDirectory(
     const matchingIds = await findMatchingSearchDocumentIds(params.q);
     const rankedIds = new Map(matchingIds.map((id, index) => [id, index]));
 
-    const keyword = params.q.toLowerCase();
-    projectionScopedCatalog = catalog
-      .filter((link) => rankedIds.has(link.id) || englishSearchText(link).includes(keyword))
-      .sort((left, right) => (rankedIds.get(left.id) ?? Number.MAX_SAFE_INTEGER) - (rankedIds.get(right.id) ?? Number.MAX_SAFE_INTEGER));
+    // The worker rebuilds the index asynchronously. Use its rank, but never suppress a
+    // new or updated site before the queued job runs. matchDirectory filters live data.
+    projectionScopedCatalog = [...catalog].sort((left, right) => (rankedIds.get(left.id) ?? Number.MAX_SAFE_INTEGER) - (rankedIds.get(right.id) ?? Number.MAX_SAFE_INTEGER));
   }
 
   return matchDirectory(projectionScopedCatalog, params);

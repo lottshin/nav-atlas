@@ -12,6 +12,7 @@ import type {
   SiteSettingsRecord,
   ThemeMode
 } from "@/lib/types";
+import { normalizeCoverUrl } from "@/lib/link-editor";
 import { resolveBuiltinIcon, resolveCategoryIcon } from "@/lib/category-icons";
 
 export const DEFAULT_SETTINGS: SiteSettingsRecord = {
@@ -168,6 +169,9 @@ export function createNormalizedLink(input: CreateLinkInput, now = nowIso()): Li
   return {
     id: "",
     title: input.title,
+    titleEn: input.titleEn?.trim() || null,
+    descriptionEn: input.descriptionEn?.trim() || null,
+    coverUrl: normalizeCoverUrl(input.coverUrl ?? ""),
     url: input.url,
     description: input.description,
     icon,
@@ -205,6 +209,9 @@ export function ensureLinkRecord(
   return {
     id: input.id,
     title: input.title,
+    titleEn: input.titleEn?.trim() || null,
+    descriptionEn: input.descriptionEn?.trim() || null,
+    coverUrl: normalizeCoverUrl(input.coverUrl ?? ""),
     url: input.url,
     description: input.description,
     icon,

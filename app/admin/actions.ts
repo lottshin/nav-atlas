@@ -27,6 +27,7 @@ import {
   deleteCategory,
   deleteLink,
   getLinkRecords,
+  getSettings,
   importLinksBatch,
   recordLinkHealthCheck,
   updateCategory,
@@ -54,9 +55,7 @@ import type {
   CreateTagInput,
   LinkRecord,
   SavedViewQueryState,
-  UpdateCategoryInput,
   UpdateCollectionInput,
-  UpdateLinkInput,
   UpdateSavedViewInput,
   UpdateSettingsInput,
   UpdateTagInput
@@ -132,6 +131,7 @@ function parseSavedViewQueryState(formData: FormData): SavedViewQueryState {
 function revalidateAdminSurfaces() {
   revalidatePath("/");
   revalidatePath("/search");
+  revalidatePath("/directory");
   revalidatePath("/admin");
   revalidatePath("/admin/links");
   revalidatePath("/admin/metadata");
@@ -291,50 +291,76 @@ function redirectToHealthPage(input: {
   redirect(`/admin/health?${params.toString()}`);
 }
 
-export async function saveCategoryAction(formData: FormData) {
+export type CategoryActionState = { status: "idle" | "success" | "error"; message: string; id?: string };
+
+async function changeCategory(formData: FormData, remove: boolean) {
   await requireAdmin();
-
   const id = safeTrim(formData.get("id"));
-  const baseInput: CreateCategoryInput = {
-    name: safeTrim(formData.get("name")),
-    slug: safeTrim(formData.get("slug")),
-    description: safeTrim(formData.get("description")),
-    icon: safeTrim(formData.get("icon")),
-    sortOrder: parseOrder(formData.get("sortOrder"))
-  };
-
-  if (!baseInput.name || !baseInput.description) {
-    throw new Error("Category fields are required");
-  }
-
-  if (id) {
-    const input: UpdateCategoryInput = { id, ...baseInput };
-    await updateCategory(input);
+  let savedId = id;
+  if (remove) {
+    if (!id) throw new Error("Category not found");
+    await deleteCategory(id);
   } else {
-    await createCategory(baseInput);
+    const input: CreateCategoryInput = {
+      name: safeTrim(formData.get("name")),
+      slug: safeTrim(formData.get("slug")),
+      description: safeTrim(formData.get("description")),
+      icon: safeTrim(formData.get("icon")),
+      sortOrder: parseOrder(formData.get("sortOrder"))
+    };
+    const saved = id ? await updateCategory({ id, ...input }) : await createCategory(input);
+    savedId = saved.id;
   }
-
+  let queued = true;
   if (getStorageMode() === "database") {
-    await enqueueSearchReindex({ scope: "full" }, 2);
+    queued = await enqueueSearchReindex({ scope: "full" }, 2).then(() => true, () => false);
   }
-
   revalidateAdminSurfaces();
+  return { id: savedId, queued };
+}
+
+async function categoryFeedback(formData: FormData, remove: boolean): Promise<CategoryActionState> {
+  const msg = (zh: string, en: string) => safeTrim(formData.get("locale")) === "en" ? en : zh;
+  try {
+    const { id, queued } = await changeCategory(formData, remove);
+    const message = remove ? msg("分类已删除。", "Category deleted.") : msg("分类已保存。", "Category saved.");
+    return {
+      id,
+      status: "success",
+      message: queued ? message : message + msg("请稍后手动更新搜索索引。", " Refresh the search index later.")
+    };
+  } catch (error) {
+    const messages = new Map([
+      ["Unauthorized", msg("登录已过期，请重新登录。", "Sign in again to continue.")],
+      ["Category name is required", msg("请输入分类名称。", "Enter a category name.")],
+      ["Duplicate category", msg("已有同名分类，请换个名称。", "This category name is already in use.")],
+      ["Invalid category slug", msg("无法识别该地址。留空即可自动生成。", "Invalid path. Leave it blank to generate one.")],
+      ["Duplicate category slug", msg("这个分类地址已被使用，请换一个。", "This category path is already in use.")],
+      ["Category is not empty", msg("请先把分类里的站点移到其他分类。", "Move the sites to another category first.")],
+      ["Category not found", msg("分类已不存在，请刷新列表。", "This category no longer exists. Reload the list.")]
+    ]);
+    const reason = error instanceof Error ? error.message : "";
+    return {
+      status: "error",
+      message: messages.get(reason) ?? msg("操作失败，请刷新后重试。", "Reload the list and try again.")
+    };
+  }
+}
+
+export async function saveCategoryFeedbackAction(_state: CategoryActionState, data: FormData) {
+  return categoryFeedback(data, false);
+}
+
+export async function removeCategoryFeedbackAction(_state: CategoryActionState, data: FormData) {
+  return categoryFeedback(data, true);
+}
+
+export async function saveCategoryAction(formData: FormData) {
+  await changeCategory(formData, false);
 }
 
 export async function removeCategoryAction(formData: FormData) {
-  await requireAdmin();
-  const id = safeTrim(formData.get("id"));
-  if (!id) {
-    throw new Error("Category id is required");
-  }
-
-  await deleteCategory(id);
-
-  if (getStorageMode() === "database") {
-    await enqueueSearchReindex({ scope: "full" }, 2);
-  }
-
-  revalidateAdminSurfaces();
+  await changeCategory(formData, true);
 }
 
 export async function saveTagAction(formData: FormData) {
@@ -476,38 +502,35 @@ export type SaveLinkActionState = {
 };
 
 function formatSaveLinkError(error: unknown, locale: "zh" | "en") {
-  const fallback = locale === "zh" ? "\u7ad9\u70b9\u4fdd\u5b58\u5931\u8d25\u3002\u8bf7\u91cd\u8bd5\u3002" : "Failed to save the link. Please try again.";
+  const message = (zh: string, en: string) => locale === "zh" ? zh : en;
+  const code = error && typeof error === "object" && "code" in error ? error.code : null;
 
-  if (!(error instanceof Error)) {
-    return fallback;
+  if (code === "P2003") return message("这个分类不存在，请重新选择。", "This category no longer exists. Choose another.");
+  if (code === "P2034") return message("其他人刚刚编辑了这条记录，请刷新后重试。", "This site changed. Reload and try again.");
+  switch (error instanceof Error ? error.message : "") {
+    case "Unauthorized":
+      return message("登录已过期，请重新登录后再保存。", "Your session expired. Sign in and try again.");
+    case "Missing category":
+      return message("请选择一个现有分类。", "Choose an existing category.");
+    case "Invalid URL":
+      return message("请输入网址，例如 example.com。", "Enter a website address, such as example.com.");
+    case "Invalid icon":
+      return message("请检查图标地址，或留空使用自动图标。", "Check the icon address or leave it blank for automatic selection.");
+    case "Invalid cover":
+      return message("请用 HTTPS 图片链接或站内图片路径，留空则自动配图。", "Use an HTTPS image URL or a local image path. Leave blank for automatic art.");
+    case "Duplicate URL":
+      return message("这个网址已经收录了。请搜索已有站点进行编辑。", "This URL is already listed. Search for it to edit the existing site.");
+    case "Link not found":
+      return message("原站点已不存在，请刷新列表。", "This site no longer exists. Refresh the list.");
+    case "Title too long":
+      return message("中英文标题各不超过 200 个字符。", "Limit each title to 200 characters.");
+    case "Description too long":
+      return message("中英文简介各不超过 2000 个字符。", "Limit each description to 2,000 characters.");
+    case "Invalid order":
+      return message("请用整数排序。", "Use a whole number for ordering.");
+    default:
+      return message("保存失败，请重试。", "Could not save this site. Please try again.");
   }
-
-  if (locale === "zh") {
-    switch (error.message) {
-      case "Unauthorized":
-        return "\u767b\u5f55\u5df2\u5931\u6548\uff0c\u8bf7\u91cd\u65b0\u767b\u5f55\u540e\u518d\u4fdd\u5b58\u3002";
-      case "Link fields are required":
-        return "\u8bf7\u586b\u5199\u6807\u9898\u3001URL\u3001\u63cf\u8ff0\u548c\u5206\u7c7b\u540e\u518d\u4fdd\u5b58\u3002";
-      case "Invalid URL":
-        return "URL \u683c\u5f0f\u4e0d\u6b63\u786e\uff0c\u8bf7\u68c0\u67e5\u540e\u91cd\u8bd5\u3002";
-      default:
-        return fallback;
-    }
-  }
-
-  if (error.message === "Unauthorized") {
-    return "Your session expired. Sign in again before saving.";
-  }
-
-  if (error.message === "Link fields are required") {
-    return "Fill in title, URL, description, and category before saving.";
-  }
-
-  if (error.message === "Invalid URL") {
-    return "The URL format is invalid. Check it and try again.";
-  }
-
-  return fallback;
 }
 
 export async function saveLinkAction(_previousState: SaveLinkActionState, formData: FormData): Promise<SaveLinkActionState> {
@@ -519,7 +542,11 @@ export async function saveLinkAction(_previousState: SaveLinkActionState, formDa
     await requireAdmin();
 
     const id = safeTrim(formData.get("id"));
+    const optional = (key: string) => formData.has(key) ? safeTrim(formData.get(key)) || null : undefined;
     const baseInput: CreateLinkInput = {
+      titleEn: optional("titleEn"),
+      descriptionEn: optional("descriptionEn"),
+      coverUrl: optional("coverUrl"),
       title: safeTrim(formData.get("title")),
       url: safeTrim(formData.get("url")),
       description: safeTrim(formData.get("description")),
@@ -531,39 +558,27 @@ export async function saveLinkAction(_previousState: SaveLinkActionState, formDa
       featured: parseFeatured(formData.get("featured"))
     };
 
-    if (!baseInput.title || !baseInput.url || !baseInput.description || !baseInput.categoryId) {
-      throw new Error("Link fields are required");
-    }
+    if (!isSafeIconInput(baseInput.icon)) throw new Error("Invalid icon");
 
-    assertUrl(baseInput.url);
-    assertSafeIcon(baseInput.icon);
-
-    if (id) {
-      const input: UpdateLinkInput = { id, ...baseInput };
-      await updateLink(input);
-      if (getStorageMode() === "database") {
-        await queueMetadataRefresh([id]);
-        await enqueueSearchReindex({ scope: "links", linkIds: [id] }, 3);
-      }
-    } else {
-      const created = await createLink(baseInput);
-      if (getStorageMode() === "database" && created?.id) {
-        await queueMetadataRefresh([created.id]);
-        await enqueueSearchReindex({ scope: "links", linkIds: [created.id] }, 3);
-      }
+    const saved = id
+      ? await updateLink({ id, ...baseInput })
+      : await createLink(baseInput);
+    let queueFailed = false;
+    if (getStorageMode() === "database") {
+      // The write is committed. Never report it as lost if a follow-up job fails.
+      const jobs = [enqueueSearchReindex({ scope: "links", linkIds: [saved.id] }, 3)];
+      const refresh = !("urlChanged" in saved) || saved.urlChanged;
+      const results = await Promise.allSettled([...jobs, ...(refresh ? [queueMetadataRefresh([saved.id])] : [])]);
+      queueFailed = results.some(result => result.status === "rejected");
     }
 
     revalidateAdminSurfaces();
 
     return {
       status: "success",
-      message: id
-        ? locale === "zh"
-          ? "\u7ad9\u70b9\u5df2\u4fdd\u5b58\uff0c\u5de5\u4f5c\u53f0\u5df2\u66f4\u65b0\u3002"
-          : "Link saved and workspace refreshed."
-        : locale === "zh"
-          ? "\u7ad9\u70b9\u5df2\u521b\u5efa\uff0c\u5de5\u4f5c\u53f0\u5df2\u66f4\u65b0\u3002"
-          : "Link created and workspace refreshed.",
+      message: queueFailed
+        ? locale === "zh" ? "已保存，但自动更新未排队，请稍后手动刷新。" : "Saved. Automatic refresh could not be queued; retry it later."
+        : locale === "zh" ? (id ? "站点已保存。" : "已收录新站点。") : (id ? "Site saved." : "Site added."),
       requestId,
       editorSessionKey
     };
@@ -805,6 +820,7 @@ export async function applyImportBatchAction(formData: FormData) {
 
   const normalizedItems = items
     .map((item) => ({
+      ...item,
       title: item.title.trim(),
       url: item.url.trim(),
       description: item.description.trim(),
@@ -842,23 +858,31 @@ export async function applyImportBatchAction(formData: FormData) {
 export async function saveSettingsAction(formData: FormData) {
   await requireAdmin();
 
+  const current = await getSettings();
+  const value = (name: keyof UpdateSettingsInput) =>
+    formData.has(name) ? safeTrim(formData.get(name)) || DEFAULT_SETTINGS[name] : current[name];
+  const [previousZh, previousEn = ""] = current.brandMark.split("/");
+  const brandZh = formData.has("brandZh") ? safeTrim(formData.get("brandZh")) : previousZh;
+  const brandEn = formData.has("brandEn") ? safeTrim(formData.get("brandEn")) : previousEn;
   const input: UpdateSettingsInput = {
-    siteName: safeTrim(formData.get("siteName")) || DEFAULT_SETTINGS.siteName,
-    brandMark: safeTrim(formData.get("brandMark")) || DEFAULT_SETTINGS.brandMark,
-    brandSub: safeTrim(formData.get("brandSub")) || DEFAULT_SETTINGS.brandSub,
-    homeRailLabel: safeTrim(formData.get("homeRailLabel")) || DEFAULT_SETTINGS.homeRailLabel,
-    homeRailIcon: resolveBuiltinIcon(safeTrim(formData.get("homeRailIcon")), "compass"),
-    heroEyebrow: safeTrim(formData.get("heroEyebrow")) || DEFAULT_SETTINGS.heroEyebrow,
-    heroTitle: safeTrim(formData.get("heroTitle")) || DEFAULT_SETTINGS.heroTitle,
-    heroSubtitle: safeTrim(formData.get("heroSubtitle")) || DEFAULT_SETTINGS.heroSubtitle,
-    secondaryEntrySource: resolveSecondaryEntrySource(safeTrim(formData.get("secondaryEntrySource"))),
-    secondaryEntryFallback: safeTrim(formData.get("secondaryEntryFallback")) || DEFAULT_SETTINGS.secondaryEntryFallback,
-    featuredSectionKicker: safeTrim(formData.get("featuredSectionKicker")) || DEFAULT_SETTINGS.featuredSectionKicker,
-    featuredSectionTitle: safeTrim(formData.get("featuredSectionTitle")) || DEFAULT_SETTINGS.featuredSectionTitle,
-    featuredSectionNote: safeTrim(formData.get("featuredSectionNote")) || DEFAULT_SETTINGS.featuredSectionNote,
-    accentColor: safeTrim(formData.get("accentColor")) || DEFAULT_SETTINGS.accentColor,
-    defaultTheme: safeTrim(formData.get("defaultTheme")) === "dark" ? "dark" : "light",
-    adminBranding: safeTrim(formData.get("adminBranding")) || DEFAULT_SETTINGS.adminBranding
+    siteName: value("siteName"),
+    brandMark: formData.has("brandZh") || formData.has("brandEn")
+      ? [brandZh || value("siteName"), brandEn].filter(Boolean).join("/")
+      : value("brandMark"),
+    brandSub: value("brandSub"),
+    homeRailLabel: value("homeRailLabel"),
+    homeRailIcon: resolveBuiltinIcon(value("homeRailIcon"), "compass"),
+    heroEyebrow: value("heroEyebrow"),
+    heroTitle: value("heroTitle"),
+    heroSubtitle: value("heroSubtitle"),
+    secondaryEntrySource: resolveSecondaryEntrySource(value("secondaryEntrySource")),
+    secondaryEntryFallback: value("secondaryEntryFallback"),
+    featuredSectionKicker: value("featuredSectionKicker"),
+    featuredSectionTitle: value("featuredSectionTitle"),
+    featuredSectionNote: value("featuredSectionNote"),
+    accentColor: value("accentColor"),
+    defaultTheme: value("defaultTheme") === "dark" ? "dark" : "light",
+    adminBranding: value("adminBranding")
   };
 
   await updateSettings(input);

@@ -15,6 +15,7 @@ export async function GET() {
   return new NextResponse(JSON.stringify(store, null, 2), {
     status: 200,
     headers: {
+      "Cache-Control": "private, no-store",
       "Content-Type": "application/json; charset=utf-8",
       "Content-Disposition": 'attachment; filename="nav-atlas-export.json"'
     }

@@ -307,6 +307,14 @@ export async function getMetadataRetryCandidateIds(limit = 12) {
   return rows.map((row) => row.linkId);
 }
 
+async function saveCurrentMetadata(link: { id: string; url: string }, data: Prisma.LinkMetadataUpsertArgs) {
+  return prisma.$transaction(async tx => {
+    const [current] = await tx.$queryRaw<Array<{ url: string }>>`SELECT url FROM "Link" WHERE id = ${link.id} FOR UPDATE`;
+    if (current?.url !== link.url) throw new Error("The website changed during refresh");
+    return tx.linkMetadata.upsert(data);
+  });
+}
+
 export async function refreshLinkMetadata(linkId: string) {
   const storageMode = getStorageMode();
 
@@ -362,7 +370,7 @@ export async function refreshLinkMetadata(linkId: string) {
     const ogImageUrl = resolveMetadataUrl(extracted.ogImageUrl, resolvedBaseUrl);
 
     if (storageMode === "database") {
-      const record = await prisma.linkMetadata.upsert({
+      const record = await saveCurrentMetadata(link, {
         where: { linkId: link.id },
         create: {
           linkId: link.id,
@@ -406,13 +414,13 @@ export async function refreshLinkMetadata(linkId: string) {
       lastError: null
     });
 
-    await upsertLocalLinkMetadataRecord(record, faviconUrl);
+    await upsertLocalLinkMetadataRecord(record, link.url, faviconUrl);
     return record;
   } catch (error) {
     const message = error instanceof Error ? error.message : "Metadata refresh failed";
 
     if (storageMode === "database") {
-      const record = await prisma.linkMetadata.upsert({
+      const record = await saveCurrentMetadata(link, {
         where: { linkId: link.id },
         create: {
           linkId: link.id,
@@ -444,7 +452,7 @@ export async function refreshLinkMetadata(linkId: string) {
       lastError: message
     });
 
-    await upsertLocalLinkMetadataRecord(record);
+    await upsertLocalLinkMetadataRecord(record, link.url);
     return record;
   }
 }

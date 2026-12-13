@@ -1,5 +1,6 @@
 import "server-only";
 
+import { englishSearchText } from "@/lib/directory-filter";
 import { prisma } from "@/lib/prisma";
 import type { LinkSearchDocumentRecord, PublicDirectoryLink } from "@/lib/types";
 import { requireAdvancedDirectory } from "@/lib/feature-guard";
@@ -9,7 +10,7 @@ function compactSegments(values: Array<string | null | undefined>) {
 }
 
 function toSearchDocument(link: PublicDirectoryLink) {
-  const titleText = compactSegments([link.title, link.displayTitle, link.normalizedDomain, link.url]);
+  const titleText = compactSegments([link.title, link.titleEn, link.displayTitle, link.normalizedDomain, link.url]);
   const taxonomyText = compactSegments([
     link.categoryName,
     link.categorySlug,
@@ -28,7 +29,7 @@ function toSearchDocument(link: PublicDirectoryLink) {
     titleText,
     taxonomyText,
     metadataText,
-    documentText: compactSegments([titleText, taxonomyText, metadataText, link.description, link.displayDescription])
+    documentText: compactSegments([titleText, taxonomyText, metadataText, link.description, link.displayDescription, englishSearchText(link)])
   };
 }
 

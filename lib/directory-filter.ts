@@ -3,7 +3,12 @@ import { englishCategory, englishDescription, englishTitle } from "@/lib/directo
 import type { FacetOption, PublicDirectoryLink, SearchDirectoryParams, SearchDirectoryResult, SearchSort } from "@/lib/types";
 
 export function englishSearchText(link: PublicDirectoryLink) {
-  return [englishTitle(link.displayTitle), englishDescription(link.displayDescription), summaryFor(link.displayDescription), englishCategory(link.categoryName)]
+  return [
+    link.titleEn || englishTitle(link.displayTitle),
+    link.descriptionEn || englishDescription(link.displayDescription),
+    summaryFor(link.displayDescription),
+    englishCategory(link.categoryName)
+  ]
     .join(" ").toLowerCase();
 }
 
@@ -39,9 +44,9 @@ function computeRelevance(link: PublicDirectoryLink, keyword: string) {
 
   let score = 0;
 
-  if (link.title.toLowerCase().includes(keyword)) score += 4;
+  if (link.title.toLowerCase().includes(keyword) || link.titleEn?.toLowerCase().includes(keyword)) score += 4;
   if (link.displayTitle.toLowerCase().includes(keyword)) score += 3;
-  if (link.description.toLowerCase().includes(keyword)) score += 2;
+  if (link.description.toLowerCase().includes(keyword) || link.descriptionEn?.toLowerCase().includes(keyword)) score += 2;
   if (link.tags.some((tag) => tag.name.toLowerCase().includes(keyword))) score += 2;
   if (link.collections.some((collection) => collection.name.toLowerCase().includes(keyword))) score += 2;
   if (link.normalizedDomain.includes(keyword)) score += 1;

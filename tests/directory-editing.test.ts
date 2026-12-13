@@ -1,0 +1,151 @@
+import { rm } from "node:fs/promises";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { saveCategoryFeedbackAction, saveLinkAction, saveSettingsAction } from "@/app/admin/actions";
+import { parseJsonImportText } from "@/lib/import-utils";
+import { normalizeCoverUrl, normalizeWebsiteUrl } from "@/lib/link-editor";
+import { bulkUpdateLinkCategory, createCategory, deleteCategory, getStore, importLinksBatch, upsertLocalLinkMetadataRecord } from "@/lib/repository";
+import { searchDirectory } from "@/lib/search";
+import { ensureLinkMetadataRecord } from "@/lib/utils";
+
+const sandbox = vi.hoisted(() => ({ folder: "", signedIn: true }));
+
+vi.mock("@/auth", () => ({ auth: async () => sandbox.signedIn ? { user: { name: "Editor" } } : null }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@/lib/env", () => ({ getStorageMode: () => "file" }));
+vi.mock("@/lib/prisma", () => ({ prisma: {} }));
+
+// Exercise real atomic file writes, never the workspace's own navigation data.
+vi.mock("node:path", async importOriginal => {
+  const path = await importOriginal<typeof import("node:path")>();
+  const { mkdtemp } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  sandbox.folder = await mkdtemp(path.join(tmpdir(), "nav-atlas-edit-"));
+  return {
+    ...path,
+    default: {
+      ...path,
+      join: (...parts: string[]) => parts[1] === "data"
+        ? path.join(sandbox.folder, ...parts.slice(1))
+        : path.join(...parts)
+    }
+  };
+});
+
+beforeEach(async () => {
+  if (!sandbox.folder) throw new Error("Missing test directory");
+  sandbox.signedIn = true;
+  await rm(sandbox.folder + "/data", { recursive: true, force: true });
+});
+afterAll(async () => {
+  if (sandbox.folder) await rm(sandbox.folder, { force: true, recursive: true });
+});
+
+function form(fields: Record<string, string>) {
+  const payload = new FormData();
+  for (const [key, value] of Object.entries(fields)) payload.set(key, value);
+  return payload;
+}
+
+function save(fields: Record<string, string>) {
+  return saveLinkAction(
+    { status: "idle", message: "", requestId: null, editorSessionKey: null },
+    form({ locale: "zh", ...fields })
+  );
+}
+
+const category = { name: "工具", description: "", icon: "grid", sortOrder: 1 };
+
+describe("directory editor", () => {
+  it("saves a bare domain, finds both languages, preserves omitted fields and clears explicit blanks", async () => {
+    const { id: categoryId } = await createCategory(category);
+    const fields = { categoryId, url: "Example.com", description: "记录影片" };
+    const saved = await save({ ...fields, titleEn: "Movie review", descriptionEn: "Log your films", coverUrl: "/gallery/one.webp" });
+    expect(saved.status).toBe("success");
+    const [link] = (await getStore()).links;
+    expect(link).toMatchObject({ title: "example.com", url: "https://example.com/", coverUrl: "/gallery/one.webp" });
+    for (const q of ["记录影片", "movie review", "LOG YOUR FILMS"]) {
+      expect((await searchDirectory({ q })).results.map(site => site.id)).toEqual([link.id]);
+    }
+    await save({ ...fields, id: link.id, title: "电影" });
+    expect((await getStore()).links[0].titleEn).toBe("Movie review");
+    await save({ ...fields, id: link.id, titleEn: "", descriptionEn: "", coverUrl: "" });
+    expect((await getStore()).links[0]).toMatchObject({ titleEn: null, descriptionEn: null, coverUrl: null });
+    expect((await searchDirectory({ q: "Movie review" })).total).toBe(0);
+  });
+
+  it("rejects unauthenticated saves, invalid images and missing categories before mutating the directory", async () => {
+    const { id: categoryId } = await createCategory(category);
+    const fields = { categoryId, url: "example.com" };
+    sandbox.signedIn = false;
+    expect((await save(fields)).status).toBe("error");
+    sandbox.signedIn = true;
+    expect((await save({ ...fields, coverUrl: "http://example.com/x.png" })).status).toBe("error");
+    expect((await save({ ...fields, categoryId: "deleted" })).status).toBe("error");
+    expect((await getStore()).links).toEqual([]);
+  });
+
+  it("deduplicates concurrent submissions and keeps links when deleting a nonempty category", async () => {
+    const { id: categoryId } = await createCategory(category);
+    const results = await Promise.all([
+      save({ categoryId, url: "example.com" }),
+      save({ categoryId, url: "https://EXAMPLE.com:443/" }),
+      save({ categoryId, url: "example.com/tool" })
+    ]);
+    expect(results.filter(result => result.status === "success")).toHaveLength(2);
+    expect(results.find(result => result.status === "error")?.message).toContain("已经收录");
+    await expect(deleteCategory(categoryId)).rejects.toThrow("Category is not empty");
+    const store = await getStore();
+    expect(store.links).toHaveLength(2);
+    await expect(bulkUpdateLinkCategory([store.links[0].id], "deleted")).rejects.toThrow("Missing category");
+  });
+
+  it("retains bilingual fields on import and ignores stale metadata from the previous URL", async () => {
+    const { id: categoryId } = await createCategory(category);
+    const fields = { categoryId, url: "example.com", titleEn: "Docs", featured: "on", coverUrl: "/docs.svg" };
+    await save(fields);
+    const items = parseJsonImportText(JSON.stringify(await getStore()));
+    expect(items[0]).toMatchObject({ titleEn: "Docs", coverUrl: "/docs.svg", featured: true });
+    const skipped = await importLinksBatch({
+      items: parseJsonImportText('[{"url":"https://example.com","category":"Unused"}]'),
+      mappings: {}, sourceType: "json", filename: null, conflictMode: "skip"
+    });
+    expect(skipped.batch.skippedCount).toBe(1);
+    expect((await getStore()).categories).toHaveLength(1);
+    const result = await importLinksBatch({
+      items: parseJsonImportText('[{"url":"https://example.com","category":"工具","title":"文档"}]'),
+      mappings: {}, sourceType: "json", filename: null, conflictMode: "overwrite"
+    });
+    const [link] = (await getStore()).links;
+    expect(result.importedLinkIds).toEqual([link.id]);
+    expect(link).toMatchObject({ title: "文档", titleEn: "Docs", coverUrl: "/docs.svg", featured: true });
+    await save({ categoryId, id: link.id, url: "new.example.com" });
+    await upsertLocalLinkMetadataRecord(ensureLinkMetadataRecord({ linkId: link.id, resolvedTitle: "Stale" }), link.url);
+    expect((await getStore()).linkMetadata).toHaveLength(0);
+  });
+
+  it("adds a category with a name only and preserves its address on rename", async () => {
+    const idle = { status: "idle" as const, message: "" };
+    const saved = await saveCategoryFeedbackAction(idle, form({ name: "Design" }));
+    expect(saved).toMatchObject({ status: "success", id: expect.any(String) });
+    await saveCategoryFeedbackAction(idle, form({ id: saved.id!, name: "Design tools", slug: "" }));
+    expect((await getStore()).categories[0]).toMatchObject({ name: "Design tools", slug: "design" });
+    expect((await saveCategoryFeedbackAction(idle, form({ name: "Design tools" }))).status).toBe("error");
+    expect((await saveCategoryFeedbackAction(idle, form({ name: "Other", slug: "design" }))).status).toBe("error");
+  });
+
+  it("keeps older settings when the simplified form clears the English brand", async () => {
+    await saveSettingsAction(form({ brandZh: "图鉴", brandEn: "Atlas", brandSub: "手选" }));
+    await saveSettingsAction(form({ brandZh: "导航", brandEn: "" }));
+    expect((await getStore()).settings).toMatchObject({ brandMark: "导航", brandSub: "手选" });
+  });
+
+  it("rejects unsafe cover schemes, internal paths and URL credentials", () => {
+    for (const value of ["//site.test/x.svg", "/..//site.test/x.png", "/api/x.jpg", "/%2e%2e/a.webp", "https://127.0.0.1/cover.svg", "data:image/png,abc", "https://host.test/file.html"]) {
+      expect(normalizeCoverUrl(value)).toBeNull();
+    }
+    expect(normalizeCoverUrl("https://cdn.example.com/art.webp?size=2")).toBe("https://cdn.example.com/art.webp?size=2");
+    expect(normalizeWebsiteUrl("https://user:pass@site.test")).toBe("");
+    expect(normalizeWebsiteUrl("javascript:alert(1)")).toBe("");
+  });
+});

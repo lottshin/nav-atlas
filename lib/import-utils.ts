@@ -1,6 +1,11 @@
+import { normalizeCoverUrl, normalizeWebsiteUrl } from "@/lib/link-editor";
+import type { LinkPresentation } from "@/lib/types";
 import { isHttpUrl, isSafeIconInput } from "@/lib/url-safety";
 
-export type ImportPreviewItem = {
+export type ImportPreviewItem = LinkPresentation & {
+  featured?: boolean;
+  displayChipPrimary?: string | null;
+  displayChipSecondary?: string | null;
   title: string;
   url: string;
   description: string;
@@ -40,14 +45,14 @@ export function parseJsonImportText(text: string): ImportPreviewItem[] {
   const categoryMap = new Map(categories.map((category) => [category.id ?? "", category.name ?? "Imported"]));
 
   return list
-    .map((item, index) => {
+    .map((item, index): ImportPreviewItem | null => {
       if (!item || typeof item !== "object") {
         return null;
       }
 
       const source = item as Record<string, unknown>;
       const url = typeof source.url === "string" ? source.url.trim() : "";
-      if (!url || !isHttpUrl(url)) {
+      if (!url || !isHttpUrl(url) || !normalizeWebsiteUrl(url)) {
         return null;
       }
 
@@ -60,7 +65,21 @@ export function parseJsonImportText(text: string): ImportPreviewItem[] {
         (typeof source.categoryId === "string" && categoryMap.get(source.categoryId)) ||
         "Imported";
 
+      const presentation: Partial<ImportPreviewItem> = {};
+      for (const key of ["titleEn", "descriptionEn", "displayChipPrimary", "displayChipSecondary"] as const) {
+        const value = source[key];
+        if (typeof value === "string") presentation[key] = value.trim() || null;
+        if (value === null) presentation[key] = null;
+      }
+      if (source.coverUrl === null || source.coverUrl === "") presentation.coverUrl = null;
+      else if (typeof source.coverUrl === "string") {
+        const coverUrl = normalizeCoverUrl(source.coverUrl);
+        if (coverUrl) presentation.coverUrl = coverUrl;
+      }
+      if (typeof source.featured === "boolean") presentation.featured = source.featured;
+
       return {
+        ...presentation,
         title:
           (typeof source.title === "string" && source.title) ||
           (typeof source.name === "string" && source.name) ||
@@ -90,7 +109,7 @@ export function parseBookmarksHtmlText(text: string): ImportPreviewItem[] {
     }
 
     const normalizedHref = decodeHtml(href).trim();
-    if (!normalizedHref || !isHttpUrl(normalizedHref)) {
+    if (!normalizedHref || !isHttpUrl(normalizedHref) || !normalizeWebsiteUrl(normalizedHref)) {
       continue;
     }
 

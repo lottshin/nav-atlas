@@ -94,7 +94,13 @@ export type UpdateCollectionInput = Pick<CollectionRecord, "id" | "name" | "desc
 export type CreateSavedViewInput = Pick<SavedViewRecord, "name" | "description" | "published" | "sortOrder" | "queryState">;
 export type UpdateSavedViewInput = Pick<SavedViewRecord, "id" | "name" | "description" | "published" | "sortOrder" | "queryState">;
 
-export type LinkRecord = {
+export type LinkPresentation = {
+  titleEn?: string | null;
+  descriptionEn?: string | null;
+  coverUrl?: string | null;
+};
+
+export type LinkRecord = LinkPresentation & {
   id: string;
   title: string;
   url: string;
@@ -118,8 +124,8 @@ export type LinkRecord = {
   updatedAt: string;
 };
 
-export type CreateLinkInput = Pick<LinkRecord, "title" | "url" | "description" | "icon" | "categoryId" | "featured" | "sortOrder" | "displayChipPrimary" | "displayChipSecondary">;
-export type UpdateLinkInput = Pick<LinkRecord, "id" | "title" | "url" | "description" | "icon" | "categoryId" | "featured" | "sortOrder" | "displayChipPrimary" | "displayChipSecondary">;
+export type CreateLinkInput = LinkPresentation & Pick<LinkRecord, "title" | "url" | "description" | "icon" | "categoryId" | "featured" | "sortOrder" | "displayChipPrimary" | "displayChipSecondary">;
+export type UpdateLinkInput = CreateLinkInput & { id: string };
 
 export type LinkMetadataRecord = {
   linkId: string;

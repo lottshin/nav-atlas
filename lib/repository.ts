@@ -4,6 +4,9 @@ import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 
+import type { Prisma } from "@prisma/client";
+import type { ImportPreviewItem } from "@/lib/import-utils";
+import { normalizeCoverUrl, normalizeWebsiteUrl } from "@/lib/link-editor";
 import { writeFileAtomic } from "@/lib/atomic-fs";
 import { resolveCategoryIcon } from "@/lib/category-icons";
 import { prisma } from "@/lib/prisma";
@@ -17,7 +20,7 @@ import type {
   LinkCheckRecord,
   LinkMetadataRecord,
   LinkRecord,
-  SiteSettingsRecord,
+  LinkPresentation,
   UpdateCategoryInput,
   UpdateLinkInput,
   UpdateSettingsInput
@@ -31,6 +34,7 @@ import {
   ensureLinkMetadataRecord,
   ensureLinkRecord,
   ensureSettings,
+  getDomain,
   getFaviconFallback,
   nowIso,
   slugify,
@@ -40,17 +44,12 @@ import {
 } from "@/lib/utils";
 
 const LOCAL_STORE_PATH = path.join(process.cwd(), "data", "navigation-store.json");
-let localMutationQueue = Promise.resolve();
+// Next can bundle server actions and route handlers separately. A process-wide
+// queue preserves read/modify/write ordering across these module instances.
+const localState = globalThis as typeof globalThis & { navAtlasWrites?: Promise<void> };
 
 type ImportLinksBatchInput = {
-  items: Array<{
-    title: string;
-    url: string;
-    description: string;
-    icon: string;
-    sourceCategory: string;
-    sortOrder: number;
-  }>;
+  items: ImportPreviewItem[];
   mappings: Record<string, string>;
   sourceType: "json" | "bookmarks-html";
   filename: string | null;
@@ -99,10 +98,6 @@ function resolveUniqueSlug(baseValue: string, usedSlugs: Set<string>) {
   return candidate;
 }
 
-function resolveCategorySlug(preferredSlug: string | undefined, fallbackName: string, usedSlugs: Set<string>) {
-  return resolveUniqueSlug(preferredSlug?.trim() || fallbackName, usedSlugs);
-}
-
 async function ensureLocalStoreDir() {
   await fs.mkdir(path.dirname(LOCAL_STORE_PATH), { recursive: true });
 }
@@ -143,14 +138,14 @@ async function writeLocalStore(store: DirectoryStore) {
 }
 
 async function mutateLocalStore<T>(mutator: (draft: DirectoryStore) => Promise<T> | T): Promise<T> {
-  const task = localMutationQueue.then(async () => {
+  const task = (localState.navAtlasWrites ?? Promise.resolve()).then(async () => {
     const store = await readLocalStore();
     const result = await mutator(store);
     await writeLocalStore(store);
     return result;
   });
 
-  localMutationQueue = task.then(
+  localState.navAtlasWrites = task.then(
     () => undefined,
     () => undefined
   );
@@ -160,7 +155,7 @@ async function mutateLocalStore<T>(mutator: (draft: DirectoryStore) => Promise<T
 
 function serializePrismaStore(input: {
   categories: Array<{ id: string; name: string; slug: string; description: string; icon: string; sortOrder: number }>;
-  links: Array<{
+  links: Array<LinkPresentation & {
     id: string;
     title: string;
     url: string;
@@ -427,223 +422,187 @@ export async function getAdminOverviewStats(): Promise<AdminOverviewStats> {
   };
 }
 
+function categoryFields(input: CreateCategoryInput, categories: CategoryRecord[], id?: string) {
+  const name = input.name.trim();
+  const current = categories.find(category => category.id === id);
+  const others = categories.filter(category => category.id !== id);
+  if (id && !current) throw new Error("Category not found");
+  if (!name) throw new Error("Category name is required");
+  if (others.some(category => category.name.trim().toLowerCase() === name.toLowerCase())) {
+    throw new Error("Duplicate category");
+  }
+  const slugs = new Set(others.map(category => category.slug));
+  const requested = input.slug?.trim();
+  const slug = requested ? slugify(requested) : current?.slug || resolveUniqueSlug(name, slugs);
+  if (!slug) throw new Error("Invalid category slug");
+  if (requested && slugs.has(slug)) throw new Error("Duplicate category slug");
+  return {
+    name,
+    slug,
+    description: input.description,
+    icon: resolveCategoryIcon(input.icon, slug),
+    sortOrder: input.sortOrder
+  };
+}
+
 export async function createCategory(input: CreateCategoryInput) {
-  const storageMode = readStorageMode();
-
-  if (storageMode === "database") {
-    const usedSlugs = new Set((await prisma.category.findMany({ select: { slug: true } })).map((category) => category.slug));
-    const slug = resolveCategorySlug(input.slug, input.name, usedSlugs);
-    const icon = resolveCategoryIcon(input.icon, slug);
-
-    return prisma.category.create({
-        data: {
-          name: input.name,
-          slug,
-          description: input.description,
-          icon,
-          sortOrder: input.sortOrder
-        }
-      });
+  if (readStorageMode() === "database") {
+    return prisma.$transaction(async tx => {
+      const data = categoryFields(input, await tx.category.findMany());
+      return tx.category.create({ data });
+    }, { isolationLevel: "Serializable" });
   }
 
   return mutateLocalStore((store) => {
-    const usedSlugs = new Set(store.categories.map((category) => category.slug));
-    const slug = resolveCategorySlug(input.slug, input.name, usedSlugs);
-    const icon = resolveCategoryIcon(input.icon, slug);
-    const category: CategoryRecord = {
-      id: randomUUID(),
-      name: input.name,
-      slug,
-      description: input.description,
-      icon,
-      sortOrder: input.sortOrder
-    };
-
-    store.categories.push(category);
-    store.categories = sortCategories(store.categories);
+    const category = { id: randomUUID(), ...categoryFields(input, store.categories) };
+    store.categories = sortCategories([...store.categories, category]);
     return category;
   });
 }
 
 export async function updateCategory(input: UpdateCategoryInput) {
-  const storageMode = readStorageMode();
-
-  if (storageMode === "database") {
-    const usedSlugs = new Set(
-      (await prisma.category.findMany({ select: { id: true, slug: true } }))
-        .filter((category) => category.id !== input.id)
-        .map((category) => category.slug)
-    );
-    const slug = resolveCategorySlug(input.slug, input.name, usedSlugs);
-    const icon = resolveCategoryIcon(input.icon, slug);
-
-    await prisma.category.update({
-      where: { id: input.id },
-      data: {
-        name: input.name,
-        slug,
-        description: input.description,
-        icon,
-        sortOrder: input.sortOrder
-      }
-    });
-    return;
+  if (readStorageMode() === "database") {
+    return prisma.$transaction(async tx => {
+      const data = categoryFields(input, await tx.category.findMany(), input.id);
+      return tx.category.update({ where: { id: input.id }, data });
+    }, { isolationLevel: "Serializable" });
   }
 
-  await mutateLocalStore((store) => {
-    const usedSlugs = new Set(store.categories.filter((category) => category.id !== input.id).map((category) => category.slug));
-    const slug = resolveCategorySlug(input.slug, input.name, usedSlugs);
-    const icon = resolveCategoryIcon(input.icon, slug);
-    store.categories = sortCategories(
-      store.categories.map((category) =>
-        category.id === input.id
-          ? {
-              ...category,
-              name: input.name,
-              slug,
-              description: input.description,
-              icon,
-              sortOrder: input.sortOrder
-            }
-          : category
-      )
-    );
+  return mutateLocalStore((store) => {
+    const category = { id: input.id, ...categoryFields(input, store.categories, input.id) };
+    store.categories = sortCategories(store.categories.map(item => item.id === input.id ? category : item));
+    return category;
   });
 }
 
 export async function deleteCategory(id: string) {
-  const storageMode = readStorageMode();
-
-  if (storageMode === "database") {
-    await prisma.category.delete({ where: { id } });
+  if (readStorageMode() === "database") {
+    // Even when the browser is stale, never let the schema's cascade remove links.
+    await prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM "Category" WHERE id = ${id} FOR UPDATE`;
+      if (await tx.link.count({ where: { categoryId: id } })) throw new Error("Category is not empty");
+      await tx.category.delete({ where: { id } });
+    });
     return;
   }
 
   await mutateLocalStore((store) => {
-    store.categories = store.categories.filter((category) => category.id !== id);
-    const removedLinkIds = new Set(store.links.filter((link) => link.categoryId === id).map((link) => link.id));
-    store.links = store.links.filter((link) => link.categoryId !== id);
-    store.linkChecks = store.linkChecks.filter((check) => !removedLinkIds.has(check.linkId));
-    store.linkMetadata = store.linkMetadata.filter((record) => !removedLinkIds.has(record.linkId));
+    if (store.links.some(link => link.categoryId === id)) throw new Error("Category is not empty");
+    if (!store.categories.some(category => category.id === id)) throw new Error("Category not found");
+    store.categories = store.categories.filter(category => category.id !== id);
   });
 }
 
-export async function createLink(input: CreateLinkInput) {
-  const now = nowIso();
-  const normalized = createNormalizedLink(input, now);
-  const storageMode = readStorageMode();
+// An omitted field (old editor/bookmark import) is different from clearing it.
+function presentationPatch(input: LinkPresentation) {
+  const patch: LinkPresentation = {};
+  if (input.titleEn !== undefined) patch.titleEn = input.titleEn?.trim() || null;
+  if (input.descriptionEn !== undefined) patch.descriptionEn = input.descriptionEn?.trim() || null;
+  if (input.coverUrl !== undefined) {
+    patch.coverUrl = normalizeCoverUrl(input.coverUrl ?? "");
+    if (input.coverUrl?.trim() && !patch.coverUrl) throw new Error("Invalid cover");
+  }
+  return patch;
+}
 
-  if (storageMode === "database") {
-    return prisma.link.create({
-      data: {
-        title: normalized.title,
-        url: normalized.url,
-        description: normalized.description,
-        icon: normalized.icon,
-        iconMode: normalized.iconMode,
-        iconUrl: normalized.iconUrl,
-        faviconUrl: normalized.faviconUrl,
-        displayChipPrimary: normalized.displayChipPrimary,
-        displayChipSecondary: normalized.displayChipSecondary,
-        normalizedDomain: normalized.normalizedDomain,
-        status: normalized.status,
-        lastCheckedAt: normalized.lastCheckedAt ? new Date(normalized.lastCheckedAt) : null,
-        httpStatus: normalized.httpStatus,
-        faviconStatus: normalized.faviconStatus,
-        titleStatus: normalized.titleStatus,
-        categoryId: normalized.categoryId,
-        featured: normalized.featured,
-        sortOrder: normalized.sortOrder
-      }
+function editorFields(input: CreateLinkInput) {
+  const url = normalizeWebsiteUrl(input.url);
+  if (!input.categoryId) throw new Error("Missing category");
+  if (!url) throw new Error("Invalid URL");
+  if (input.title.length > 200 || (input.titleEn?.length ?? 0) > 200) throw new Error("Title too long");
+  if (input.description.length > 2000 || (input.descriptionEn?.length ?? 0) > 2000) throw new Error("Description too long");
+  if (!Number.isInteger(input.sortOrder) || Math.abs(input.sortOrder) > 2147483647) throw new Error("Invalid order");
+
+  const link = createNormalizedLink({ ...input, title: input.title.trim() || getDomain(url), url });
+  return {
+    title: link.title,
+    description: link.description,
+    ...presentationPatch(input),
+    url,
+    categoryId: link.categoryId,
+    icon: link.icon,
+    iconMode: link.iconMode,
+    iconUrl: link.iconUrl,
+    normalizedDomain: link.normalizedDomain,
+    displayChipPrimary: link.displayChipPrimary,
+    displayChipSecondary: link.displayChipSecondary,
+    sortOrder: link.sortOrder,
+    featured: link.featured
+  };
+}
+
+function checkDuplicate(links: Array<{ url: string }>, url: string) {
+  if (links.some(link => normalizeWebsiteUrl(link.url) === url)) throw new Error("Duplicate URL");
+}
+
+async function checkDatabaseUrl(tx: Prisma.TransactionClient, url: string) {
+  // Imports can intentionally keep duplicates, so do not impose a global unique
+  // constraint. Serialize concurrent editor saves for just this canonical URL.
+  await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtext(${url}))`;
+  const candidates = await tx.link.findMany({
+    where: { normalizedDomain: { in: [getDomain(url), ""] } },
+    select: { url: true }
+  });
+  checkDuplicate(candidates, url);
+}
+
+export async function createLink(input: CreateLinkInput) {
+  const fields = editorFields(input);
+  if (readStorageMode() === "database") {
+    return prisma.$transaction(async tx => {
+      await checkDatabaseUrl(tx, fields.url);
+      return tx.link.create({ data: { ...fields, faviconUrl: getFaviconFallback(fields.url) } });
     });
   }
 
   return mutateLocalStore((store) => {
-    const link: LinkRecord = {
-      ...normalized,
-      id: randomUUID()
-    };
-
-    store.links.push(link);
-    store.links = sortLinks(store.links);
+    if (!store.categories.some(category => category.id === fields.categoryId)) throw new Error("Missing category");
+    checkDuplicate(store.links, fields.url);
+    const link = { ...createNormalizedLink(fields), id: randomUUID() };
+    store.links = sortLinks([...store.links, link]);
     return link;
   });
 }
 
 export async function updateLink(input: UpdateLinkInput) {
-  const storageMode = readStorageMode();
-  const normalized = createNormalizedLink(input);
+  const fields = editorFields(input);
+  const reset = {
+    status: "unknown" as const,
+    lastCheckedAt: null,
+    httpStatus: null,
+    faviconStatus: "idle" as const,
+    titleStatus: "idle" as const,
+    faviconUrl: getFaviconFallback(fields.url)
+  };
 
-  if (storageMode === "database") {
-    const existing = await prisma.link.findUnique({
-      where: { id: input.id },
-      select: {
-        url: true,
-        status: true,
-        lastCheckedAt: true,
-        httpStatus: true,
-        faviconStatus: true,
-        titleStatus: true
+  if (readStorageMode() === "database") {
+    return prisma.$transaction(async tx => {
+      const [existing] = await tx.$queryRaw<Array<{ url: string }>>`SELECT url FROM "Link" WHERE id = ${input.id} FOR UPDATE`;
+      if (!existing) throw new Error("Link not found");
+      const urlChanged = normalizeWebsiteUrl(existing.url) !== fields.url;
+      if (urlChanged) await checkDatabaseUrl(tx, fields.url);
+      await tx.link.update({ where: { id: input.id }, data: urlChanged ? { ...fields, ...reset } : fields });
+      if (urlChanged) {
+        await tx.linkMetadata.deleteMany({ where: { linkId: input.id } });
+        await tx.linkCheck.deleteMany({ where: { linkId: input.id } });
       }
+      return { id: input.id, urlChanged };
     });
-    const urlChanged = existing?.url !== normalized.url;
-
-    await prisma.link.update({
-      where: { id: input.id },
-      data: {
-        title: normalized.title,
-        url: normalized.url,
-        description: normalized.description,
-        icon: normalized.icon,
-        iconMode: normalized.iconMode,
-        iconUrl: normalized.iconUrl,
-        faviconUrl: normalized.faviconUrl,
-        displayChipPrimary: normalized.displayChipPrimary,
-        displayChipSecondary: normalized.displayChipSecondary,
-        normalizedDomain: normalized.normalizedDomain,
-        status: urlChanged ? "unknown" : (existing?.status ?? "unknown"),
-        lastCheckedAt: urlChanged ? null : (existing?.lastCheckedAt ?? null),
-        httpStatus: urlChanged ? null : (existing?.httpStatus ?? null),
-        faviconStatus: urlChanged ? "idle" : (existing?.faviconStatus ?? "idle"),
-        titleStatus: urlChanged ? "idle" : (existing?.titleStatus ?? "idle"),
-        categoryId: normalized.categoryId,
-        featured: normalized.featured,
-        sortOrder: normalized.sortOrder
-      }
-    });
-    return;
   }
 
-  await mutateLocalStore((store) => {
-    const existingLink = store.links.find((link) => link.id === input.id);
-    const previousUrl = existingLink?.url ?? "";
-
-    store.links = sortLinks(
-      store.links.map((link) => {
-        if (link.id !== input.id) {
-          return link;
-        }
-
-        const normalized = createNormalizedLink(input, link.createdAt);
-        const urlChanged = link.url !== normalized.url;
-        return {
-          ...normalized,
-          id: link.id,
-          createdAt: link.createdAt,
-          updatedAt: nowIso(),
-          lastCheckedAt: urlChanged ? null : link.lastCheckedAt,
-          httpStatus: urlChanged ? null : link.httpStatus,
-          faviconStatus: urlChanged ? "idle" : link.faviconStatus,
-          titleStatus: urlChanged ? "idle" : link.titleStatus,
-          status: urlChanged ? "unknown" : link.status,
-          faviconUrl: urlChanged ? normalized.faviconUrl : link.faviconUrl ?? normalized.faviconUrl
-        };
-      })
-    );
-
-    if (existingLink && previousUrl !== input.url) {
-      store.linkMetadata = store.linkMetadata.filter((record) => record.linkId !== input.id);
+  return mutateLocalStore((store) => {
+    if (!store.categories.some(category => category.id === fields.categoryId)) throw new Error("Missing category");
+    const link = store.links.find(item => item.id === input.id);
+    if (!link) throw new Error("Link not found");
+    const urlChanged = normalizeWebsiteUrl(link.url) !== fields.url;
+    if (urlChanged) {
+      checkDuplicate(store.links, fields.url);
+      store.linkMetadata = store.linkMetadata.filter(record => record.linkId !== input.id);
+      store.linkChecks = store.linkChecks.filter(record => record.linkId !== input.id);
     }
+    Object.assign(link, fields, urlChanged ? reset : {}, { updatedAt: nowIso() });
+    store.links = sortLinks(store.links);
+    return { id: input.id, urlChanged };
   });
 }
 
@@ -675,6 +634,7 @@ export async function bulkUpdateLinkCategory(ids: string[], categoryId: string) 
   }
 
   await mutateLocalStore((store) => {
+    if (!store.categories.some(category => category.id === categoryId)) throw new Error("Missing category");
     const selected = new Set(uniqueIds);
     const updatedAt = nowIso();
 
@@ -770,8 +730,14 @@ export async function bulkRefreshLinksFavicon(ids: string[]) {
   });
 }
 
-export async function upsertLocalLinkMetadataRecord(record: LinkMetadataRecord, resolvedFaviconUrl?: string | null) {
+export async function upsertLocalLinkMetadataRecord(
+  record: LinkMetadataRecord,
+  sourceUrl: string,
+  resolvedFaviconUrl?: string | null
+) {
   await mutateLocalStore((store) => {
+    // A fetch that finished after a URL edit or deletion is stale.
+    if (!store.links.some(link => link.id === record.linkId && link.url === sourceUrl)) return;
     const nextRecord = ensureLinkMetadataRecord(record);
     const existingIndex = store.linkMetadata.findIndex((item) => item.linkId === nextRecord.linkId);
 
@@ -800,6 +766,30 @@ export async function upsertLocalLinkMetadataRecord(record: LinkMetadataRecord, 
   });
 }
 
+function importFields(item: ImportPreviewItem) {
+  return {
+    ...presentationPatch(item),
+    ...(item.displayChipPrimary !== undefined && { displayChipPrimary: item.displayChipPrimary }),
+    ...(item.displayChipSecondary !== undefined && { displayChipSecondary: item.displayChipSecondary }),
+    ...(item.featured !== undefined && { featured: item.featured })
+  };
+}
+
+function importLink(item: ImportPreviewItem, categoryId: string) {
+  return createNormalizedLink({
+    title: item.title,
+    url: item.url,
+    description: item.description,
+    icon: item.icon,
+    displayChipPrimary: null,
+    displayChipSecondary: null,
+    categoryId,
+    featured: false,
+    sortOrder: item.sortOrder,
+    ...importFields(item)
+  });
+}
+
 export async function importLinksBatch(input: ImportLinksBatchInput) {
   const storageMode = readStorageMode();
 
@@ -809,7 +799,7 @@ export async function importLinksBatch(input: ImportLinksBatchInput) {
       const categoriesById = new Map(existingCategories.map((category) => [category.id, category]));
       const categoriesByName = new Map(existingCategories.map((category) => [category.name.toLowerCase(), category]));
       const usedSlugs = new Set(existingCategories.map((category) => category.slug));
-      const linksByUrl = new Map(existingLinks.map((link) => [link.url, link]));
+      const linksByUrl = new Map(existingLinks.map((link) => [normalizeWebsiteUrl(link.url), link]));
       let nextSortOrder = existingCategories.length ? Math.max(...existingCategories.map((category) => category.sortOrder)) + 1 : 1;
       let importedCount = 0;
       let skippedCount = 0;
@@ -845,25 +835,16 @@ export async function importLinksBatch(input: ImportLinksBatchInput) {
       };
 
       for (const item of input.items) {
-        const categoryId = await ensureCategoryId(item.sourceCategory);
-        const normalized = createNormalizedLink({
-          title: item.title,
-          url: item.url,
-          description: item.description,
-          icon: item.icon,
-          displayChipPrimary: null,
-          displayChipSecondary: null,
-          categoryId,
-          featured: false,
-          sortOrder: item.sortOrder
-        });
-        const existing = linksByUrl.get(item.url);
+        const urlKey = normalizeWebsiteUrl(item.url);
+        const existing = linksByUrl.get(urlKey);
 
         if (existing && input.conflictMode === "skip") {
           skippedCount += 1;
           continue;
         }
 
+        const categoryId = await ensureCategoryId(item.sourceCategory);
+        const normalized = importLink(item, categoryId);
         if (existing && input.conflictMode === "overwrite") {
           const updated = await tx.link.update({
             where: { id: existing.id },
@@ -876,7 +857,7 @@ export async function importLinksBatch(input: ImportLinksBatchInput) {
               faviconUrl: normalized.faviconUrl,
               normalizedDomain: normalized.normalizedDomain,
               categoryId: normalized.categoryId,
-              featured: existing.featured,
+              ...importFields(item),
               sortOrder: normalized.sortOrder,
               status: existing.status,
               lastCheckedAt: existing.lastCheckedAt,
@@ -886,7 +867,7 @@ export async function importLinksBatch(input: ImportLinksBatchInput) {
             }
           });
 
-          linksByUrl.set(updated.url, updated);
+          linksByUrl.set(urlKey, updated);
           importedLinkIds.push(updated.id);
           importedCount += 1;
           continue;
@@ -908,12 +889,12 @@ export async function importLinksBatch(input: ImportLinksBatchInput) {
             faviconStatus: normalized.faviconStatus,
             titleStatus: normalized.titleStatus,
             categoryId: normalized.categoryId,
-            featured: normalized.featured,
+            ...importFields(item),
             sortOrder: normalized.sortOrder
           }
         });
 
-        linksByUrl.set(created.url, created);
+        linksByUrl.set(urlKey, created);
         importedLinkIds.push(created.id);
         importedCount += 1;
       }
@@ -971,33 +952,23 @@ export async function importLinksBatch(input: ImportLinksBatchInput) {
       return created.id;
     };
 
+    const byUrl = new Map(store.links.map((link, index) => [normalizeWebsiteUrl(link.url), index]));
     for (const item of input.items) {
-      const categoryId = ensureCategoryId(item.sourceCategory);
-      const existingIndex = store.links.findIndex((link) => link.url === item.url);
-        const normalized = createNormalizedLink(
-          {
-            title: item.title,
-            url: item.url,
-            description: item.description,
-            icon: item.icon,
-            displayChipPrimary: null,
-            displayChipSecondary: null,
-            categoryId,
-            featured: false,
-            sortOrder: item.sortOrder
-          },
-        nowIso()
-      );
+      const urlKey = normalizeWebsiteUrl(item.url);
+      const existingIndex = byUrl.get(urlKey) ?? -1;
 
       if (existingIndex >= 0 && input.conflictMode === "skip") {
         skippedCount += 1;
         continue;
       }
 
+      const categoryId = ensureCategoryId(item.sourceCategory);
+      const normalized = importLink(item, categoryId);
       if (existingIndex >= 0 && input.conflictMode === "overwrite") {
         const existing = store.links[existingIndex];
         store.links[existingIndex] = {
           ...existing,
+          ...importFields(item),
           title: normalized.title,
           description: normalized.description,
           icon: normalized.icon,
@@ -1019,6 +990,7 @@ export async function importLinksBatch(input: ImportLinksBatchInput) {
         ...normalized,
         id: createdId
       });
+      byUrl.set(urlKey, store.links.length - 1);
       importedLinkIds.push(createdId);
       importedCount += 1;
     }

@@ -20,6 +20,9 @@ model Category {
 model Link {
   id               String             @id @default(cuid())
   title            String
+  titleEn          String?
+  descriptionEn    String?
+  coverUrl         String?
   url              String
   description      String
   icon             String
