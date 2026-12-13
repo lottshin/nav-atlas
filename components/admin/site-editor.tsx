@@ -38,6 +38,7 @@ export function SiteEditor({ locale, site, categories, categoryId, prefillUrl = 
   const t = (zh: string, en: string) => locale === "zh" ? zh : en;
   const dialog = useRef<HTMLDialogElement>(null);
   const error = useRef<HTMLParagraphElement>(null);
+  const address = useRef<HTMLInputElement>(null);
   const session = useId();
   const [result, action, pending] = useActionState(saveLinkAction, initialResult);
   const [previewEn, setPreviewEn] = useState(locale === "en");
@@ -132,7 +133,7 @@ export function SiteEditor({ locale, site, categories, categoryId, prefillUrl = 
   const domain = url ? getDomain(url) : "";
   const coverUrl = normalizeCoverUrl(draft.coverUrl);
   const invalidCover = !!draft.coverUrl.trim() && !coverUrl;
-  const invalidUrl = !url && (showValidation || !!draft.url.trim());
+  const invalidUrl = !url && showValidation;
   const category = categories.find(option => option.id === draft.categoryId);
   const originalName = draft.title.trim() || domain;
   const name = originalName || t("站点名称", "Site name");
@@ -147,6 +148,8 @@ export function SiteEditor({ locale, site, categories, categoryId, prefillUrl = 
   useEffect(() => {
     const node = dialog.current!;
     node.showModal();
+    if (window.matchMedia("(pointer: fine)").matches) address.current?.focus({ preventScroll: true });
+    else node.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
     return () => node.close();
   }, []);
 
@@ -170,6 +173,7 @@ export function SiteEditor({ locale, site, categories, categoryId, prefillUrl = 
         if (name === "url") {
           request.current++;
           setReading(false);
+          setShowValidation(false);
           setSuggestion(null);
           setDraft({ ...restore(), url: event.target.value });
         } else {
@@ -200,7 +204,7 @@ export function SiteEditor({ locale, site, categories, categoryId, prefillUrl = 
         }
       }}>
         <header className={css.heading}>
-          <h2 id="site-editor-title">{site ? t("编辑站点", "Edit link") : t("新增站点", "New link")}</h2>
+          <h2 tabIndex={-1} id="site-editor-title">{site ? t("编辑站点", "Edit site") : t("新增站点", "Add site")}</h2>
           <button type="button" aria-label={t("关闭编辑器", "Close editor")} disabled={pending} onClick={requestClose}>
             <svg width="20" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M5 5 19 19M5 19 19 5" /></svg>
           </button>
@@ -214,14 +218,18 @@ export function SiteEditor({ locale, site, categories, categoryId, prefillUrl = 
               <label className={css.field}>
                 <span>{t("网址", "Website")}</span>
                 <input {...field("url")} inputMode="url" maxLength={4096} autoComplete="off" autoCapitalize="off"
-                  autoFocus required spellCheck={false} placeholder="example.com" aria-invalid={invalidUrl} />
+                  ref={address} required spellCheck={false} placeholder="example.com" aria-invalid={invalidUrl}
+                  aria-describedby={invalidUrl ? "site-address-error" : undefined}
+                  onBlur={() => setShowValidation(Boolean(draft.url.trim()))}
+                  onInvalid={() => setShowValidation(true)} />
               </label>
               <button type="button" disabled={!url || reading || pending || !!suggestion?.previous}
                 className={css.fill} aria-busy={reading} onClick={autoFill}>
-                {reading ? t("读取中…", "Reading…") : t("自动填写", "Autofill")}
+                {reading && <span aria-hidden="true" className={css.spinner} />}
+                {reading ? t("读取中", "Reading") : t("自动填写", "Autofill")}
               </button>
             </div>
-            {invalidUrl && <small className={css.validation}>{t("请填写有效网址，例如 example.com", "Enter a valid site, e.g. example.com")}</small>}
+            {invalidUrl && <small className={css.validation} id="site-address-error">{t("请填写有效网址，例如 example.com", "Enter a valid site, e.g. example.com")}</small>}
             {suggestion && <div className={css.suggestion} role="status">
               <span>{suggestion.message}</span>
               {recommended && draft.categoryId !== recommended.id && <button type="button" onClick={() => {
@@ -236,7 +244,7 @@ export function SiteEditor({ locale, site, categories, categoryId, prefillUrl = 
             <div className={css.pair}>
               <label className={css.field}>
                 <span>{t("名称", "Name")}</span>
-                <input {...field("title")} maxLength={200} placeholder={domain || t("留空用域名", "Defaults to domain")} />
+                <input {...field("title")} onFocus={() => setPreviewEn(false)} maxLength={200} placeholder={domain || t("留空用域名", "Defaults to domain")} />
               </label>
               <label className={css.field}>
                 <span>{t("分类", "Category")}</span>
@@ -251,7 +259,7 @@ export function SiteEditor({ locale, site, categories, categoryId, prefillUrl = 
             </Link>}
             <label className={css.field}>
               <span>{t("一句话介绍", "Description")}</span>
-              <textarea {...field("description")} maxLength={2000} rows={2}
+              <textarea {...field("description")} onFocus={() => setPreviewEn(false)} maxLength={2000} rows={2}
                 placeholder={t("它能做什么？比如：写观影记录，翻朋友的片单。", "What is it for? Try: Keep a film diary and share watchlists.")} />
             </label>
             <label className={css.feature}>
@@ -260,7 +268,9 @@ export function SiteEditor({ locale, site, categories, categoryId, prefillUrl = 
                 onChange={event => { setDraft({ ...draft, featured: event.target.checked }); setDiscard(false); }} />
             </label>
             <details className={css.options}>
-              <summary>{t("英文版", "English copy")}</summary>
+              <summary>{t("英文版", "English copy")}
+                {(draft.titleEn.trim() || draft.descriptionEn.trim()) && <small>{t("已填写", "Added")}</small>}
+              </summary>
               <div>
                 <label className={css.field}>
                   <span>{t("英文名称", "English name")}</span>
@@ -290,7 +300,7 @@ export function SiteEditor({ locale, site, categories, categoryId, prefillUrl = 
             </details>
 
             <details className={css.options}>
-              <summary>{t("更多设置", "More settings")}</summary>
+              <summary>{t("更多设置", "More settings")}<small>{t("顺序、图标和标签", "Order, icon & labels")}</small></summary>
               <div>
                 <div className={css.pair}>
                   <label className={css.field}>
@@ -341,7 +351,7 @@ export function SiteEditor({ locale, site, categories, categoryId, prefillUrl = 
                 <span>{draft.featured || !chip ? previewCategory : previewEn ? englishChip(chip) : chip}</span>
                 <ArrowUpRightIcon width="24" />
               </div>
-              <div className={css.art}>
+              <div className={css.art} key={previewCategory}>
                 <AtlasArt title={previewTitle} url={url} category={previewCategory} coverUrl={coverUrl}
                   onCoverError={() => setFailedCover(coverUrl || "")} />
               </div>
@@ -368,7 +378,10 @@ export function SiteEditor({ locale, site, categories, categoryId, prefillUrl = 
             <>
               {result.status === "error" && !pending
                 ? <p ref={error} role="alert" tabIndex={-1} className={css.error}>{result.message}</p>
-                : <span>{t("保存后立即展示在前台", "Changes go live on save")}</span>}
+                : <span className={css.saveHint} data-changed={changed}>
+                    {pending ? t("正在保存", "Saving") : changed ? t("有未保存的修改", "Unsaved changes") :
+                      t("保存后将在前台显示", "Visible on save")}
+                  </span>}
               <button type="button" className={css.cancel} disabled={pending} onClick={requestClose}>{t("取消", "Cancel")}</button>
               <button className={css.primary} type="submit" disabled={pending || !categories.length}>
                 {pending ? t("保存中…", "Saving…") : site ? t("保存修改", "Save changes") : t("创建站点", "Create link")}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -23,6 +23,7 @@ import type {
 import { ADMIN_FEATURED_CATEGORY_FILTER } from "@/lib/types";
 import { toSafeHref } from "@/lib/url-safety";
 import { getDomain } from "@/lib/utils";
+import { detailsOnly, reviewStatus } from "@/lib/link-evidence";
 import css from "./link-list.module.css";
 
 type Props = {
@@ -48,15 +49,17 @@ export function LinkManagementWorkspace({
   const router = useRouter();
   const params = useSearchParams();
   const t = (zh: string, en: string) => locale === "zh" ? zh : en;
+  const pageSelection = useRef<HTMLInputElement>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [editor, setEditor] = useState<{ site: LinkRecord | null } | null>(null);
   const [notice, setNotice] = useState("");
   const [expanded, setExpanded] = useState(false);
   const compactDate = new Intl.DateTimeFormat(getAdminIntlLocale(locale), { month: "short", day: "numeric" });
   const statusNames = {
-    healthy: t("正常", "Healthy"), broken: t("失效", "Broken"),
+    healthy: t("正常", "Healthy"), broken: t("页面未找到", "Not found"),
     warning: t("待复查", "Needs review"), unknown: t("未检查", "Unchecked")
   };
+  const reviewUrl = "/admin/health?filter=review";
   const metadataNames = {
     idle: t("未抓取", "Not fetched"), queued: t("排队中", "Queued"),
     ok: t("已获取", "Ready"), error: t("抓取失败", "Failed")
@@ -67,6 +70,10 @@ export function LinkManagementWorkspace({
   const deepLink = editId ? "edit:" + editId : isNew ? "new:" + prefillUrl : null;
   const visibleSelection = selected.filter(id => links.some(link => link.id === id));
   const allSelected = links.length > 0 && visibleSelection.length === links.length;
+  const extras = visibleSelection.length > 0 && !allSelected;
+  useEffect(() => {
+    if (pageSelection.current) pageSelection.current.indeterminate = extras;
+  }, [extras]);
   const payload = JSON.stringify(visibleSelection);
   const featured = filters.featured === "true" || filters.category === ADMIN_FEATURED_CATEGORY_FILTER;
   const hasAdvanced = !!(filters.tag || filters.collection || filters.metadata !== "all" || filters.status !== "all" ||
@@ -134,9 +141,9 @@ export function LinkManagementWorkspace({
   return (
     <div className={css.workspace}>
       <div className={css.heading}>
-        <h2>{featured ? t("首页精选", "Featured sites") : t("网站管理", "Sites")}
+        <h1>{featured ? t("首页精选", "Featured sites") : t("网站管理", "Sites")}
           <small>{resultCount}{hasFilters ? " / " + totalLinkCount : ""}</small>
-        </h2>
+        </h1>
         <button type="button" className={css.new} onClick={() => openEditor(null)}>
           <svg width="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M10 3v14M3 10h14" /></svg>
           {t("新增站点", "New link")}
@@ -147,14 +154,14 @@ export function LinkManagementWorkspace({
         <div className={css.tools}>
           <label className={css.search}>
             <SearchIcon width={19} />
-            <input name="q" type="search" defaultValue={filters.q} aria-label={t("搜索站点", "Search links")} placeholder={t("搜站点、域名或用途", "Search by name, domain or use")} />
+            <input name="q" type="search" autoComplete="off" defaultValue={filters.q} aria-label={t("搜索站点", "Search links")} placeholder={t("搜站点、域名或用途", "Search by name, domain or use")} />
           </label>
           <select name="category" aria-label={t("分类", "Category")} defaultValue={filters.category}>
             <option value="">{t("全部分类", "All categories")}</option>
             <option value={ADMIN_FEATURED_CATEGORY_FILTER}>{t("首页精选", "Featured")}</option>
             {categories.map(c => <option value={c.id} key={c.id}>{c.name}</option>)}
           </select>
-          <button className={css.more} type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          <button className={css.more} type="button" aria-expanded={expanded} aria-controls="site-filters" onClick={() => setExpanded(!expanded)}>
             <svg width="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
               <path d="M1 5h5m4 0h9M1 15h9m4 0h5" /><circle cx="8" cy="5" r="2" /><circle cx="12" cy="15" r="2" />
             </svg>
@@ -163,7 +170,7 @@ export function LinkManagementWorkspace({
           <button className={css.apply} type="submit">{t("查询", "Apply")}</button>
           {hasFilters && <Link href="/admin/links" className={css.reset}>{t("重置", "Reset")}</Link>}
         </div>
-        <div className={css.secondary} hidden={!expanded}>
+        <div id="site-filters" className={css.secondary} hidden={!expanded}>
           <label>{t("精选", "Featured")}
             <select name="featured" defaultValue={filters.featured}>
               <option value="all">{t("全部", "All")}</option>
@@ -209,10 +216,19 @@ export function LinkManagementWorkspace({
         </div>
       </form>
 
-      {pager}
+      <div className={css.rowTools}>
+        <Link className={css.reviewLink} href={reviewUrl} prefetch={false}>
+          <svg width="16" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.6">
+            <path d="M2 10h3l2-5 4 10 2-5h5" />
+          </svg>
+          {t("复查访问异常", "Review flagged links")}
+        </Link>
+        {pager}
+      </div>
       {visibleSelection.length > 0 && (
         <div className={css.bulk}>
           <strong>{t(`本页已选 ${visibleSelection.length} 项`, `${visibleSelection.length} selected on this page`)}</strong>
+          <button className={css.unselect} type="button" onClick={() => setSelected([])}>{t("清空选择", "Clear selection")}</button>
           <form action={bulkAssignCategoryAction}>
             <input type="hidden" name="ids" value={payload} />
             <select name="categoryId" required defaultValue="" aria-label={t("目标分类", "Target category")}>
@@ -248,7 +264,7 @@ export function LinkManagementWorkspace({
 
       <div className={css.records}>
         <div className={css.legend}>
-          <input type="checkbox" checked={allSelected} disabled={!links.length} aria-label={t("全选本页", "Select this page")}
+          <input ref={pageSelection} type="checkbox" checked={allSelected} disabled={!links.length} aria-label={t("全选本页", "Select this page")}
             onChange={() => setSelected(allSelected ? [] : links.map(site => site.id))} />
           <span>{t("站点", "Site")}</span>
           <span className={css.category}>{t("分类", "Category")}</span>
@@ -257,6 +273,11 @@ export function LinkManagementWorkspace({
           <span className={css.actions}>{t("操作", "Actions")}</span>
         </div>
         {links.map(site => {
+          const status = reviewStatus(site);
+          const needsReview = status === "warning" || status === "broken";
+          const partial = detailsOnly(site);
+          const healthText = partial ? t("信息不全", "Incomplete")
+            : needsReview && !site.httpStatus ? t("未连通", "No response") : statusNames[status];
           const labels = [site.displayChipPrimary, site.displayChipSecondary].filter(Boolean);
           const tags = [...site.tags, ...site.collections].map(tag => tag.name);
           const detail = [...new Set([...labels, ...tags])].join(" · ");
@@ -273,7 +294,16 @@ export function LinkManagementWorkspace({
                 </span>
               </button>
               <div className={css.category}>{site.categoryName}{detail && <small title={detail}>{detail}</small>}</div>
-              <div className={css.health} data-status={site.status}><i />{statusNames[site.status]}</div>
+              {needsReview ? (
+                <Link href={partial ? "/admin/health?filter=details" : reviewUrl} prefetch={false} className={css.health}
+                  data-status={partial ? "details" : status}
+                  aria-label={site.title + " · " + healthText}
+                  title={site.httpStatus ? "HTTP " + site.httpStatus : t("上次检查未收到响应，请复查", "No response on the last check. Review this link.")}>
+                  <i />{healthText}
+                </Link>
+              ) : (
+                <span className={css.health} data-status={status}><i />{healthText}</span>
+              )}
               <div className={css.updated}>{compactDate.format(new Date(site.updatedAt))}
                 {advancedEnabled && <small title={site.metadata?.lastFetchedAt ? compactDate.format(new Date(site.metadata.lastFetchedAt)) : undefined}>
                   {metadataNames[site.metadata?.fetchStatus ?? "idle"]}
@@ -284,7 +314,7 @@ export function LinkManagementWorkspace({
                   <input type="hidden" name="id" value={site.id} />
                   <SubmitButton pendingLabel="…">{t("更新信息", "Refresh")}</SubmitButton>
                 </form>}
-                <button type="button" onClick={() => openEditor(site)}>{t("编辑", "Edit")}</button>
+                <button type="button" aria-label={t(`编辑 ${site.title}`, `Edit ${site.title}`)} onClick={() => openEditor(site)}>{t("编辑", "Edit")}</button>
                 <a href={toSafeHref(site.url)} target="_blank" rel="noopener noreferrer"
                   aria-label={t(`打开 ${site.title}`, `Open ${site.title}`)}><ArrowUpRightIcon width={19} /></a>
               </div>

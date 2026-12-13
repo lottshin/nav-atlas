@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import s from "./studio.module.css";
 import { MoonIcon, SunIcon } from "@/components/icons";
 import type { AdminLocale } from "@/lib/admin-locale";
 import { ADMIN_THEME_COOKIE, ADMIN_THEME_STORAGE_KEY, resolveAdminTheme } from "@/lib/admin-theme";
@@ -15,7 +16,7 @@ type AdminThemeToggleProps = {
 
 function applyAdminTheme(theme: ThemeMode) {
   document.documentElement.dataset.theme = theme;
-  window.localStorage.setItem(ADMIN_THEME_STORAGE_KEY, theme);
+  try { window.localStorage.setItem(ADMIN_THEME_STORAGE_KEY, theme); } catch { /* Preference remains in the cookie. */ }
   document.cookie = `${ADMIN_THEME_COOKIE}=${theme}; path=/; max-age=31536000; samesite=lax`;
 }
 
@@ -38,17 +39,16 @@ export function AdminThemeToggle({ initialTheme, locale, compact = false }: Admi
   const nextModeLabel = theme === "light" ? (isZh ? "切到暗色" : "Switch to dark") : isZh ? "切到亮色" : "Switch to light";
 
   return (
-    <div className={`admin-locale-switch admin-theme-switch ${compact ? "is-compact" : ""}`}>
-      <button
-        type="button"
-        className="admin-locale-button is-active admin-theme-button"
-        onClick={toggleTheme}
-        aria-label={isZh ? "切换后台主题" : "Toggle admin theme"}
-        aria-pressed={theme === "dark"}
-        title={nextModeLabel}
-      >
-        {theme === "light" ? <MoonIcon className="button-icon" /> : <SunIcon className="button-icon" />}
-      </button>
-    </div>
+    <button
+      type="button"
+      className={s.tool}
+      onClick={toggleTheme}
+      aria-label={isZh ? "切换后台主题" : "Toggle admin theme"}
+      aria-pressed={theme === "dark"}
+      title={nextModeLabel}
+    >
+      {theme === "light" ? <MoonIcon width={21} height={21}/> : <SunIcon width={21} height={21}/>}
+      {!compact && nextModeLabel}
+    </button>
   );
 }
