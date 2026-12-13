@@ -3,6 +3,7 @@ import sitemap from "@/app/sitemap";
 import { siteMeta, structuredData } from "@/lib/site-meta";
 import { DEFAULT_SETTINGS } from "@/lib/utils";
 
+vi.mock("@/lib/guides", () => ({ getPublishedGuides: async () => [{ slug: "indie-games" }] }));
 vi.mock("@/lib/repository", () => ({ getSettings: async () => DEFAULT_SETTINGS }));
 vi.mock("@/lib/queries", () => ({
   getHomePageData: async () => ({
@@ -24,12 +25,13 @@ it("uses the public origin behind a proxy and excludes empty and unpublished lis
   vi.stubEnv("NEXTAUTH_URL", "http://localhost:3000");
   const urls = (await sitemap()).map(entry => entry.url);
   expect(urls).toEqual([
-    "https://nav.example.test/", "https://nav.example.test/category/design",
+    "https://nav.example.test/", "https://nav.example.test/guides", "https://nav.example.test/guides/indie-games",
+    "https://nav.example.test/category/design",
     "https://nav.example.test/category/design?page=2",
     "https://nav.example.test/tag/" + encodeURIComponent("灵感"), "https://nav.example.test/collection/picks"
   ]);
   const category = await siteMeta("/category/design", "设计");
-  expect(category.alternates?.canonical).toBe(urls[1]);
+  expect(category.alternates?.canonical).toBe("https://nav.example.test/category/design");
   const results = await siteMeta("/search", "搜索", undefined, false);
   expect(results.robots).toMatchObject({ index: false });
   expect(results.alternates?.canonical).toBeUndefined();

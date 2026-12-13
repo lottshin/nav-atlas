@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { getGuideArchive } from "@/lib/guides";
 import { auth } from "@/auth";
 import { getStore } from "@/lib/repository";
 
@@ -10,9 +11,9 @@ export async function GET() {
     return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
   }
 
-  const store = await getStore();
+  const [store, guides] = await Promise.all([getStore(), getGuideArchive()]);
 
-  return new NextResponse(JSON.stringify(store, null, 2), {
+  return new NextResponse(JSON.stringify({ ...store, guides }, null, 2), {
     status: 200,
     headers: {
       "Cache-Control": "private, no-store",
