@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getTaskRunnerBatchLimit, getTaskRunnerRetryBackoffMs } from "@/lib/env";
 import { runLinkHealthCheck } from "@/lib/health";
 import { refreshLinkMetadata } from "@/lib/metadata";
-import { getLinkRecords, recordLinkHealthCheck } from "@/lib/repository";
+import { getLinkRecords, storeLinkChecks } from "@/lib/repository";
 import { rebuildSearchDocuments } from "@/lib/search-index";
 import { getPublicDirectoryCatalog } from "@/lib/search";
 import { requireAdvancedDirectory } from "@/lib/feature-guard";
@@ -54,7 +54,7 @@ async function runHealthCheckJob(payload: unknown) {
 
   for (const link of links) {
     const result = await runLinkHealthCheck(link);
-    await recordLinkHealthCheck(link.id, result);
+    await storeLinkChecks([{ id: link.id, url: link.url, result }]);
   }
 }
 

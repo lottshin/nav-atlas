@@ -323,67 +323,45 @@ export async function getLinkChecks(): Promise<LinkCheckRecord[]> {
   return store.linkChecks;
 }
 
-export async function recordLinkHealthCheck(linkId: string, result: HealthCheckResult) {
-  const storageMode = readStorageMode();
+type CheckedSite = { id: string; url: string; result: HealthCheckResult };
 
-  if (storageMode === "database") {
-    await prisma.$transaction([
-      prisma.link.update({
-        where: { id: linkId },
-        data: {
-          status: result.status,
-          lastCheckedAt: new Date(result.checkedAt),
-          httpStatus: result.httpStatus,
-          faviconStatus: result.faviconStatus,
-          titleStatus: result.titleStatus,
-          faviconUrl: result.faviconUrl ?? undefined
-        }
-      }),
-      prisma.linkCheck.create({
-        data: {
-          linkId,
-          checkedAt: new Date(result.checkedAt),
-          httpStatus: result.httpStatus,
-          faviconStatus: result.faviconStatus,
-          titleStatus: result.titleStatus,
-          note: result.note
-        }
-      })
-    ]);
-    return;
+// A URL may have been edited or deleted during the network round trip.
+// Apply one atomic write per batch, preserving editorial timestamps.
+export async function storeLinkChecks(checks: CheckedSite[]) {
+  if (!checks.length) return 0;
+  if (readStorageMode() === "database") {
+    return prisma.$transaction(async tx => {
+      let count = 0;
+      for (const { id, url, result } of checks) {
+        const checkedAt = new Date(result.checkedAt);
+        const site = await tx.link.findUnique({ where: { id }, select: { updatedAt: true } });
+        if (!site) continue;
+        const { httpStatus, faviconStatus, titleStatus, note, status, faviconUrl } = result;
+        const changed = await tx.link.updateMany({
+          where: { id, url, updatedAt: site.updatedAt, OR: [{ lastCheckedAt: null }, { lastCheckedAt: { lt: checkedAt } }] },
+          data: { status, lastCheckedAt: checkedAt, httpStatus, faviconStatus, titleStatus,
+            faviconUrl: faviconUrl ?? undefined, updatedAt: site.updatedAt }
+        });
+        if (!changed.count) continue;
+        await tx.linkCheck.create({ data: { linkId: id, checkedAt, httpStatus, faviconStatus, titleStatus, note } });
+        count++;
+      }
+      return count;
+    });
   }
 
-  await mutateLocalStore((store) => {
-    const linkIndex = store.links.findIndex((link) => link.id === linkId);
-    if (linkIndex < 0) {
-      throw new Error(`Link not found: ${linkId}`);
+  return mutateLocalStore(store => {
+    const sites = new Map(store.links.map(site => [site.id, site]));
+    let count = 0;
+    for (const { id, url, result } of checks) {
+      const site = sites.get(id);
+      if (!site || site.url !== url || (site.lastCheckedAt && Date.parse(site.lastCheckedAt) >= Date.parse(result.checkedAt))) continue;
+      const { checkedAt, httpStatus, faviconStatus, titleStatus, note, status, faviconUrl } = result;
+      Object.assign(site, { status, lastCheckedAt: checkedAt, httpStatus, faviconStatus, titleStatus, faviconUrl: faviconUrl ?? site.faviconUrl });
+      store.linkChecks.unshift({ id: randomUUID(), linkId: id, checkedAt, httpStatus, faviconStatus, titleStatus, note });
+      count++;
     }
-
-    const current = store.links[linkIndex];
-    store.links[linkIndex] = {
-      ...current,
-      status: result.status,
-      lastCheckedAt: result.checkedAt,
-      httpStatus: result.httpStatus,
-      faviconStatus: result.faviconStatus,
-      titleStatus: result.titleStatus,
-      faviconUrl: result.faviconUrl ?? current.faviconUrl,
-      updatedAt: result.checkedAt
-    };
-
-    store.links = sortLinks(store.links);
-    store.linkChecks = [
-      {
-        id: randomUUID(),
-        linkId,
-        checkedAt: result.checkedAt,
-        httpStatus: result.httpStatus,
-        faviconStatus: result.faviconStatus,
-        titleStatus: result.titleStatus,
-        note: result.note
-      },
-      ...store.linkChecks
-    ];
+    return count;
   });
 }
 

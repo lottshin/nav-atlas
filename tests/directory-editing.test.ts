@@ -4,7 +4,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { saveCategoryFeedbackAction, saveLinkAction, saveSettingsAction } from "@/app/admin/actions";
 import { parseJsonImportText } from "@/lib/import-utils";
 import { normalizeCoverUrl, normalizeWebsiteUrl } from "@/lib/link-editor";
-import { bulkUpdateLinkCategory, createCategory, deleteCategory, getStore, importLinksBatch, upsertLocalLinkMetadataRecord } from "@/lib/repository";
+import { storeLinkChecks, bulkUpdateLinkCategory, createCategory, deleteCategory, getStore, importLinksBatch, upsertLocalLinkMetadataRecord } from "@/lib/repository";
 import { searchDirectory } from "@/lib/search";
 import { ensureLinkMetadataRecord } from "@/lib/utils";
 
@@ -148,4 +148,23 @@ describe("directory editor", () => {
     expect(normalizeWebsiteUrl("https://user:pass@site.test")).toBe("");
     expect(normalizeWebsiteUrl("javascript:alert(1)")).toBe("");
   });
+});
+
+it("ignores late link checks and does not change the editorial timestamp", async () => {
+  const { id: categoryId } = await createCategory(category);
+  await save({ categoryId, title: "One", url: "example.com" });
+  const [site] = (await getStore()).links;
+  const result = {
+    status: "healthy" as const, checkedAt: "2026-12-13T12:00:00Z", httpStatus: 200,
+    titleStatus: "ok" as const, faviconStatus: "ok" as const, note: null, faviconUrl: null
+  };
+  const check = { id: site.id, url: site.url, result };
+  expect(await storeLinkChecks([check])).toBe(1);
+  expect(await storeLinkChecks([{ ...check, result: { ...result, checkedAt: "2025-01-01T00:00:00Z" } }])).toBe(0);
+  const store = await getStore();
+  expect(store.links[0].updatedAt).toBe(site.updatedAt);
+  expect(store.linkChecks).toHaveLength(1);
+  await save({ id: site.id, categoryId, url: "replacement.example" });
+  expect(await storeLinkChecks([check])).toBe(0);
+  expect((await getStore()).links[0].lastCheckedAt).toBeNull();
 });

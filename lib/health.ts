@@ -22,18 +22,6 @@ export const HEALTH_STALE_WINDOW_MS = HEALTH_STALE_DAYS * 24 * 60 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 8000;
 const HEALTH_MAX_HTML_BYTES = 2 * 1024 * 1024;
 
-function createAbortSignal(timeoutMs: number) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-
-  return {
-    signal: controller.signal,
-    cleanup() {
-      clearTimeout(timer);
-    }
-  };
-}
-
 function decodeHtmlEntities(value: string) {
   return value
     .replace(/&amp;/g, "&")
@@ -49,9 +37,9 @@ function extractTitle(html: string) {
 }
 
 function resolveLinkStatus(httpStatus: number | null, faviconStatus: LinkCheckState, titleStatus: LinkCheckState): LinkStatus {
-  if (httpStatus === null || httpStatus >= 400) {
-    return "broken";
-  }
+  // Access restrictions, rate limiting and temporary outages are not dead links.
+  if (httpStatus === 404 || httpStatus === 410) return "broken";
+  if (httpStatus === null || httpStatus >= 400) return "warning";
 
   if (faviconStatus === "error" || titleStatus === "error") {
     return "warning";
@@ -61,22 +49,16 @@ function resolveLinkStatus(httpStatus: number | null, faviconStatus: LinkCheckSt
 }
 
 async function fetchWithTimeout(url: string, init?: RequestInit) {
-  const { signal, cleanup } = createAbortSignal(REQUEST_TIMEOUT_MS);
-
-  try {
-    const { response } = await fetchSafeRemote(url, {
-      ...init,
-      signal,
-      cache: "no-store",
-      headers: {
-        Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        ...(init?.headers ?? {})
-      }
-    });
-    return response;
-  } finally {
-    cleanup();
-  }
+  const { response } = await fetchSafeRemote(url, {
+    ...init,
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    cache: "no-store",
+    headers: {
+      Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+      ...init?.headers
+    }
+  });
+  return response;
 }
 
 async function checkMainPage(url: string) {
@@ -186,7 +168,7 @@ export async function runLinkHealthCheck(link: Pick<LinkRecord, "url" | "favicon
       httpStatus: null,
       faviconStatus: "error",
       titleStatus: "error",
-      status: "broken",
+      status: "warning",
       note: error instanceof Error ? error.message : "Health check failed",
       faviconUrl: link.faviconUrl ?? getFaviconFallback(link.url)
     };

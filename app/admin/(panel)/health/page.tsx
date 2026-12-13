@@ -1,325 +1,96 @@
-import {
-  runAllHealthChecksAction,
-  runAttentionHealthChecksAction,
-  runSingleHealthCheckAction
-} from "@/app/admin/actions";
+import Link from "next/link";
+import { checkLinksAction, togglePatrol } from "@/app/admin/actions";
 import { SubmitButton } from "@/components/admin/submit-button";
-import { getAdminIntlLocale } from "@/lib/admin-locale";
 import { getAdminLocale } from "@/lib/admin-locale-server";
-import { HEALTH_CHECK_REQUEST_LIMIT, HEALTH_STALE_DAYS } from "@/lib/health";
-import { getAdminHealthPageData } from "@/lib/queries";
-import type { LinkCheckState, LinkStatus } from "@/lib/types";
+import { getStore } from "@/lib/repository";
 import { getDomain } from "@/lib/utils";
+import { isDue, patrolEnabled, patrolQueue } from "@/lib/patrol";
+import { HEALTH_CHECK_REQUEST_LIMIT } from "@/lib/health";
+import type { LinkRecord } from "@/lib/types";
+import s from "@/components/admin/studio.module.css";
+import c from "@/components/admin/operations.module.css";
 
-function formatDateLabel(value: string | null, locale: "zh" | "en") {
-  if (!value) {
-    return locale === "zh" ? "从未" : "Never";
+type Params = { filter?: string; page?: string; checked?: string };
+
+export default async function Health({ searchParams }: { searchParams: Promise<Params> }) {
+  const [params, locale, enabled, { links, linkChecks }] = await Promise.all([
+    searchParams, getAdminLocale(), patrolEnabled(), getStore()
+  ]);
+  const t = (zh: string, en: string) => locale === "zh" ? zh : en;
+  const reviews = patrolQueue(links, "review");
+  const due = patrolQueue(links, "due");
+  const groups = [
+    { id: "review", label: t("待复查", "Review"), sites: reviews },
+    { id: "due", label: t("到期和未查", "Due"), sites: due },
+    { id: "all", label: t("全部", "All"), sites: patrolQueue(links, "all") }
+  ];
+  const group = groups.find(g => g.id === params.filter) ?? (reviews.length ? groups[0] : due.length ? groups[1] : groups[2]);
+  const count = Math.max(1, Math.ceil(group.sites.length / 20));
+  const page = Math.min(count, Math.max(1, parseInt(params.page || "1",10) || 1));
+  const items = group.sites.slice((page - 1) * 20, page * 20);
+  const dates = new Intl.DateTimeFormat(t("zh-CN","en-US"), { month:"short", day:"numeric", hour:"2-digit", minute:"2-digit", timeZone:"Asia/Shanghai" });
+  const path = (p:number) => "/admin/health?filter=" + group.id + "&page=" + p;
+  const lastById = new Map<string, (typeof linkChecks)[number]>();
+  for (const check of linkChecks) {
+    const last = lastById.get(check.linkId);
+    if (!last || check.checkedAt > last.checkedAt) lastById.set(check.linkId, check);
   }
 
-  return new Intl.DateTimeFormat(getAdminIntlLocale(locale), {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit"
-  }).format(new Date(value));
-}
-
-function getStatusLabel(status: LinkStatus, locale: "zh" | "en") {
-  if (locale === "zh") {
-    switch (status) {
-      case "healthy":
-        return "正常";
-      case "warning":
-        return "警告";
-      case "broken":
-        return "失效";
-      default:
-        return "未知";
-    }
+  function reason(site: LinkRecord) {
+    if (!site.lastCheckedAt) return t("还未检查", "Not checked");
+    if (!site.httpStatus) return t("未能连接，建议重试", "Unreachable, try again");
+    if (site.httpStatus === 404 || site.httpStatus === 410) return t("页面不存在", "Not found");
+    if (site.httpStatus === 429) return t("请求过多，稍后再试", "Rate limited");
+    if (site.httpStatus === 403 || site.httpStatus === 401) return t("需要登录或限制访问", "Access restricted");
+    if (site.httpStatus >= 400) return t("暂时无法访问", "Access failed");
+    if (site.titleStatus === "error") return t("未读到标题", "No page title");
+    if (site.faviconStatus === "error") return t("未读到图标", "No icon");
+    return isDue(site) ? t("已到复查时间", "Due for a check") : t("可以访问", "Reachable");
   }
-
-  switch (status) {
-    case "healthy":
-      return "Healthy";
-    case "warning":
-      return "Warning";
-    case "broken":
-      return "Broken";
-    default:
-      return "Unknown";
+  function check(label: string, scope:string, id?:string, disabled = false) {
+    return <form action={checkLinksAction}>
+      <input type="hidden" name="scope" value={scope}/>
+      <input type="hidden" name="filter" value={group.id}/>
+      <input type="hidden" name="page" value={page}/>
+      {id && <input type="hidden" name="id" value={id}/>}
+      <SubmitButton className={id ? c.textButton : s.primary} disabled={disabled} pendingLabel={t("检查中…","Checking…")}>{label}</SubmitButton>
+    </form>;
   }
-}
-
-function getCheckStateLabel(value: LinkCheckState, locale: "zh" | "en") {
-  if (locale === "zh") {
-    switch (value) {
-      case "ok":
-        return "正常";
-      case "error":
-        return "错误";
-      default:
-        return "空闲";
-    }
-  }
-
-  switch (value) {
-    case "ok":
-      return "OK";
-    case "error":
-      return "Error";
-    default:
-      return "Idle";
-  }
-}
-
-function formatHttpStatus(value: number | null, locale: "zh" | "en") {
-  return value ? `HTTP ${value}` : locale === "zh" ? "待检测" : "Pending";
-}
-
-function isStaleLink(lastCheckedAt: string | null) {
-  if (!lastCheckedAt) {
-    return true;
-  }
-
-  const checkedAt = Date.parse(lastCheckedAt);
-  if (Number.isNaN(checkedAt)) {
-    return true;
-  }
-
-  return Date.now() - checkedAt >= HEALTH_STALE_DAYS * 24 * 60 * 60 * 1000;
-}
-
-function readParam(value: string | string[] | undefined) {
-  return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
-}
-
-function parseNumberParam(value: string | string[] | undefined) {
-  const parsed = Number(readParam(value));
-  return Number.isFinite(parsed) ? parsed : 0;
-}
-
-function buildRunSummary(searchParams: Record<string, string | string[] | undefined>, locale: "zh" | "en") {
-  const attempted = parseNumberParam(searchParams.attempted);
-  const success = parseNumberParam(searchParams.success);
-  const failed = parseNumberParam(searchParams.failed);
-  const queued = parseNumberParam(searchParams.queued);
-  const remaining = parseNumberParam(searchParams.remaining);
-  const scope = readParam(searchParams.scope);
-
-  if (!scope) {
-    return null;
-  }
-
-  const scopeLabel =
-    scope === "attention"
-      ? locale === "zh"
-        ? "关注队列"
-        : "attention queue"
-      : scope === "single"
-        ? locale === "zh"
-          ? "单站检测"
-          : "single site check"
-        : locale === "zh"
-          ? "目录批次"
-          : "directory batch";
-
-  return {
-    attempted,
-    failed,
-    queued,
-    remaining,
-    scopeLabel,
-    success
-  };
-}
-
-type AdminHealthPageProps = {
-  searchParams?: Promise<Record<string, string | string[] | undefined>>;
-};
-
-export default async function AdminHealthPage({ searchParams }: AdminHealthPageProps) {
-  const locale = await getAdminLocale();
-  const isZh = locale === "zh";
-  const resolvedSearchParams = searchParams ? await searchParams : {};
-  const { checkCount, links, latestChecksByLinkId, recentChecks, stats } = await getAdminHealthPageData();
-  const linkById = new Map(links.map((link) => [link.id, link]));
-  const checkedCount = links.filter((link) => link.lastCheckedAt).length;
-  const attentionCount = links.filter(
-    (link) => !link.lastCheckedAt || link.status === "broken" || link.status === "warning" || link.status === "unknown" || isStaleLink(link.lastCheckedAt)
-  ).length;
-  const warningCount = links.filter((link) => link.status === "warning").length;
-  const pendingCount = links.filter((link) => !link.lastCheckedAt || link.status === "unknown").length;
-  const runSummary = buildRunSummary(resolvedSearchParams, locale);
-
-  return (
-    <div className="admin-view-stack">
-      <section className="admin-page-header">
-        <div className="admin-page-copy">
-          <p className="section-kicker">{isZh ? "健康" : "Health"}</p>
-          <h2 className="admin-page-title">{isZh ? "目录脉搏" : "Directory pulse"}</h2>
-          <p className="admin-page-note">
-            {isZh
-              ? "按批运行在线检测，写回 HTTP、favicon 和标题信号，在不把后台做成监控面板的前提下维持目录体征。"
-              : "Run bounded live checks, write back the latest HTTP/favicon/title signals, and keep the directory's operating pulse visible without turning this panel into a full monitoring dashboard."}
-          </p>
-        </div>
-
-        <div className="admin-header-meta">
-          <span className="admin-data-chip">{stats.brokenCount} {isZh ? "失效" : "broken"}</span>
-          <span className="admin-data-chip">{warningCount} {isZh ? "警告" : "warning"}</span>
-          <span className="admin-data-chip">{pendingCount} {isZh ? "待检测" : "pending"}</span>
-        </div>
-      </section>
-
-      <article className="admin-card">
-        <div className="admin-card-header">
-          <div className="admin-card-copy">
-            <p className="section-kicker">{isZh ? "队列控制" : "Queue control"}</p>
-            <h3 className="admin-card-title">{isZh ? "限量健康检查" : "Bounded health runs"}</h3>
-          </div>
-        </div>
-
-        <p className="admin-card-note">
-          {isZh
-            ? `每次触发最多检查 ${HEALTH_CHECK_REQUEST_LIMIT} 个站点。database 模式会入队给内部 runner，file 模式则保留本地同步执行。`
-            : `Each trigger targets up to ${HEALTH_CHECK_REQUEST_LIMIT} sites. In database mode the action enqueues jobs for the internal runner; in file mode it still executes the bounded checks inline.`}
-        </p>
-
-        <div className="admin-inline-actions">
-          <form action={runAttentionHealthChecksAction}>
-            <SubmitButton className="secondary-button" pendingLabel={isZh ? "检查关注队列..." : "Checking attention queue..."}>
-              {isZh ? "运行关注批次" : "Run attention batch"}
-            </SubmitButton>
-          </form>
-          <form action={runAllHealthChecksAction}>
-            <SubmitButton className="primary-button" pendingLabel={isZh ? "检查下一批..." : "Checking next batch..."}>
-              {isZh ? "扫描下一批" : "Sweep next batch"}
-            </SubmitButton>
-          </form>
-        </div>
-
-        {runSummary ? (
-          <p className="admin-card-note">
-            {isZh
-              ? `最近一次动作：${runSummary.scopeLabel}。入队 ${runSummary.queued}，尝试 ${runSummary.attempted}，保存 ${runSummary.success}，失败 ${runSummary.failed}，剩余 ${runSummary.remaining}。`
-              : `Last action: ${runSummary.scopeLabel}. Queued ${runSummary.queued}, attempted ${runSummary.attempted}, saved ${runSummary.success}, failed ${runSummary.failed}, remaining ${runSummary.remaining}.`}
-          </p>
-        ) : null}
-      </article>
-
-      <section className="admin-stat-grid admin-stat-grid--triple">
-        <article className="admin-stat-card">
-          <span className="admin-stat-label">{isZh ? "已检测覆盖" : "Checked coverage"}</span>
-          <strong className="admin-stat-value">{checkedCount}</strong>
-          <p className="admin-stat-note">{isZh ? "至少拥有一条健康检查记录的站点数量。" : "Sites that have at least one recorded health check."}</p>
-        </article>
-        <article className="admin-stat-card">
-          <span className="admin-stat-label">{isZh ? "需要关注" : "Needs attention"}</span>
-          <strong className="admin-stat-value">{attentionCount}</strong>
-          <p className="admin-stat-note">{isZh ? "优先回看的待检测、过期、警告或失效站点。" : "Pending, stale, warning, or broken links that should be revisited first."}</p>
-        </article>
-        <article className="admin-stat-card">
-          <span className="admin-stat-label">{isZh ? "累计检测记录" : "Recorded checks"}</span>
-          <strong className="admin-stat-value">{checkCount}</strong>
-          <p className="admin-stat-note">{isZh ? "当前目录里累计写入的健康检查条数。" : "Total health-check records currently stored for this directory."}</p>
-        </article>
-      </section>
-
-      <article className="admin-card">
-        <div className="admin-card-header">
-          <div className="admin-card-copy">
-            <p className="section-kicker">{isZh ? "当前信号" : "Current signal"}</p>
-            <h3 className="admin-card-title">{isZh ? "站点健康矩阵" : "Site health matrix"}</h3>
-          </div>
-          <span className="admin-record-count">{links.length} {isZh ? "条记录" : "records"}</span>
-        </div>
-
-        <div className="admin-table-shell">
-          <table className="admin-table">
-            <thead>
-              <tr>
-                <th>{isZh ? "站点" : "Site"}</th>
-                <th>{isZh ? "状态" : "Status"}</th>
-                <th>{isZh ? "上次检测" : "Last checked"}</th>
-                <th>HTTP</th>
-                <th>Favicon</th>
-                <th>{isZh ? "标题" : "Title"}</th>
-                <th>{isZh ? "动作" : "Action"}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {links.map((link) => {
-                const latestCheck = latestChecksByLinkId[link.id];
-
-                return (
-                  <tr key={link.id}>
-                    <td>
-                      <div className="admin-table-site-copy">
-                        <strong>{link.title}</strong>
-                        <span>{getDomain(link.url)}</span>
-                        {latestCheck?.note ? <p className="admin-card-note">{latestCheck.note}</p> : null}
-                      </div>
-                    </td>
-                    <td>
-                      <span className={`admin-status-pill is-${link.status}`}>{getStatusLabel(link.status, locale)}</span>
-                    </td>
-                    <td>{formatDateLabel(link.lastCheckedAt, locale)}</td>
-                    <td>{formatHttpStatus(link.httpStatus, locale)}</td>
-                    <td>{getCheckStateLabel(link.faviconStatus, locale)}</td>
-                    <td>{getCheckStateLabel(link.titleStatus, locale)}</td>
-                    <td>
-                      <form action={runSingleHealthCheckAction}>
-                        <input type="hidden" name="id" value={link.id} />
-                        <SubmitButton className="secondary-button" pendingLabel={isZh ? "检查中..." : "Checking..."}>
-                          {isZh ? "运行检查" : "Run check"}
-                        </SubmitButton>
-                      </form>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-
-          {!links.length ? <div className="admin-empty">{isZh ? "还没有站点。先添加链接，再执行健康检查。" : "No sites yet. Add links before running health checks."}</div> : null}
-        </div>
-      </article>
-
-      <article className="admin-card">
-        <div className="admin-card-header">
-          <div className="admin-card-copy">
-            <p className="section-kicker">{isZh ? "最近脉搏" : "Recent pulse"}</p>
-            <h3 className="admin-card-title">{isZh ? "最新检测记录" : "Latest recorded runs"}</h3>
-          </div>
-          <span className="admin-record-count">{recentChecks.length} {isZh ? "条记录" : "records"}</span>
-        </div>
-
-        <div className="admin-stack-list">
-          {recentChecks.length ? (
-            recentChecks.map((check) => {
-              const link = linkById.get(check.linkId);
-
-              return (
-                <div key={check.id} className="admin-stack-item">
-                  <div className="admin-stack-topline">
-                    <span className="admin-stack-title">{link?.title ?? (isZh ? "未知站点" : "Unknown site")}</span>
-                    <span className="admin-record-count">{formatDateLabel(check.checkedAt, locale)}</span>
-                  </div>
-                  <div className="admin-stack-subline">
-                    <span>{link ? getDomain(link.url) : check.linkId}</span>
-                    <span>{formatHttpStatus(check.httpStatus, locale)}</span>
-                    <span>favicon {getCheckStateLabel(check.faviconStatus, locale)}</span>
-                    <span>{isZh ? "标题" : "title"} {getCheckStateLabel(check.titleStatus, locale)}</span>
-                  </div>
-                  {check.note ? <p className="admin-card-note">{check.note}</p> : null}
-                </div>
-              );
-            })
-          ) : (
-            <div className="admin-empty">{isZh ? "还没有检测记录。先运行一次站点检查。" : "No checks recorded yet. Run a site check to populate this history."}</div>
-          )}
-        </div>
-      </article>
+  return <div>
+    <div className={s.head}>
+      <div><h1>{t("链接巡检","Link checks")}</h1>
+        <p>{t("从最久没检查的网站开始。只做标记，不会自动下架。","Oldest checks first. Nothing is removed automatically.")}</p>
+      </div>
+      {check(t("检查当前组","Check this group") + " · " + Math.min(HEALTH_CHECK_REQUEST_LIMIT,group.sites.length), group.id, undefined, !group.sites.length)}
     </div>
-  );
+    <div className={c.strip}>
+      <div><strong>{t("自动巡检","Automatic checks")} · {enabled ? t("已开启","On") : t("已关闭","Off")}</strong>
+        <p>{t("开启后，每 5 分钟最多检查 8 个到期网站。正常站点每周查一次，异常站点次日复查。","Every five minutes, check up to 8 due sites. Healthy sites wait a week, flagged sites a day.")}</p>
+      </div>
+      <form action={togglePatrol}>
+        <input type="hidden" name="enabled" value={enabled ? "no" : "yes"}/>
+        <SubmitButton className={s.secondary} pendingLabel="…">{enabled ? t("暂停巡检","Pause") : t("开启巡检","Enable")}</SubmitButton>
+      </form>
+    </div>
+    {params.checked && <p className={s.notice} role="status">{params.checked === "busy" ? t("已有检查正在运行，请稍后刷新。","A check is in progress. Refresh shortly.") :
+      t("已更新 " + (Number(params.checked)||0) + " 个站点的检查结果。", "Updated " + (Number(params.checked)||0) + " check results.")}</p>}
+    <nav className={c.tabs}>{groups.map(g => <Link key={g.id} href={"/admin/health?filter="+g.id} aria-current={group.id===g.id ? "page" : undefined}>{g.label} <b>{g.sites.length}</b></Link>)}</nav>
+    {items.map(site => <div className={c.check} key={site.id}>
+      <div><strong>{site.title}</strong><small>{getDomain(site.url)}</small></div>
+      <div><span data-issue={site.status==="broken" || site.status==="warning"}>{reason(site)}</span>
+        <small>{site.httpStatus ? "HTTP "+site.httpStatus+" · " : ""}{site.lastCheckedAt ? dates.format(new Date(site.lastCheckedAt)) : "—"}</small></div>
+      <div className={c.rowActions}>
+        <Link href={"/admin/links?edit="+encodeURIComponent(site.id)}>{t("编辑","Edit")}</Link>
+        {check(t("复查","Recheck"),"single",site.id)}
+      </div>
+    </div>)}
+    {!items.length && <p className={s.tip}>{t("这组目前没有要处理的网站。","No sites in this group.")}</p>}
+    {count>1 && <div className={s.actions}>{page>1 && <Link href={path(page-1)}>←</Link>}{page} / {count}{page<count && <Link href={path(page+1)}>→</Link>}</div>}
+    {linkChecks.length > 0 && <details className={c.recent}>
+      <summary>{t("最近检查记录","Recent checks")}</summary>
+      {[...lastById.values()].sort((a,b)=>b.checkedAt.localeCompare(a.checkedAt)).slice(0,10).map(item =>
+        <p key={item.id}>{dates.format(new Date(item.checkedAt))}　{links.find(link=>link.id===item.linkId)?.title}　{item.httpStatus ?? "—"}　{item.note}</p>
+      )}
+    </details>}
+  </div>;
 }

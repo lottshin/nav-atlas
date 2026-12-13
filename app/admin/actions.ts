@@ -12,7 +12,7 @@ import { cleanupFaviconCache } from "@/lib/favicon-cache";
 import { hasAnyCachedFaviconSource } from "@/lib/favicon-cache";
 import { warmCachedFavicon } from "@/lib/favicon-cache";
 import { runPendingJobs } from "@/lib/job-runner";
-import { HEALTH_CHECK_CONCURRENCY, HEALTH_CHECK_REQUEST_LIMIT, HEALTH_STALE_DAYS, HEALTH_STALE_WINDOW_MS, runLinkHealthCheck } from "@/lib/health";
+import { configurePatrol, runPatrol } from "@/lib/patrol";
 import { parseBookmarksHtmlText, parseJsonImportText } from "@/lib/import-utils";
 import { getMetadataMapForLinks, getMetadataRetryCandidateIds, queueMetadataRefresh, refreshLinkMetadata } from "@/lib/metadata";
 import { buildFaviconSources, isImageLikeFavicon } from "@/lib/favicon-sources";
@@ -29,7 +29,6 @@ import {
   getLinkRecords,
   getSettings,
   importLinksBatch,
-  recordLinkHealthCheck,
   updateCategory,
   updateLink,
   updateSettings
@@ -46,14 +45,13 @@ import {
   updateSavedView,
   updateTag
 } from "@/lib/taxonomy";
-import { cancelJob, enqueueJob, enqueueSearchReindex, retryJob } from "@/lib/tasks";
+import { cancelJob, enqueueSearchReindex, retryJob } from "@/lib/tasks";
 import type {
   CreateCategoryInput,
   CreateCollectionInput,
   CreateLinkInput,
   CreateSavedViewInput,
   CreateTagInput,
-  LinkRecord,
   SavedViewQueryState,
   UpdateCollectionInput,
   UpdateSavedViewInput,
@@ -142,6 +140,11 @@ function revalidateAdminSurfaces() {
   revalidatePath("/admin/settings");
   revalidatePath("/admin/import");
   revalidatePath("/admin/health");
+  revalidatePath("/admin/seo");
+  revalidatePath("/admin/guides");
+  revalidatePath("/guides");
+  revalidatePath("/guides/[slug]", "page");
+  revalidatePath("/sitemap.xml");
   revalidatePath("/admin/tasks");
   revalidatePath("/category/[slug]", "page");
   revalidatePath("/tag/[slug]", "page");
@@ -163,132 +166,6 @@ export async function setAdminLocaleAction(formData: FormData) {
   });
 
   redirect(returnTo.startsWith("/admin") ? returnTo : "/admin");
-}
-
-async function executeHealthChecks(links: Awaited<ReturnType<typeof getLinkRecords>>) {
-  if (!links.length) {
-    return {
-      attempted: 0,
-      failedCount: 0,
-      successCount: 0
-    };
-  }
-
-  let successCount = 0;
-  let failedCount = 0;
-
-  for (let index = 0; index < links.length; index += HEALTH_CHECK_CONCURRENCY) {
-    const batch = links.slice(index, index + HEALTH_CHECK_CONCURRENCY);
-
-    const results = await Promise.allSettled(
-      batch.map(async (link) => {
-        const result = await runLinkHealthCheck(link);
-        await recordLinkHealthCheck(link.id, result);
-      })
-    );
-
-    results.forEach((result) => {
-      if (result.status === "fulfilled") {
-        successCount += 1;
-      } else {
-        failedCount += 1;
-      }
-    });
-  }
-
-  return {
-    attempted: links.length,
-    failedCount,
-    successCount
-  };
-}
-
-async function enqueueHealthChecks(links: LinkRecord[]) {
-  await Promise.all(
-    links.map((link) =>
-      enqueueJob("HEALTH_CHECK", {
-        payload: { linkId: link.id },
-        priority: link.status === "broken" ? 4 : link.status === "warning" ? 3 : 2
-      })
-    )
-  );
-}
-
-function isHealthCheckStale(lastCheckedAt: string | null) {
-  if (!lastCheckedAt) {
-    return true;
-  }
-
-  const checkedAt = Date.parse(lastCheckedAt);
-  if (Number.isNaN(checkedAt)) {
-    return true;
-  }
-
-  return Date.now() - checkedAt >= HEALTH_STALE_WINDOW_MS;
-}
-
-function needsAttention(link: LinkRecord) {
-  return !link.lastCheckedAt || link.status === "broken" || link.status === "warning" || link.status === "unknown" || isHealthCheckStale(link.lastCheckedAt);
-}
-
-function getHealthPriority(link: LinkRecord) {
-  if (!link.lastCheckedAt) {
-    return 0;
-  }
-
-  if (link.status === "broken") {
-    return 1;
-  }
-
-  if (link.status === "warning") {
-    return 2;
-  }
-
-  if (link.status === "unknown") {
-    return 3;
-  }
-
-  if (isHealthCheckStale(link.lastCheckedAt)) {
-    return 4;
-  }
-
-  return 5;
-}
-
-function sortHealthQueue(links: LinkRecord[]) {
-  return [...links].sort((left, right) => {
-    const priorityDelta = getHealthPriority(left) - getHealthPriority(right);
-    if (priorityDelta !== 0) {
-      return priorityDelta;
-    }
-
-    const leftCheckedAt = left.lastCheckedAt ? Date.parse(left.lastCheckedAt) : 0;
-    const rightCheckedAt = right.lastCheckedAt ? Date.parse(right.lastCheckedAt) : 0;
-    const safeLeftCheckedAt = Number.isNaN(leftCheckedAt) ? 0 : leftCheckedAt;
-    const safeRightCheckedAt = Number.isNaN(rightCheckedAt) ? 0 : rightCheckedAt;
-    return safeLeftCheckedAt - safeRightCheckedAt || left.title.localeCompare(right.title, "en");
-  });
-}
-
-function redirectToHealthPage(input: {
-  attempted: number;
-  failedCount: number;
-  queuedCount?: number;
-  remainingCount: number;
-  scope: "all" | "attention" | "single";
-  successCount: number;
-}) {
-  const params = new URLSearchParams({
-    attempted: String(input.attempted),
-    failed: String(input.failedCount),
-    queued: String(input.queuedCount ?? 0),
-    remaining: String(input.remainingCount),
-    scope: input.scope,
-    staleDays: String(HEALTH_STALE_DAYS),
-    success: String(input.successCount)
-  });
-
-  redirect(`/admin/health?${params.toString()}`);
 }
 
 export type CategoryActionState = { status: "idle" | "success" | "error"; message: string; id?: string };
@@ -710,96 +587,27 @@ export async function refreshLinkMetadataAction(formData: FormData) {
   revalidateAdminSurfaces();
 }
 
-export async function runAllHealthChecksAction(_formData: FormData) {
+export async function togglePatrol(form: FormData) {
   await requireAdmin();
-  const queue = sortHealthQueue(await getLinkRecords());
-  const links = queue.slice(0, HEALTH_CHECK_REQUEST_LIMIT);
-  const storageMode = getStorageMode();
-
-  if (storageMode === "database") {
-    await enqueueHealthChecks(links);
-    revalidateAdminSurfaces();
-    redirectToHealthPage({
-      attempted: 0,
-      failedCount: 0,
-      queuedCount: links.length,
-      remainingCount: Math.max(queue.length - links.length, 0),
-      scope: "all",
-      successCount: 0
-    });
-  }
-
-  const result = await executeHealthChecks(links);
-  revalidateAdminSurfaces();
-  redirectToHealthPage({
-    ...result,
-    remainingCount: Math.max(queue.length - links.length, 0),
-    scope: "all"
-  });
+  await configurePatrol(form.get("enabled") === "yes");
+  revalidatePath("/admin/health");
+  revalidatePath("/admin");
 }
 
-export async function runAttentionHealthChecksAction(_formData: FormData) {
+export async function checkLinksAction(form: FormData) {
   await requireAdmin();
-  const queue = sortHealthQueue((await getLinkRecords()).filter((link) => needsAttention(link)));
-  const links = queue.slice(0, HEALTH_CHECK_REQUEST_LIMIT);
-  const storageMode = getStorageMode();
-
-  if (storageMode === "database") {
-    await enqueueHealthChecks(links);
-    revalidateAdminSurfaces();
-    redirectToHealthPage({
-      attempted: 0,
-      failedCount: 0,
-      queuedCount: links.length,
-      remainingCount: Math.max(queue.length - links.length, 0),
-      scope: "attention",
-      successCount: 0
-    });
-  }
-
-  const result = await executeHealthChecks(links);
-
+  const scope = form.get("scope");
+  if (scope !== "all" && scope !== "review" && scope !== "due" && scope !== "single") return;
+  const id = safeTrim(form.get("id"));
+  if (scope === "single" && !id) return;
+  const count = await runPatrol(scope, id);
   revalidateAdminSurfaces();
-  redirectToHealthPage({
-    ...result,
-    remainingCount: Math.max(queue.length - links.length, 0),
-    scope: "attention"
-  });
-}
-
-export async function runSingleHealthCheckAction(formData: FormData) {
-  await requireAdmin();
-  const id = safeTrim(formData.get("id"));
-
-  if (!id) {
-    throw new Error("Link id is required");
-  }
-
-  const link = (await getLinkRecords()).find((item) => item.id === id);
-  if (!link) {
-    throw new Error("Link not found");
-  }
-
-  if (getStorageMode() === "database") {
-    await enqueueHealthChecks([link]);
-    revalidateAdminSurfaces();
-    redirectToHealthPage({
-      attempted: 0,
-      failedCount: 0,
-      queuedCount: 1,
-      remainingCount: 0,
-      scope: "single",
-      successCount: 0
-    });
-  }
-
-  const result = await executeHealthChecks([link]);
-  revalidateAdminSurfaces();
-  redirectToHealthPage({
-    ...result,
-    remainingCount: 0,
-    scope: "single"
-  });
+  const params = new URLSearchParams({ checked: count === null ? "busy" : String(count) });
+  const filter = safeTrim(form.get("filter"));
+  if (filter) params.set("filter", filter);
+  const page = safeTrim(form.get("page"));
+  if (page) params.set("page", page);
+  redirect("/admin/health?" + params);
 }
 
 export async function applyImportBatchAction(formData: FormData) {
