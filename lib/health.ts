@@ -1,5 +1,6 @@
 import "server-only";
 
+import { failureKind } from "./link-evidence";
 import { fetchSafeRemote, readResponseTextWithLimit } from "@/lib/ssrf-guard";
 import type { LinkCheckState, LinkRecord, LinkStatus } from "@/lib/types";
 import { getFaviconFallback, nowIso } from "@/lib/utils";
@@ -83,7 +84,8 @@ async function checkMainPage(url: string) {
     };
   }
 
-  const html = await readResponseTextWithLimit(response, HEALTH_MAX_HTML_BYTES);
+  const html = await readResponseTextWithLimit(response, HEALTH_MAX_HTML_BYTES).catch(() => null);
+  if (html === null) return { httpStatus: response.status, titleStatus: "error" as const, note: "Title unavailable" };
   const title = extractTitle(html);
 
   return {
@@ -169,7 +171,7 @@ export async function runLinkHealthCheck(link: Pick<LinkRecord, "url" | "favicon
       faviconStatus: "error",
       titleStatus: "error",
       status: "warning",
-      note: error instanceof Error ? error.message : "Health check failed",
+      note: "network:" + failureKind(error),
       faviconUrl: link.faviconUrl ?? getFaviconFallback(link.url)
     };
   }

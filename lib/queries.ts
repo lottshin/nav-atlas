@@ -1,5 +1,6 @@
 import "server-only";
 
+import { reviewStatus, needsLinkReview } from "@/lib/link-evidence";
 import { getPreferredFaviconSourceMap } from "@/lib/favicon-preferences";
 import { prisma } from "@/lib/prisma";
 import { getStorageMode, getTaskRunnerBatchLimit, getTaskRunnerRetryBackoffMs } from "@/lib/env";
@@ -181,7 +182,7 @@ async function filterAdminLinks(links: AdminLinkRow[], params: AdminLinksQuerySt
       return false;
     }
 
-    if (params.status !== "all" && link.status !== params.status) {
+    if (params.status !== "all" && reviewStatus(link) !== params.status) {
       return false;
     }
 
@@ -432,8 +433,10 @@ export async function getAdminOverviewPageData() {
   const links = store.links.map(link => ({ ...link, categoryName: names.get(link.categoryId) ?? "" }));
   return {
     categories: store.categories,
+    links,
+    reviewCount: links.filter(needsLinkReview).length,
     linkCount: links.length,
-    brokenCount: links.filter(link => link.status === "broken").length,
+    brokenCount: links.filter(link => reviewStatus(link) === "broken").length,
     featuredLinks: links.filter(link => link.featured).sort((a, b) => a.sortOrder - b.sortOrder),
     recentLinks: sortByRecent(links).slice(0, 6)
   };

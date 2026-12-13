@@ -3,6 +3,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { writeFileAtomic } from "./atomic-fs";
 import { HEALTH_CHECK_CONCURRENCY, HEALTH_CHECK_REQUEST_LIMIT, HEALTH_STALE_WINDOW_MS, runLinkHealthCheck } from "./health";
+import { detailsOnly, needsLinkReview } from "./link-evidence";
 import { getLinkRecords, storeLinkChecks } from "./repository";
 import type { LinkRecord } from "./types";
 
@@ -32,18 +33,19 @@ function lastCheck(site: LinkRecord) {
 
 export function isDue(site: LinkRecord, now = Date.now()) {
   const last = lastCheck(site);
-  return !last || now - last >= (site.status === "healthy" ? HEALTH_STALE_WINDOW_MS : day);
+  return !last || now - last >= (site.status === "healthy" || detailsOnly(site) ? HEALTH_STALE_WINDOW_MS : day);
 }
 
-export function patrolQueue(sites: LinkRecord[], scope: "due" | "all" | "review", now = Date.now()) {
+export function patrolQueue(sites: LinkRecord[], scope: "due" | "all" | "review" | "details", now = Date.now()) {
   return sites.filter(site => {
     if (scope === "all") return true;
-    if (scope === "review") return site.status === "broken" || site.status === "warning";
+    if (scope === "review") return needsLinkReview(site);
+    if (scope === "details") return detailsOnly(site);
     return isDue(site, now);
   }).sort((a,b) => lastCheck(a) - lastCheck(b) || a.id.localeCompare(b.id));
 }
 
-export type PatrolScope = "due" | "all" | "review" | "single";
+export type PatrolScope = "due" | "all" | "review" | "details" | "single";
 
 export async function runPatrol(scope: PatrolScope, id?: string) {
   if (runtime.atlasPatrolRunning) return null;
