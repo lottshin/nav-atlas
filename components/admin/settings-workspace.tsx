@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { saveSettingsAction } from "@/app/admin/actions";
 import { SubmitButton } from "./submit-button";
-import { displayBrand, homeTitle } from "@/lib/site-brand";
+import { displayBrand, publicTitle } from "@/lib/site-brand";
 import type { AdminLocale } from "@/lib/admin-locale";
 import type { SiteSettingsRecord } from "@/lib/types";
 import s from "./studio.module.css";
@@ -32,7 +32,7 @@ export function SettingsWorkspace({ settings, locale, origin }: {
       }
     };
   }
-  const label = homeTitle(draft.siteName.trim(), draft.heroTitle.trim(), draft.brandZh.trim());
+  const label = publicTitle(locale === "en");
   return (
     <form action={async form => {
       setBusy(true);

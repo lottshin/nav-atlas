@@ -1,5 +1,5 @@
 import { displayBrand } from "@/lib/site-brand";
-import { cookies } from "next/headers";
+import { publicEnglish } from "@/lib/site-meta";
 import { Suspense } from "react";
 import { directorySummary } from "@/lib/directory-server";
 import { directoryWindow, maxPageSize } from "@/lib/directory-window";
@@ -36,7 +36,7 @@ export async function DirectoryShell({ data, title, categoryStart }: {
   const { settings, catalog, categories, commandItems, searchResult } = data;
   const brand = displayBrand(settings);
   const initial = searchResult?.params ?? normalizeSearchParams();
-  const english = (await cookies()).get("nav-language")?.value === "en";
+  const english = await publicEnglish();
   const { all, serials, featured } = directorySummary(catalog);
   const size = categoryStart?.size ?? maxPageSize;
   const offset = ((categoryStart?.page ?? 1) - 1) * size;

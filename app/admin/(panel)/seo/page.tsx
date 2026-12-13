@@ -6,7 +6,7 @@ import { publicPaths } from "@/lib/site-catalog";
 import { categoryHref } from "@/lib/category-pages";
 import { getAdminLocale } from "@/lib/admin-locale-server";
 import { publicOrigin } from "@/lib/site-meta";
-import { displayBrand, homeTitle } from "@/lib/site-brand";
+import { publicTitle } from "@/lib/site-brand";
 import { SearchReport } from "@/components/admin/search-report";
 import s from "@/components/admin/studio.module.css";
 import c from "@/components/admin/operations.module.css";
@@ -15,7 +15,6 @@ export default async function Seo() {
   if (!(await auth())?.user) redirect("/admin/login");
   const [locale, paths, store] = await Promise.all([getAdminLocale(), publicPaths(), getStore()]);
   const t = (zh: string, en: string) => locale === "zh" ? zh : en;
-  const brand = displayBrand(store.settings);
   const origin = publicOrigin();
   const local = !origin || ["localhost", "127.0.0.1", "[::1]"].includes(origin.hostname);
   const categoryCount = new Map<string, number>();
@@ -50,7 +49,7 @@ export default async function Seo() {
     <div className={c.split}>
       <div className={s.snippet}>
         <small>{origin?.origin || t("尚未配置公开域名","Public origin missing")}</small>
-        <strong>{homeTitle(store.settings.siteName, brand.title, brand.zh)}</strong>
+        <strong>{publicTitle(locale === "en")}</strong>
         <p>{store.settings.heroSubtitle}</p>
         {local && <p className={s.tip}>{t("当前为本地预览，请勿提交本地地址。","Local preview. Do not submit this address.")}</p>}
       </div>

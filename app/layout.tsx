@@ -3,7 +3,8 @@ import type { Metadata } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 
 import { ThemeSync } from "@/components/theme/theme-sync";
-import { publicOrigin, readSettings } from "@/lib/site-meta";
+import { publicTitle } from "@/lib/site-brand";
+import { publicEnglish, publicOrigin, readSettings } from "@/lib/site-meta";
 import "@/styles/globals.css";
 
 const inter = Inter({
@@ -18,11 +19,11 @@ const jetBrainsMono = JetBrains_Mono({
 
 export async function generateMetadata(): Promise<Metadata> {
   const metadataBase = publicOrigin();
-  const { siteName: title, heroSubtitle: description } = await readSettings();
+  const { siteName, heroSubtitle: description } = await readSettings();
   return {
-    title,
+    title: publicTitle(await publicEnglish()),
     description,
-    applicationName: title,
+    applicationName: siteName,
     ...(metadataBase ? { metadataBase } : {}),
     manifest: "/manifest.webmanifest",
     icons: {

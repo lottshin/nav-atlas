@@ -6,6 +6,7 @@ import { ArrowUpRightIcon, MoonIcon, SearchIcon, SunIcon } from "@/components/ic
 import { englishCategory, englishChip, englishDescription, englishTitle } from "@/lib/directory-english";
 import type { GuideSpotlight } from "./guide-banner";
 import { FeaturedBanner } from "./featured-banner";
+import { publicTitle } from "@/lib/site-brand";
 import { summaryFor } from "@/lib/directory-summary";
 import { categoryHref, compactPageSize, defaultPageSize } from "@/lib/category-pages";
 import { pageQuery, type DirectoryWindow, type SiteCard } from "@/lib/directory-window";
@@ -117,6 +118,7 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
     if (language) setEnglish(language === "en");
   }, []);
   useLayoutEffect(() => {
+    document.title = publicTitle(english);
     document.documentElement.lang = english ? "en" : "zh-CN";
     return () => { document.documentElement.lang = "zh-CN"; };
   }, [english]);

@@ -3,6 +3,8 @@ import sitemap from "@/app/sitemap";
 import { siteMeta, structuredData } from "@/lib/site-meta";
 import { DEFAULT_SETTINGS } from "@/lib/utils";
 
+const locale = vi.hoisted(() => ({ value: "zh" }));
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => locale }) }));
 vi.mock("@/lib/guides", () => ({ getPublishedGuides: async () => [{ slug: "indie-games" }] }));
 vi.mock("@/lib/repository", () => ({ getSettings: async () => DEFAULT_SETTINGS }));
 vi.mock("@/lib/queries", () => ({
@@ -18,7 +20,18 @@ vi.mock("@/lib/queries", () => ({
   })
 }));
 
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  locale.value = "zh";
+  vi.unstubAllEnvs();
+});
+
+it("uses the visitor language for the tab and keeps page context in share cards", async () => {
+  expect((await siteMeta("/")).title).toBe("众所周知");
+  locale.value = "en";
+  const guide = await siteMeta("/guides/film", "Film guide");
+  expect(guide.title).toBe("As we all know");
+  expect(guide.openGraph?.title).toBe("Film guide · As we all know");
+});
 
 it("uses the public origin behind a proxy and excludes empty and unpublished listings", async () => {
   vi.stubEnv("NAV_PUBLIC_URL", "https://nav.example.test/path/");

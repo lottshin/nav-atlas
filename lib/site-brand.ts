@@ -13,6 +13,7 @@ export function displayBrand(settings: Pick<SiteSettingsRecord, "heroTitle" | "f
   };
 }
 
-export function homeTitle(siteName: string, title: string, brand: string) {
-  return [...new Set([brand, title, siteName].filter(Boolean))].join(" · ");
+// The public tab name is independent of the editable hero and page headings.
+export function publicTitle(english: boolean) {
+  return english ? "As we all know" : "众所周知";
 }
