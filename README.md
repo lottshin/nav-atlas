@@ -10,7 +10,15 @@
 
 ![Nav Atlas on desktop and mobile: a featured guide in light mode and a film diary recommendation in dark mode](docs/images/directory-en.webp)
 
-Can’t remember the name of that film site? Press <kbd>/</kbd> and search for **film diary**. Use the arrow keys to pick a result and <kbd>Enter</kbd> to open it. For a surprise, tap the cat on the paper plane and unwrap its delivery.
+Can’t remember the name of that film site? Press <kbd>/</kbd> and search for **film diary**. Use the arrow keys to pick a result and <kbd>Enter</kbd> to open it.
+
+## Air mail
+
+Tap the cat on the paper plane, then unwrap the parcel to discover a random site. Choose **Another gift** for a fresh pick.
+
+<p align="center">
+  <img src="docs/images/air-mail-en.gif" width="800" alt="The cat flies in, drops a parcel and reveals Letterboxd in a burst of confetti." />
+</p>
 
 ## From bookmarks to guides
 
