@@ -46,7 +46,7 @@ export function SettingsWorkspace({ settings, locale, origin }: {
       }
     }}>
       <header className={s.head}>
-        <div><h1>{t("外观与搜索", "Site & search")}</h1>
+        <div><h1>{t("网站设置", "Settings")}</h1>
           <p>{t("预览首页和搜索结果，确认后保存。", "Check the preview before saving.")}</p></div>
         <SubmitButton className={s.primary} pendingLabel={t("保存中…", "Saving…")}>{t("保存修改", "Save changes")}</SubmitButton>
       </header>

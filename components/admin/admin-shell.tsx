@@ -32,12 +32,14 @@ export function AdminShell({ branding, locale, theme, storageMode, children }: P
     ["/admin/links", t("网站管理", "Sites"), "compass"],
     ["/admin/links?featured=true", t("首页精选", "Featured"), "spark"],
     ["/admin/categories", t("分类", "Categories"), "layers"],
-    ["/admin/settings", t("外观与搜索", "Site & search"), "palette"]
+    ["/admin/guides", t("专题策展", "Guides"), "book"],
+    ["/admin/health", t("链接巡检", "Link checks"), "check"],
+    ["/admin/seo", t("搜索与曝光", "SEO & traffic"), "search"],
+    ["/admin/settings", t("网站设置", "Settings"), "palette"]
   ];
   const more = [
     ["/admin/directory", t("网站索引", "Site index"), "note"],
     ["/admin/import", t("批量导入", "Import"), "book"],
-    ["/admin/health", t("检查链接", "Link checks"), "check"],
     ["/admin/metadata", t("网页信息", "Page details"), "note"],
     ...(storageMode === "database" ? [
       ["/admin/tags", t("标签", "Tags"), "ticket"],
@@ -46,7 +48,7 @@ export function AdminShell({ branding, locale, theme, storageMode, children }: P
       ["/admin/tasks", t("后台任务", "Jobs"), "terminal"]
     ] : [])
   ];
-  const active = path === "/admin/links" && params.get("featured") === "true" ? daily[2][0] : path;
+  const active = path === "/admin/links" && params.get("featured") === "true" ? daily[2][0] : path.startsWith("/admin/guides/") ? "/admin/guides" : path;
 
   useEffect(() => { setOpen(false); }, [here]);
 

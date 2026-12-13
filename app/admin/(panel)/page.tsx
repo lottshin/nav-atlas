@@ -4,13 +4,18 @@ import { AtlasArt } from "@/components/directory/AtlasArt";
 import { getAdminLocale } from "@/lib/admin-locale-server";
 import { getAdminOverviewPageData } from "@/lib/queries";
 import { getDomain } from "@/lib/utils";
+import { getGuideArchive } from "@/lib/guides";
+import { patrolEnabled } from "@/lib/patrol";
+import c from "@/components/admin/operations.module.css";
 import s from "@/components/admin/studio.module.css";
 
 export default async function Overview() {
   const locale = await getAdminLocale();
   const t = (zh: string, en: string) => locale === "zh" ? zh : en;
-  const { categories, linkCount, brokenCount, featuredLinks, recentLinks } = await getAdminOverviewPageData();
-  const add = categories.length ? "/admin/links?new=1" : "/admin/categories?new=1";
+  const [data, guides, enabled] = await Promise.all([getAdminOverviewPageData(), getGuideArchive(), patrolEnabled()]);
+  const { categories, linkCount, brokenCount, featuredLinks, recentLinks } = data;
+  const drafts = guides.filter(entry => entry.draft.updatedAt !== entry.live?.updatedAt).length;
+
   return (
     <div>
       <div className={s.head}>
@@ -18,13 +23,25 @@ export default async function Overview() {
           <h1>{t("工作台", "Overview")}</h1>
           <p>{t(`共收录 ${linkCount} 个网站，分为 ${categories.length} 类。`, `${linkCount} sites across ${categories.length} categories.`)}</p>
         </div>
-        <Link className={s.primary} href={add}>
-          ＋ {categories.length ? t("新增站点", "Add site") : t("创建第一个分类", "Add your first category")}
+        <Link className={s.secondary} href="/admin/guides?new=1">
+          ＋ {t("写专题", "New guide")}
         </Link>
       </div>
-      {brokenCount > 0 && <Link className={s.notice} href="/admin/links?status=broken">
-        {t(`${brokenCount} 个链接上次检查未通过，点此复查`, `Review ${brokenCount} links that failed their last check`)} →
-      </Link>}
+      {categories.length ? (
+        <form action="/admin/links" method="get" className={c.quick}>
+          <input type="hidden" name="new" value="1"/>
+          <input name="url" inputMode="url" autoComplete="off" placeholder={t("粘贴网址，开始收录", "Paste a URL to start")} aria-label={t("要收录的网址", "Site URL")}/>
+          <button type="submit" className={s.primary}>＋ {t("新增站点", "Add site")}</button>
+        </form>
+      ) : <Link href="/admin/categories?new=1" className={s.primary}>{t("创建第一个分类", "Create your first category")}</Link>}
+      <div className={c.inline}>
+        <Link href="/admin/health">{enabled ? t("自动巡检中", "Auto-checks on") : t("设置巡检", "Set up checks")} →</Link>
+        {brokenCount > 0 && <Link className={s.notice} href="/admin/health?filter=review">
+          {t(`${brokenCount} 个链接可能失效`, `${brokenCount} possibly broken links`)} →
+        </Link>}
+        {drafts > 0 && <Link href="/admin/guides">{t(`${drafts} 篇专题待发布`, `${drafts} pending guides`)} →</Link>}
+        <Link href="/admin/seo">{t("查看搜索表现", "Search performance")} →</Link>
+      </div>
       <section className={s.group}>
         <div className={s.sectionHead}><h2>{t("首页精选", "Featured on the homepage")}</h2>
           <Link href="/admin/links?featured=true">{t("管理精选", "Manage picks")} →</Link>
