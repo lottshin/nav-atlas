@@ -1,0 +1,164 @@
+.banner {
+  --pad: clamp(26px, 3.2vw, 52px);
+  --shift: 1;
+  position: relative;
+  isolation: isolate;
+  border-radius: 8px;
+  overflow: hidden;
+  color: #121511;
+  background: var(--atlas-poster);
+  container-type: inline-size;
+}
+.banner[data-back="true"] { --shift: -1; }
+.banner .link {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  justify-content: flex-start;
+  position: relative;
+  min-height: clamp(250px, 21.8cqw, 312px);
+  padding: calc(var(--pad) * .68) var(--pad) 84px;
+  touch-action: pan-y pinch-zoom;
+}
+.banner .link:focus-visible, .controls button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -6px;
+}
+.label, .controls { display: flex; align-items: center; }
+.label { gap: 9px; font-size: 14px; font-weight: 660; }
+.label span {
+  font-weight: 520;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin-left: 4px;
+}
+.label span::before { content: ""; background: currentColor; width: 1px; height: 13px; opacity: .5; transform: skewX(-15deg); }
+.copy { width: 55%; margin-block: auto; }
+.copy > div { animation: text-in .42s cubic-bezier(.15,.83,.24,1); }
+.copy h2 {
+  margin: 0;
+  font-weight: 800;
+  font-size: clamp(52px, 6.1cqw, 88px);
+  line-height: 1.07;
+  letter-spacing: -.063em;
+  overflow-wrap: anywhere;
+}
+.copy h2[data-long="true"] { font-size: clamp(32px,4cqw,58px); }
+.copy h2 svg { width: .55em; margin-left: .16em; vertical-align: .23em; stroke-width: 1.9; transition: transform .22s; }
+.link:hover .copy h2 svg { transform: translate(3px, -3px); }
+.copy p {
+  font-size: clamp(15px, 1.27cqw, 18px);
+  margin: 10px 0 0;
+  font-weight: 500;
+  line-height: 1.55;
+  text-wrap: pretty;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.visual {
+  position: absolute;
+  inset: 5% 5.5% 5% auto;
+  width: 39%;
+  display: grid;
+  place-items: center;
+  animation: print-in .51s cubic-bezier(.15,.83,.24,1);
+  pointer-events: none;
+}
+.visual svg { position: absolute; transition: transform .45s; }
+.link:hover .visual svg { transform: rotate(-3deg) scale(1.035); }
+.controls {
+  position: absolute;
+  bottom: calc(var(--pad) * .61);
+  left: var(--pad);
+  gap: 10px;
+  font: 500 13px var(--font-mono);
+}
+.controls button {
+  display: grid;
+  place-items: center;
+  width: 39px;
+  height: 39px;
+  box-shadow: inset 0 0 0 1.4px;
+  border-radius: 50%;
+  transition: background .2s, color .2s;
+}
+.controls button:first-child svg { transform: rotate(180deg); }
+.controls button:nth-child(2) { margin-right: 13px; }
+.controls button:hover { background: #131610; color: var(--atlas-poster); box-shadow: none; }
+.track {
+  position: relative;
+  height: 1px;
+  background: repeating-linear-gradient(90deg, currentColor 0 4px, transparent 4px 8px);
+  width: 93px;
+  margin-inline: 12px;
+}
+.track svg {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  background: var(--atlas-poster);
+  transition: left .45s .08s cubic-bezier(.33,.07,.16,1);
+}
+/* Rotate the nose independently of its position on the route. */
+.track svg path {
+  transform-origin: 12px 12px;
+  transform: rotate(0deg);
+  transition: transform .32s cubic-bezier(.35,.01,.18,1);
+}
+.banner[data-back="true"] .track svg path { transform: rotate(-180deg); }
+.track[data-wrap="true"] svg {
+  transition: none;
+  animation: fly-through .56s ease-in-out both;
+}
+.banner[data-back="true"] .track[data-wrap="true"] svg { animation-name: fly-back; }
+@keyframes fly-back {
+  0% { left: 0; }
+  32% { left: -5%; opacity: 1; }
+  49% { left: -9%; opacity: 0; }
+  50% { left: 109%; opacity: 0; }
+  70% { left: 104%; opacity: 1; }
+  100% { left: 100%; }
+}
+@keyframes fly-through {
+  0% { left: 100%; }
+  32% { left: 105%; opacity: 1; }
+  49% { left: 109%; opacity: 0; }
+  50% { left: -9%; opacity: 0; }
+  70% { left: -4%; opacity: 1; }
+  100% { left: 0; }
+}
+@keyframes print-in {
+  from { opacity: .15; transform: translateX(calc(45px * var(--shift))) rotate(calc(8deg * var(--shift))) scale(.95); }
+}
+@keyframes text-in {
+  from { opacity: .15; transform: translateY(10px); }
+}
+@container (max-width: 800px) {
+  .banner .link { min-height: 237px; padding-bottom: 72px; }
+  .visual { right: 3%; width: 39%; }
+  .copy h2 { font-size: 6.75cqw; }
+}
+@media (max-width: 760px) {
+  .banner { --pad: 20px; }
+  .banner .link { padding-top: 18px; min-height: 218px; gap: 14px; }
+  .label { font-size: 12px; gap: 6px; }
+  .label svg { width: 17px; }
+  .label span { gap: 9px; }
+  .copy { width: 59%; }
+  .copy h2 { font-size: min(9cqw, 48px); }
+  .copy h2[data-long="true"] { font-size: 6.6cqw; }
+  .copy p { font-size: 13px; line-height: 1.42; margin-top: 7px; -webkit-line-clamp: 3; }
+  .visual { width: 39%; right: 1.5%; }
+  .controls { bottom: 16px; gap: 8px; font-size: 12px; }
+  .controls button { width: 38px; height: 38px; }
+  .controls button:nth-child(2) { margin-right: 5px; }
+  .track { width: 56px; margin-inline: 9px; }
+  .track svg { width: 17px; }
+}
+@media (max-width: 360px) {
+  .banner { --pad: 15px; }
+  .copy { width: 60%; }
+}

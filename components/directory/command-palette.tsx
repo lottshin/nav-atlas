@@ -11,7 +11,6 @@ import {
   MoonIcon,
   NoteIcon,
   SearchIcon,
-  ShieldIcon,
   SparkIcon,
   SunIcon
 } from "@/components/icons";
@@ -20,6 +19,7 @@ import { toSafeHttpUrl } from "@/lib/url-safety";
 
 type CommandPaletteProps = {
   open: boolean;
+  english: boolean;
   items: CommandItemRecord[];
   theme: "light" | "dark";
   onClose: () => void;
@@ -32,50 +32,37 @@ function iconForItem(item: CommandItemRecord, theme: "light" | "dark") {
   if (item.kind === "collection") return <LayersIcon className="palette-icon" />;
   if (item.kind === "view") return <NoteIcon className="palette-icon" />;
   if (item.kind === "link") return <CompassIcon className="palette-icon" />;
-  if (item.action === "theme") return theme === "light" ? <MoonIcon className="palette-icon" /> : <SunIcon className="palette-icon" />;
-  return <ShieldIcon className="palette-icon" />;
+  return theme === "light" ? <MoonIcon className="palette-icon" /> : <SunIcon className="palette-icon" />;
 }
 
 function isNavigationItem(item: CommandItemRecord) {
-  return item.kind === "category" || item.kind === "tag" || item.kind === "collection" || item.kind === "view" || item.kind === "action";
+  return item.kind === "category" || item.kind === "tag" || item.kind === "collection" || item.kind === "view";
 }
 
-export function CommandPalette({ open, items, theme, onClose, onToggleTheme }: CommandPaletteProps) {
+export function CommandPalette({ open, items, theme, english, onClose, onToggleTheme }: CommandPaletteProps) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
 
-  const actionItems = useMemo<CommandItemRecord[]>(
-    () => [
-      {
-        id: "action-theme",
-        label: theme === "light" ? "切换到深色主题" : "切换到浅色主题",
-        hint: "系统",
-        kind: "action",
-        action: "theme"
-      },
-      {
-        id: "action-admin",
-        label: "打开后台控制台",
-        hint: "系统",
-        kind: "action",
-        href: "/admin",
-        action: "admin"
-      }
-    ],
-    [theme]
-  );
-
   const filteredItems = useMemo(() => {
     const keyword = query.trim().toLowerCase();
-    const merged = [...actionItems, ...items];
+    const themeAction: CommandItemRecord = {
+      id: "action-theme",
+      label: theme === "light"
+        ? (english ? "Switch to dark mode" : "切换到深色主题")
+        : (english ? "Switch to light mode" : "切换到浅色主题"),
+      hint: english ? "Appearance" : "外观",
+      kind: "action",
+      action: "theme"
+    };
+    const merged = [themeAction, ...items.filter(item => item.kind !== "action")];
 
     if (!keyword) {
       return merged;
     }
 
     return merged.filter((item) => `${item.label} ${item.hint} ${item.kind}`.toLowerCase().includes(keyword));
-  }, [actionItems, items, query]);
+  }, [english, items, query, theme]);
 
   const activate = useCallback(
     (item: CommandItemRecord) => {
@@ -121,6 +108,7 @@ export function CommandPalette({ open, items, theme, onClose, onToggleTheme }: C
     }
 
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.isComposing || event.keyCode === 229) return;
       if (event.key === "ArrowDown") {
         event.preventDefault();
         setSelectedIndex((current) => Math.min(current + 1, Math.max(filteredItems.length - 1, 0)));
@@ -141,13 +129,17 @@ export function CommandPalette({ open, items, theme, onClose, onToggleTheme }: C
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [activate, filteredItems, open, selectedIndex]);
 
+  useEffect(() => {
+    if (open) document.querySelector(".palette-item.is-selected")?.scrollIntoView({ block: "nearest" });
+  }, [open, selectedIndex]);
+
   if (!open) {
     return null;
   }
 
   return (
     <div className="palette-overlay" onClick={onClose} role="presentation">
-      <div className="palette-card" onClick={(event) => event.stopPropagation()} role="dialog" aria-modal="true" aria-label="命令面板">
+      <div className="palette-card" onClick={(event) => event.stopPropagation()} role="dialog" aria-modal="true" aria-label={english ? "Command palette" : "命令面板"}>
         <div className="palette-header">
           <SearchIcon className="palette-search-icon" />
           <input
@@ -155,7 +147,8 @@ export function CommandPalette({ open, items, theme, onClose, onToggleTheme }: C
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             className="palette-input"
-            placeholder="搜索站点、分类、标签、集合..."
+            aria-label={english ? "Search commands and sites" : "搜索命令和站点"}
+            placeholder={english ? "Search sites, categories, tags, collections…" : "搜索站点、分类、标签、集合…"}
           />
           <kbd className="palette-kbd">Esc</kbd>
         </div>
@@ -163,7 +156,7 @@ export function CommandPalette({ open, items, theme, onClose, onToggleTheme }: C
           {filteredItems.length === 0 ? (
             <div className="palette-empty">
               <SparkIcon className="palette-icon" />
-              <span>没有匹配的命令。</span>
+              <span>{english ? "No matching commands." : "没有匹配的命令。"}</span>
             </div>
           ) : null}
           {filteredItems.map((item, index) => (

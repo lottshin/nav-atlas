@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { cache, type ReactNode } from "react";
 import type { Metadata } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 
@@ -30,15 +30,11 @@ function resolveMetadataBase() {
   }
 }
 
+const readSettings = cache(() => getSettings().catch(() => DEFAULT_SETTINGS));
+
 export async function generateMetadata(): Promise<Metadata> {
   const metadataBase = resolveMetadataBase();
-  let settings = DEFAULT_SETTINGS;
-
-  try {
-    settings = await getSettings();
-  } catch {
-    settings = DEFAULT_SETTINGS;
-  }
+  const settings = await readSettings();
 
   const title = settings.siteName?.trim() || DEFAULT_SETTINGS.siteName;
   const description = settings.heroSubtitle?.trim() || DEFAULT_SETTINGS.heroSubtitle;
@@ -106,17 +102,19 @@ const themeScript = `
       } else {
         saved = window.localStorage.getItem("nav-theme");
       }
-      var theme = saved === "dark" || saved === "light" ? saved : "light";
+      var fallback = isAdmin ? "light" : document.documentElement.dataset.defaultTheme;
+      var theme = saved === "dark" || saved === "light" ? saved : fallback;
       document.documentElement.dataset.theme = theme;
     } catch (error) {
-      document.documentElement.dataset.theme = "light";
+      document.documentElement.dataset.theme = isAdmin ? "light" : document.documentElement.dataset.defaultTheme;
     }
   })();
 `;
 
-export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
+  const { defaultTheme } = await readSettings();
   return (
-    <html lang="zh-CN" suppressHydrationWarning>
+    <html lang="zh-CN" data-default-theme={defaultTheme} suppressHydrationWarning>
       <body className={`${inter.variable} ${jetBrainsMono.variable}`}>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
         <ThemeSync />

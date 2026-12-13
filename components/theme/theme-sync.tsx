@@ -16,7 +16,12 @@ function resolvePathTheme(pathname: string) {
   const isAdmin = pathname === "/admin" || pathname.startsWith("/admin/");
 
   if (!isAdmin) {
-    return resolveAdminTheme(window.localStorage.getItem(NAV_THEME_STORAGE_KEY), "light");
+    const fallback = resolveAdminTheme(document.documentElement.dataset.defaultTheme);
+    try {
+      return resolveAdminTheme(window.localStorage.getItem(NAV_THEME_STORAGE_KEY), fallback);
+    } catch {
+      return fallback;
+    }
   }
 
   return resolveAdminTheme(readCookie(ADMIN_THEME_COOKIE), "light");

@@ -1,0 +1,149 @@
+import { summaryFor } from "@/lib/directory-summary";
+import { englishCategory, englishDescription, englishTitle } from "@/lib/directory-english";
+import type { FacetOption, PublicDirectoryLink, SearchDirectoryParams, SearchDirectoryResult, SearchSort } from "@/lib/types";
+
+export function englishSearchText(link: PublicDirectoryLink) {
+  return [englishTitle(link.displayTitle), englishDescription(link.displayDescription), summaryFor(link.displayDescription), englishCategory(link.categoryName)]
+    .join(" ").toLowerCase();
+}
+
+function createSearchText(link: PublicDirectoryLink) {
+  return [
+    link.title,
+    link.displayTitle,
+    link.description,
+    link.displayDescription,
+    link.url,
+    link.normalizedDomain,
+    link.categoryName,
+    englishSearchText(link),
+    ...link.tags.map((tag) => tag.name),
+    ...link.collections.map((collection) => collection.name),
+    link.metadata?.resolvedTitle ?? "",
+    link.metadata?.resolvedDescription ?? "",
+    link.metadata?.siteName ?? ""
+  ]
+    .join(" ")
+    .toLowerCase();
+}
+
+function computeRelevance(link: PublicDirectoryLink, keyword: string) {
+  if (!keyword) {
+    return 0;
+  }
+
+  const searchText = createSearchText(link);
+  if (!searchText.includes(keyword)) {
+    return -1;
+  }
+
+  let score = 0;
+
+  if (link.title.toLowerCase().includes(keyword)) score += 4;
+  if (link.displayTitle.toLowerCase().includes(keyword)) score += 3;
+  if (link.description.toLowerCase().includes(keyword)) score += 2;
+  if (link.tags.some((tag) => tag.name.toLowerCase().includes(keyword))) score += 2;
+  if (link.collections.some((collection) => collection.name.toLowerCase().includes(keyword))) score += 2;
+  if (link.normalizedDomain.includes(keyword)) score += 1;
+
+  return score;
+}
+
+function toFacetOptions(items: Array<{ value: string; label: string }>) {
+  const counts = new Map<string, FacetOption>();
+
+  for (const item of items) {
+    if (!item.value) {
+      continue;
+    }
+
+    const existing = counts.get(item.value);
+    if (existing) {
+      existing.count += 1;
+    } else {
+      counts.set(item.value, {
+        value: item.value,
+        label: item.label,
+        count: 1
+      });
+    }
+  }
+
+  return [...counts.values()].sort((left, right) => right.count - left.count || left.label.localeCompare(right.label, "en"));
+}
+
+function sortPublicLinks(links: PublicDirectoryLink[], sort: SearchSort, keyword: string) {
+  return [...links].sort((left, right) => {
+    if (sort === "title") {
+      return left.displayTitle.localeCompare(right.displayTitle, "en");
+    }
+
+    if (sort === "recent") {
+      return Date.parse(right.updatedAt) - Date.parse(left.updatedAt);
+    }
+
+    if (sort === "featured") {
+      return Number(right.featured) - Number(left.featured) || left.sortOrder - right.sortOrder;
+    }
+
+    const relevanceDelta = computeRelevance(right, keyword) - computeRelevance(left, keyword);
+    if (relevanceDelta !== 0) {
+      return relevanceDelta;
+    }
+
+    return Number(right.featured) - Number(left.featured) || left.sortOrder - right.sortOrder;
+  });
+}
+
+function filterPublicLinks(links: PublicDirectoryLink[], params: SearchDirectoryParams) {
+  const keyword = params.q.trim().toLowerCase();
+
+  return links.filter((link) => {
+    if (keyword && computeRelevance(link, keyword) < 0) {
+      return false;
+    }
+
+    if (params.category && link.categorySlug !== params.category && link.categoryId !== params.category) {
+      return false;
+    }
+
+    if (params.tag && !link.tags.some((tag) => tag.slug === params.tag || tag.id === params.tag)) {
+      return false;
+    }
+
+    if (params.collection && !link.collections.some((collection) => collection.slug === params.collection || collection.id === params.collection)) {
+      return false;
+    }
+
+    if (params.featured === "true" && !link.featured) {
+      return false;
+    }
+
+    if (params.featured === "false" && link.featured) {
+      return false;
+    }
+
+    if (params.status !== "all" && link.status !== params.status) {
+      return false;
+    }
+
+    return true;
+  });
+}
+
+export function matchDirectory(catalog: PublicDirectoryLink[], params: SearchDirectoryParams): SearchDirectoryResult {
+  const filteredLinks = filterPublicLinks(catalog, params);
+  const results = sortPublicLinks(filteredLinks, params.sort, params.q.trim().toLowerCase());
+
+  return {
+    params,
+    total: results.length,
+    results,
+    facets: {
+      categories: toFacetOptions(results.map((link) => ({ value: link.categorySlug, label: link.categoryName }))),
+      tags: toFacetOptions(results.flatMap((link) => link.tags.map((tag) => ({ value: tag.slug, label: tag.name })))),
+      collections: toFacetOptions(results.flatMap((link) => link.collections.map((collection) => ({ value: collection.slug, label: collection.name })))),
+      statuses: toFacetOptions(results.map((link) => ({ value: link.status, label: link.status })))
+    }
+  };
+}

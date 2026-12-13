@@ -1,0 +1,67 @@
+.pilot {
+  display: flex;
+  align-items: center;
+  width: min(162px, 100%);
+  user-select: none;
+  -webkit-user-select: none;
+  min-height: 44px;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.aircraft, .pilot svg {
+  display: block;
+  width: 100%;
+}
+.pilot .trail {
+  width: 27%;
+  flex-shrink: 0;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-dasharray: 3 4;
+  opacity: .56;
+  transform: translateY(91%);
+}
+.aircraft { transform-origin: 52% 62%; }
+.pilot[data-away="true"] .aircraft { opacity: 0; }
+.pilot:disabled .aircraft { opacity: .4; }
+.paw { transform-origin: 40px 65px; }
+.eyes { transform-origin: 65px 37px; }
+.pilot:focus-visible { outline: none; }
+.pilot:focus-visible .trail {
+  color: var(--atlas-action);
+  stroke-width: 3.6;
+  stroke-dasharray: 6 3;
+  opacity: 1;
+}
+.scarf { transform-origin: 42px 61px; }
+@media (forced-colors: active) {
+  .pilot:focus-visible { outline: 2px solid Highlight; }
+}
+@media (max-width: 760px) {
+  .pilot { width: min(111px, 100%); }
+}
+@media (max-width: 360px) {
+  .pilot { max-width: 90px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .scarf { animation: flutter 2.8s ease-in-out infinite; }
+  .eyes { animation: blink 5.6s infinite; }
+  .aircraft { transition: transform .28s ease-out; }
+  .pilot:is(:hover,:focus-visible) .paw { animation: wave .7s ease-in-out; }
+  .pilot:is(:hover,:focus-visible) .aircraft { transform: translateY(-3px) rotate(-4deg); }
+  .pilot:is(:hover,:focus-visible) .trail { animation: stream .58s linear infinite; }
+}
+@keyframes blink {
+  0%, 60%, 64%, 100% { transform: scaleY(1); }
+  62% { transform: scaleY(.08); }
+}
+@keyframes stream { to { stroke-dashoffset: 14; } }
+@keyframes wave {
+  25%, 70% { transform: translate(-4px,-8px) rotate(-20deg); }
+  50% { transform: translate(-3px,-8px) rotate(8deg); }
+}
+
+@keyframes flutter {
+  28% { transform: rotate(6deg); }
+  65% { transform: rotate(-5deg); }
+}

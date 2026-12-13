@@ -3,7 +3,6 @@ import "server-only";
 import { getPreferredFaviconSourceMap } from "@/lib/favicon-preferences";
 import { prisma } from "@/lib/prisma";
 import { getStorageMode, getTaskRunnerBatchLimit, getTaskRunnerRetryBackoffMs } from "@/lib/env";
-import { resolveSecondaryEntryQuote } from "@/lib/secondary-entry-note";
 import {
   getAdminOverviewStats,
   getCategoryBySlug,
@@ -30,10 +29,8 @@ import type {
   CategoryWithLinks,
   CollectionRecord,
   CommandItemRecord,
-  LensShortcut,
   PublicDirectoryLink,
   SavedViewRecord,
-  SearchDirectoryParams,
   TagRecord
 } from "@/lib/types";
 import { decodeRouteParam } from "@/lib/utils";
@@ -322,54 +319,6 @@ function buildCommandItems(
   return [...categoryItems, ...tagItems, ...collectionItems, ...viewItems, ...linkItems];
 }
 
-function buildLensShortcuts(catalog: PublicDirectoryLink[], tags: TagRecord[], collections: CollectionRecord[], savedViews: SavedViewRecord[]) {
-  const tagUsage = new Map<string, number>();
-
-  for (const link of catalog) {
-    for (const tag of link.tags) {
-      tagUsage.set(tag.slug, (tagUsage.get(tag.slug) ?? 0) + 1);
-    }
-  }
-
-  const tagShortcuts: LensShortcut[] = tags
-    .filter((tag) => tagUsage.has(tag.slug))
-    .sort((left, right) => (tagUsage.get(right.slug) ?? 0) - (tagUsage.get(left.slug) ?? 0) || left.sortOrder - right.sortOrder)
-    .slice(0, 6)
-    .map((tag) => ({
-      id: tag.id,
-      label: tag.name,
-      href: `/tag/${tag.slug}`,
-      hint: "tag",
-      count: tagUsage.get(tag.slug) ?? 0
-    }));
-
-  const collectionShortcuts: LensShortcut[] = collections
-    .filter((collection) => collection.published)
-    .slice(0, 4)
-    .map((collection) => ({
-      id: collection.id,
-      label: collection.name,
-      href: `/collection/${collection.slug}`,
-      hint: "collection"
-    }));
-
-  const viewShortcuts: LensShortcut[] = savedViews
-    .filter((view) => view.published)
-    .slice(0, 4)
-    .map((view) => ({
-      id: view.id,
-      label: view.name,
-      href: `/view/${view.slug}`,
-      hint: "view"
-    }));
-
-  return {
-    tags: tagShortcuts,
-    collections: collectionShortcuts,
-    views: viewShortcuts
-  };
-}
-
 async function getPublicShellData() {
   const [categories, settings, tags, collections, savedViews, catalog] = await Promise.all([
     getGroupedCategories(),
@@ -387,38 +336,26 @@ async function getPublicShellData() {
     collections,
     savedViews,
     catalog,
-    commandItems: buildCommandItems(categories, tags, collections, savedViews, catalog),
-    lensShortcuts: buildLensShortcuts(catalog, tags, collections, savedViews)
+    commandItems: buildCommandItems(categories, tags, collections, savedViews, catalog)
   };
 }
 
 export async function getHomePageData() {
-  const { categories, settings, commandItems, lensShortcuts, catalog } = await getPublicShellData();
-  const featuredLinks = catalog.filter((link) => link.featured).sort((a, b) => a.sortOrder - b.sortOrder).slice(0, 8);
-  const secondaryEntryQuote = await resolveSecondaryEntryQuote(settings);
-
-  return {
-    categories,
-    settings,
-    featuredLinks,
-    commandItems,
-    lensShortcuts,
-    secondaryEntryQuote
-  };
+  return getPublicShellData();
 }
 
 export async function getCategoryPageData(slug: string) {
   const normalizedSlug = decodeRouteParam(slug);
-  const { categories, settings, commandItems, lensShortcuts } = await getPublicShellData();
+  const { categories, settings, commandItems, catalog } = await getPublicShellData();
   const category = categories.find((item) => item.slug === normalizedSlug) ?? (await getCategoryBySlug(normalizedSlug));
-  const searchResult = category ? await searchDirectory({ category: normalizedSlug }) : null;
+  const searchResult = category ? await searchDirectory({ category: normalizedSlug }, catalog) : null;
 
   return {
     category,
+    catalog,
     settings,
     categories,
     commandItems,
-    lensShortcuts,
     searchResult
   };
 }
@@ -427,7 +364,7 @@ export async function getTagPageData(slug: string) {
   const normalizedSlug = decodeRouteParam(slug);
   const shell = await getPublicShellData();
   const tag = shell.tags.find((item) => item.slug === normalizedSlug) ?? null;
-  const result = await searchDirectory({ tag: normalizedSlug });
+  const result = await searchDirectory({ tag: normalizedSlug }, shell.catalog);
 
   return {
     ...shell,
@@ -440,7 +377,7 @@ export async function getCollectionPageData(slug: string) {
   const normalizedSlug = decodeRouteParam(slug);
   const shell = await getPublicShellData();
   const collection = shell.collections.find((item) => item.slug === normalizedSlug && item.published) ?? null;
-  const result = await searchDirectory({ collection: normalizedSlug });
+  const result = await searchDirectory({ collection: normalizedSlug }, shell.catalog);
 
   return {
     ...shell,
@@ -453,7 +390,7 @@ export async function getSavedViewPageData(slug: string) {
   const normalizedSlug = decodeRouteParam(slug);
   const shell = await getPublicShellData();
   const savedView = shell.savedViews.find((item) => item.slug === normalizedSlug && item.published) ?? null;
-  const result = await searchDirectory(savedView?.queryState ?? {});
+  const result = await searchDirectory(savedView?.queryState ?? {}, shell.catalog);
 
   return {
     ...shell,
@@ -465,7 +402,7 @@ export async function getSavedViewPageData(slug: string) {
 export async function getSearchPageData(searchParams: Record<string, string | string[] | undefined>) {
   const shell = await getPublicShellData();
   const params = searchParamsFromRecord(searchParams);
-  const result = await searchDirectory(params);
+  const result = await searchDirectory(params, shell.catalog);
 
   return {
     ...shell,

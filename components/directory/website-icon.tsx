@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { SiteIcon } from "@/components/icons";
 import { buildFaviconSources, isImageLikeFavicon, isRemoteFaviconSource } from "@/lib/favicon-sources";
@@ -13,6 +13,7 @@ type WebsiteIconProps = {
   faviconUrl?: string | null;
   preferredSource?: string | null;
   title: string;
+  fallback?: ReactNode;
 };
 
 function prioritizeWithinGroup(sources: string[], preferredSource: string | null) {
@@ -49,7 +50,7 @@ function toRenderableFaviconSource(value: string, linkId: string, candidate: num
   return `/api/favicon?${params.toString()}`;
 }
 
-export function WebsiteIcon({ linkId, url, icon, iconUrl, faviconUrl, preferredSource = null, title }: WebsiteIconProps) {
+export function WebsiteIcon({ linkId, url, icon, iconUrl, faviconUrl, preferredSource = null, fallback }: WebsiteIconProps) {
   const sources = useMemo(() => buildPreferredSources({ url, icon, iconUrl, faviconUrl }, preferredSource), [faviconUrl, icon, iconUrl, preferredSource, url]);
   const sourceKey = sources.join("|");
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -143,7 +144,9 @@ export function WebsiteIcon({ linkId, url, icon, iconUrl, faviconUrl, preferredS
 
   return (
     <span className="listing-favicon-shell" aria-hidden="true">
-      <SiteIcon name={icon || "globe"} className={`listing-icon-svg listing-icon-svg--fallback ${loadedSource === renderSource ? "is-hidden" : ""}`} />
+      {(!renderSource || loadedSource !== renderSource) && (fallback ?? (
+        <SiteIcon name={icon || "globe"} className="listing-icon-svg listing-icon-svg--fallback" />
+      ))}
       {renderSource ? (
         <img
           ref={imageRef}
@@ -152,6 +155,7 @@ export function WebsiteIcon({ linkId, url, icon, iconUrl, faviconUrl, preferredS
           alt=""
           className={`listing-favicon ${loadedSource === renderSource ? "is-ready" : ""}`}
           decoding="async"
+          loading="lazy"
           draggable={false}
           referrerPolicy="no-referrer"
           onLoad={() => {
