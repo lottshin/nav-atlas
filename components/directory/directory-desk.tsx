@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowUpRightIcon, MoonIcon, SearchIcon, SunIcon } from "@/components/icons";
 import { englishCategory, englishChip, englishDescription, englishTitle } from "@/lib/directory-english";
 import { FeaturedBanner } from "./featured-banner";
@@ -11,6 +11,7 @@ import type { CategoryRecord, CommandItemRecord, PublicDirectoryLink, SearchDire
 import { toSafeHref } from "@/lib/url-safety";
 import { AtlasArt } from "./AtlasArt";
 import { CommandPalette } from "./command-palette";
+import { useCategorySlide } from "./use-category-slide";
 import { ScrollRail } from "./ScrollRail";
 import { PaperPilot } from "./PaperPilot";
 import { WebsiteIcon } from "./website-icon";
@@ -21,6 +22,8 @@ type DeskProps = {
   commandItems: CommandItemRecord[];
   catalog: PublicDirectoryLink[];
   brand: string;
+  siteTitle?: string;
+  featuredLabel?: string;
   initialEnglish: boolean;
   defaultTheme: ThemeMode;
   initial: SearchDirectoryParams;
@@ -57,7 +60,7 @@ function Poster({ site, number, term, english }: { site: PublicDirectoryLink; nu
         <ArrowUpRightIcon />
       </span>
       <span className={styles.art} key={"art-" + site.id}>
-        <AtlasArt title={title} url={site.url} category={site.categoryName} />
+        <AtlasArt title={title} url={site.url} category={site.categoryName} coverUrl={site.coverUrl} motion />
       </span>
       <span className={styles.caption} key={site.id}>
         <strong data-size={title.length > 16 ? "long" : title.length > 10 ? "medium" : "short"}>{title}</strong>
@@ -77,8 +80,8 @@ function localizeSite(site: PublicDirectoryLink) {
   return {
     ...site,
     categoryName: englishCategory(site.categoryName),
-    displayTitle: englishTitle(site.displayTitle),
-    displayDescription: englishDescription(site.displayDescription),
+    displayTitle: site.titleEn?.trim() || englishTitle(site.displayTitle),
+    displayDescription: site.descriptionEn?.trim() || englishDescription(site.displayDescription),
     displayChipPrimary: englishChip(site.displayChipPrimary),
     displayChipSecondary: englishChip(site.displayChipSecondary)
   };
@@ -86,17 +89,20 @@ function localizeSite(site: PublicDirectoryLink) {
 
 const hints: Record<string, string> = { category: "分类", tag: "标签", collection: "集合", view: "视图" };
 
-export function DirectoryDesk({ categories, catalog, brand, commandItems, initial, initialIds, defaultTheme, title, children, initialEnglish }: DeskProps) {
+export function DirectoryDesk({ categories, catalog, brand, siteTitle = "Nav Atlas", featuredLabel, commandItems, initial, initialIds, defaultTheme, title, children, initialEnglish }: DeskProps) {
   const [english, setEnglish] = useState(initialEnglish);
   const t = (zh: string, en: string) => english ? en : zh;
   const [zhBrand, enBrand] = brand.split("/").map(text => text.trim());
   const switchLabel = t("Switch to English", "切换到中文");
   const themeLabel = t("切换主题", "Toggle theme");
-  const commands = useMemo(() => commandItems.map(item => ({
-    ...item,
-    label: english ? englishCategory(englishTitle(item.label)) : item.label,
-    hint: english ? englishCategory(item.hint) : hints[item.kind] ?? item.hint
-  })), [commandItems, english]);
+  const commands = useMemo(() => {
+    const authorLabels = new Map(catalog.map(site => ["link-" + site.id, site.titleEn?.trim()]));
+    return commandItems.map(item => ({
+      ...item,
+      label: english ? authorLabels.get(item.id) || englishCategory(englishTitle(item.label)) : item.label,
+      hint: english ? englishCategory(item.hint) : hints[item.kind] ?? item.hint
+    }));
+  }, [catalog, commandItems, english]);
 
   useLayoutEffect(() => {
     // A cached route can predate the visitor's language switch.
@@ -115,7 +121,6 @@ export function DirectoryDesk({ categories, catalog, brand, commandItems, initia
 
   const search = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const tabs = useRef<HTMLElement>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [theme, setTheme] = useState(defaultTheme);
   const [query, setQuery] = useState(initial.q);
@@ -176,11 +181,8 @@ export function DirectoryDesk({ categories, catalog, brand, commandItems, initia
     setTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
   }, []);
 
-  useLayoutEffect(() => {
-    const nav = tabs.current;
-    const current = nav?.querySelector<HTMLElement>("[aria-current]");
-    if (nav && current) nav.scrollLeft = current.offsetLeft - (nav.clientWidth - current.clientWidth) / 2;
-  }, [english]);
+  const activeSlug = section?.slug ?? "";
+  const { tabs, line, leave } = useCategorySlide(activeSlug, english);
 
   function toggleTheme() {
     const next = theme === "dark" ? "light" : "dark";
@@ -314,7 +316,7 @@ export function DirectoryDesk({ categories, catalog, brand, commandItems, initia
         </header>
         <section className={styles.mast} aria-label={t("网站导航", "Directory")}>
           <div className={styles.word}>
-            <h1>Nav Atlas</h1>
+            <h1 title={siteTitle} data-long={siteTitle.length > 10}>{siteTitle || "Nav Atlas"}</h1>
             <PaperPilot sites={gifts} english={english} />
           </div>
           <form action="/search" role="search" className={styles.search} onSubmit={event => event.preventDefault()}>
@@ -335,12 +337,18 @@ export function DirectoryDesk({ categories, catalog, brand, commandItems, initia
         <nav ref={tabs} className={styles.tabs} aria-label={t("网站分类", "Categories")}>
           {[{ name: t("全部", "All"), slug: "", id: "" }, ...categories].map(category => (
             <Link key={category.id} href={categoryPath(category.slug)} prefetch={false}
-              aria-current={(section?.slug ?? "") === category.slug ? "page" : undefined}
-              onClick={() => resetSelection()}>{english ? englishCategory(category.name) : category.name}</Link>
+              aria-current={activeSlug === category.slug ? "page" : undefined}
+              onClick={event => {
+                leave(event, category.slug);
+                if (category.slug === activeSlug) resetSelection();
+              }}>
+              {english ? englishCategory(category.name) : category.name}
+              {activeSlug === category.slug && <span className={styles.line} ref={line} aria-hidden="true" />}
+            </Link>
           ))}
         </nav>
         <main id="main-content" className={home ? styles.home : styles.workspace} data-category={categoryPage}>
-          {home ? <FeaturedBanner sites={featured} english={english} />
+          {home ? <FeaturedBanner sites={featured} english={english} label={featuredLabel} />
             : active && <Poster site={active} number={serials.get(active.id) ?? 1} term={term} english={english} />}
           <section className={styles.directory}>
             <div className={styles.bar} ref={bar}>
@@ -364,11 +372,12 @@ export function DirectoryDesk({ categories, catalog, brand, commandItems, initia
                 }))}
               </div>}
 
-            <div className={styles.list} ref={list}>
+            <div className={styles.list} ref={list} data-browse={!term}>
               {visible.map((site, slot) => {
                 const index = offset + slot;
                 return (
                 <a className={styles.row} key={site.id} href={toSafeHref(site.url)} rel="noopener noreferrer" target="_blank"
+                  style={{ "--slot": slot } as CSSProperties}
                   data-index={index} data-selected={!home && selected === index} title={site.displayDescription || site.displayTitle}
                   onPointerMove={event => {
                     if (!home && event.pointerType === "mouse" && (event.movementX || event.movementY) && selected !== index) setSelected(index);
@@ -384,7 +393,7 @@ export function DirectoryDesk({ categories, catalog, brand, commandItems, initia
                       <Highlight text={site.displayDescription || site.normalizedDomain} term={term} />
                     </span>
                   </span>
-                  {!home && selected === index && <span className={styles.miniArt}><AtlasArt title={site.displayTitle} url={site.url} category={site.categoryName} /></span>}
+                  {!home && selected === index && <span className={styles.miniArt}><AtlasArt title={site.displayTitle} url={site.url} category={site.categoryName} coverUrl={site.coverUrl} motion /></span>}
                   <span className={styles.domain}><Highlight text={site.displayChipSecondary || site.normalizedDomain} term={term} /></span>
                   <ArrowUpRightIcon />
                 </a>
@@ -400,6 +409,9 @@ export function DirectoryDesk({ categories, catalog, brand, commandItems, initia
           </section>
         </main>
         {!english && home && children}
+        <div className={styles.indexLink}>
+          <Link href="/directory" prefetch={false}>{t("网站索引", "Site index")}</Link>
+        </div>
       </div>
       <CommandPalette open={paletteOpen} items={commands} english={english} theme={theme} onClose={() => setPaletteOpen(false)} onToggleTheme={toggleTheme} />
     </div>

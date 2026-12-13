@@ -1,3 +1,4 @@
+import { displayBrand } from "@/lib/site-brand";
 import { cookies } from "next/headers";
 import { Suspense } from "react";
 import { normalizeSearchParams } from "@/lib/search";
@@ -26,6 +27,7 @@ async function Colophon({ settings }: { settings: SiteSettingsRecord }) {
 
 export async function DirectoryShell({ data, title }: { data: ShellData; title?: string }) {
   const { settings, catalog, categories, commandItems, searchResult } = data;
+  const brand = displayBrand(settings);
   const initial = searchResult?.params ?? normalizeSearchParams();
   const english = (await cookies()).get("nav-language")?.value === "en";
   return (
@@ -33,6 +35,8 @@ export async function DirectoryShell({ data, title }: { data: ShellData; title?:
       key={JSON.stringify([initial, title])}
       categories={categories.map(({ id, name, slug }) => ({ id, name, slug }))}
       brand={settings.brandMark}
+      siteTitle={brand.title}
+      featuredLabel={brand.featured}
       initialEnglish={english}
       defaultTheme={settings.defaultTheme}
       commandItems={commandItems}

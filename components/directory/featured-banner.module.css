@@ -67,8 +67,7 @@
   animation: print-in .51s cubic-bezier(.15,.83,.24,1);
   pointer-events: none;
 }
-.visual svg { position: absolute; transition: transform .45s; }
-.link:hover .visual svg { transform: rotate(-3deg) scale(1.035); }
+.visual > svg, .visual > img { position: absolute; }
 .controls {
   position: absolute;
   bottom: calc(var(--pad) * .61);
@@ -144,7 +143,7 @@
 @media (max-width: 760px) {
   .banner { --pad: 20px; }
   .banner .link { padding-top: 18px; min-height: 218px; gap: 14px; }
-  .label { font-size: 12px; gap: 6px; }
+  .label { font-size: 12px; gap: 6px; flex-wrap: wrap; overflow-wrap: anywhere; }
   .label svg { width: 17px; }
   .label span { gap: 9px; }
   .copy { width: 59%; }

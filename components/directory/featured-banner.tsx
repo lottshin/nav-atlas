@@ -7,7 +7,7 @@ import styles from "./featured-banner.module.css";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
-export function FeaturedBanner({ sites, english }: { sites: PublicDirectoryLink[]; english: boolean }) {
+export function FeaturedBanner({ sites, english, label }: { sites: PublicDirectoryLink[]; english: boolean; label?: string }) {
   const [position, setPosition] = useState(0);
   const [direction, setDirection] = useState(1);
   const [wrap, setWrap] = useState(false);
@@ -58,7 +58,7 @@ export function FeaturedBanner({ sites, english }: { sites: PublicDirectoryLink[
           <svg width="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" aria-hidden="true">
             <path d="M12 0v24M0 12h24M3.5 3.5l17 17M20.5 3.5l-17 17" />
           </svg>
-          {english ? "Editor's pick" : "本期精选"}
+          {english ? "Editor's pick" : label?.trim() || "本期精选"}
           <span>{site.categoryName}</span>
         </div>
         <div aria-live="polite" aria-atomic="true" className={styles.copy}>
@@ -68,7 +68,7 @@ export function FeaturedBanner({ sites, english }: { sites: PublicDirectoryLink[
           </div>
         </div>
         <div className={styles.visual} key={site.id}>
-          <AtlasArt title={site.displayTitle} url={site.url} category={site.categoryName} />
+          <AtlasArt title={site.displayTitle} url={site.url} category={site.categoryName} coverUrl={site.coverUrl} motion />
         </div>
       </a>
       {sites.length > 1 && (

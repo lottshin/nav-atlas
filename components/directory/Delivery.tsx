@@ -70,7 +70,7 @@ export function Delivery({ site, english, x, y, width, more, onAgain, onDismiss 
           <article ref={receipt} tabIndex={-1} aria-label={site.displayTitle} className={styles.ticket}>
             <div className={styles.print}>
               <header><span>✳　{t("纸飞机特送", "AIR MAIL")}</span><span>{site.categoryName}</span></header>
-              <div className={styles.illustration}><AtlasArt title={site.displayTitle} url={site.url} category={site.categoryName} /></div>
+              <div className={styles.illustration}><AtlasArt title={site.displayTitle} url={site.url} category={site.categoryName} coverUrl={site.coverUrl} motion /></div>
               <h2>{site.displayTitle}</h2>
               <p>{site.displayDescription || site.normalizedDomain}</p>
             </div>

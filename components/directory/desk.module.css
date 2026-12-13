@@ -75,12 +75,31 @@
   font-weight: 810;
   letter-spacing: -.073em;
   word-spacing: .045em;
+  flex-shrink: 0;
+  max-width: calc(100% - min(30%, 100px) - clamp(10px, 2vw, 28px));
   white-space: nowrap;
   margin: 0;
   line-height: 1;
+  min-width: 0;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  padding-block: .08em;
+  margin-block: -.08em;
 }
 
-.word > button { min-width: 0; }
+.word h1[data-long="true"] { font-size: clamp(25px, 3.7vw, 56px); letter-spacing: -.05em; white-space: normal; overflow-wrap: anywhere; line-height: 1.08; }
+@media (min-width:761px) and (max-width:870px) { .word h1:not([data-long="true"]) { font-size: 5.95vw; } }
+.word > button { min-width: min(30%, 100px); }
+.indexLink {
+  display: flex;
+  justify-content: center;
+  margin-top: 12px;
+  font-size: 12px;
+  letter-spacing: .02em;
+  color: var(--atlas-muted);
+}
+.indexLink a { padding: 8px; }
+.indexLink a:hover { color: var(--atlas-action); }
 .search {
   min-width: 0;
   gap: 15px;
@@ -136,18 +155,14 @@
 }
 .tabs a:hover { color: var(--atlas-action); }
 .tabs [aria-current] { color: var(--atlas-action); font-weight: 650; }
-.tabs a::after {
-  content: "";
+.tabs .line {
   position: absolute;
+  pointer-events: none;
   height: 2px;
   inset: auto 0 0;
   background: currentColor;
-  transform: scaleX(0);
-  transition: transform .22s ease;
+  transform-origin: left center;
 }
-
-.tabs a[aria-current]::after { transform: scaleX(1); animation: slide .25s ease-out; }
-@keyframes slide { from { transform: scaleX(.25); } }
 .workspace {
   display: grid;
   grid-template-columns: 44fr 52fr;
@@ -177,8 +192,7 @@
 .meta svg { width: 34px; margin: -5px -5px -5px auto; transition: transform .24s; }
 .poster:hover .meta svg { transform: translate(3px, -3px); }
 .art { display: block; height: 100%; min-height: 0; min-width: 0; animation: unroll .33s cubic-bezier(.16,.8,.3,1); }
-.art svg { transition: transform .4s; }
-.poster:hover .art svg { transform: scale(1.035) rotate(-2deg); }
+
 .caption { display: block; min-width: 0; animation: reveal .26s cubic-bezier(.16,.8,.3,1); }
 .caption strong {
   display: block;
@@ -317,7 +331,7 @@
   .row[data-selected="true"] .description { color: inherit; -webkit-line-clamp: 2; margin-top: 7px; }
   .row[data-selected="true"] :global(.listing-favicon-shell),
   .row[data-selected="true"]::before { display: none; }
-  .row[data-selected="true"] .miniArt { display: block; width: 28%; flex: none; animation: unroll .3s ease-out; }
+  .row[data-selected="true"] .miniArt { display: block; width: 28%; aspect-ratio: 36 / 23; flex: none; animation: unroll .3s ease-out; }
   .row[data-selected="true"] > svg { align-self: flex-start; width: 17px; }
   .row[data-selected="true"] mark { background: #141617; color: var(--atlas-poster); }
 
@@ -328,7 +342,7 @@
   .row[data-selected="true"] .info strong { font-size: 19px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .frame *, .tabs a::after { animation: none !important; transition: none !important; }
+  .frame * { animation: none !important; transition: none !important; }
 }
 
 
@@ -496,4 +510,14 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .rail, .rail span::after { transition: none; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .list[data-browse="true"] .row {
+    animation: place-row .3s cubic-bezier(.19,.77,.27,1) calc(55ms + var(--slot) * 22ms) backwards;
+  }
+  .list[data-browse="true"] .row:focus-visible { animation: none; }
+}
+@keyframes place-row {
+  from { opacity: .36; transform: translateY(6px); }
 }

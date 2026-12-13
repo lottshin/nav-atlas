@@ -1,6 +1,17 @@
-import { memo } from "react";
+"use client";
 
-type ArtProps = { title: string; url: string; category: string };
+import { memo, useEffect, useRef, useState, type CSSProperties } from "react";
+import { normalizeCoverUrl } from "@/lib/link-editor";
+import styles from "./atlas-art.module.css";
+
+type ArtProps = {
+  title: string;
+  url: string;
+  category: string;
+  motion?: boolean;
+  coverUrl?: string | null;
+  onCoverError?: () => void;
+};
 
 const paper = 'var(--atlas-poster)';
 const ink = 'currentColor';
@@ -13,7 +24,7 @@ function Film() {
   return (
     <>
       <circle cx="127" cy="112" r="104" />
-      <g fill={paper}>
+      <g data-part="reel" fill={paper}>
         {series(5, i => (
           <circle key={i} cx="127" cy="50" r="26" transform={`rotate(${i * 72 + 13} 127 112)`} />
         ))}
@@ -22,7 +33,7 @@ function Film() {
       <circle cx="127" cy="112" r="7" />
       <g fill="none" stroke={ink}>
         <path d={strip} strokeWidth="28" />
-        <path d={strip} stroke={paper} strokeWidth="22" strokeDasharray="5 6" />
+        <path data-part="strip" d={strip} stroke={paper} strokeWidth="22" strokeDasharray="5 6" />
         <path d={strip} strokeWidth="13" />
       </g>
     </>
@@ -31,7 +42,7 @@ function Film() {
 
 function Motion() {
   return (
-    <g fill="none" stroke={ink} strokeWidth="5">
+    <g data-part="coil" fill="none" stroke={ink} strokeWidth="5">
       {series(12, i => (
         <ellipse key={i} cx={64 + 21 * i} cy="115" rx="40" ry="100"
           transform={`rotate(${(i - 5.5) * 6} ${64 + 21 * i} 115)`} />
@@ -43,9 +54,11 @@ function Motion() {
 function Blossom() {
   return (
     <g transform="translate(180 115) scale(1.17 1)">
-      {series(16, i => (
-        <path key={i} d="M0 0Q-32-109 0-109T0 0" transform={`rotate(${i * 22.5})`} />
-      ))}
+      <g data-part="petals">
+        {series(16, i => (
+          <path key={i} d="M0 0Q-32-109 0-109T0 0" transform={`rotate(${i * 22.5})`} />
+        ))}
+      </g>
       <circle r="34" fill={paper} />
       <circle r="22" />
     </g>
@@ -53,16 +66,21 @@ function Blossom() {
 }
 
 function Book() {
+  const leaf = 'M0 0 Q65-26 157-14 L157-114 Q51-123 0-69Z';
   return (
     <g transform="translate(180 213)" stroke={paper} strokeWidth="3">
       {[-1, 1].map(side => (
         <g key={side} transform={`scale(${side} 1)`}>
           {series(7, i => (
-            <path key={i} d="M0 0 Q65-26 157-14 L157-114 Q51-123 0-69Z"
+            <path key={i} d={leaf}
               transform={`rotate(${-8.1 * i})`} />
           ))}
         </g>
       ))}
+      <g data-part="pages" opacity="0">
+        <path d={leaf} />
+        <path d={leaf} />
+      </g>
     </g>
   );
 }
@@ -72,7 +90,12 @@ function Globe() {
     <g transform="translate(180 115) rotate(-17)">
       <circle r="104" />
       <g fill="none" stroke={paper} strokeWidth="3.5">
-        {series(3, i => <ellipse key={i} ry="102" rx={28 + i * 30} />)}
+        {/* Each meridian advances one position. The edge copies meet behind the sphere. */}
+        {[-102, -88, -58, -28, 28, 58, 88].map((from, i, arcs) => (
+          <path key={i} data-part="meridian" d="M0 -102A102 102 0 0 1 0 102"
+            opacity={i === 0 ? 0 : 1} transform={`scale(${from / 102} 1)`}
+            style={{ "--to": (arcs[i + 1] ?? 102) / 102, "--end": i === arcs.length - 1 ? 0 : 1 } as CSSProperties} />
+        ))}
         {series(7, i => {
           const y = (i - 3) * 27;
           const x = Math.sqrt(104 ** 2 - y ** 2);
@@ -88,7 +111,7 @@ function Globe() {
 function Peaks() {
   return (
     <>
-      <circle cx="255" cy="56" r="48" />
+      <circle data-part="sun" cx="255" cy="56" r="48" />
       <g stroke={paper} strokeWidth="4">
         {series(7, i => (
           <path key={i} transform={`translate(${i * 18} ${i * 8})`} d="M10 174L124 6L232 174Z" />
@@ -101,17 +124,19 @@ function Peaks() {
 function Aperture() {
   return (
     <g transform="translate(180 115)">
-      {series(8, i => (
-        <path key={i} d="M-15-37L101-37A108 108 0 0 0 45-98Z" stroke={paper} strokeWidth="4"
-          transform={`rotate(${45 * i})`} />
-      ))}
+      <g data-part="iris">
+        {series(8, i => (
+          <path key={i} d="M-15-37L101-37A108 108 0 0 0 45-98Z" stroke={paper} strokeWidth="4"
+            transform={`rotate(${45 * i})`} />
+        ))}
+      </g>
     </g>
   );
 }
 
 function Echo() {
   return (
-    <g fill="none" stroke={ink} strokeWidth="12" transform="translate(180 115) skewX(-18)">
+    <g data-part="echo" fill="none" stroke={ink} strokeWidth="12" transform="translate(180 115) skewX(-18)">
       {series(3, i => <circle key={i} cx={(i - 1) * 67} r="88" />)}
     </g>
   );
@@ -119,7 +144,7 @@ function Echo() {
 
 function Sprint() {
   return (
-    <g transform="translate(180 115) rotate(-44)">
+    <g data-part="sprint" transform="translate(180 115) rotate(-44)">
       <path d="M-104 0A104 104 0 0 1 104 0Z" />
       {series(6, i => {
         const y = i * 16 + 7;
@@ -132,13 +157,17 @@ function Sprint() {
 
 function Code() {
   return (
-    <path fill="none" stroke={ink} strokeWidth="34" d="M114 46L35 115L114 184 M246 46L325 115L246 184 M216 10L144 220" />
+    <g data-part="code" fill="none" stroke={ink} strokeWidth="34">
+      <path d="M114 46L35 115L114 184" />
+      <path d="M246 46L325 115L246 184" />
+      <path d="M216 10L144 220" />
+    </g>
   );
 }
 
 function Frames() {
   return (
-    <g transform="translate(114 130) rotate(-12)" stroke={paper} strokeWidth="4">
+    <g data-part="frames" transform="translate(114 130) rotate(-12)" stroke={paper} strokeWidth="4">
       {series(5, i => (
         <g key={i} transform={`translate(${i * 33} 0)`}>
           <rect x="-88" y="-77" width="176" height="154" rx="15" />
@@ -151,7 +180,7 @@ function Frames() {
 
 function Stack() {
   return (
-    <g transform="translate(180 178)" stroke={paper} strokeWidth="4">
+    <g data-part="stack" transform="translate(180 178)" stroke={paper} strokeWidth="4">
       {series(5, i => <path key={i} transform={`translate(0 ${i * -31})`} d="M-147 0L0-51L147 0L0 51Z" />)}
     </g>
   );
@@ -162,14 +191,14 @@ function Dialogue() {
     <g stroke={paper} strokeWidth="5" strokeLinejoin="round">
       <path d="M69 144L23 175L33 112A91 73 0 1 1 69 144" />
       <path d="M268 186L332 214L313 152A100 79 0 1 0 268 186" />
-      <g fill={paper}>{series(3, i => <circle key={i} cx={184 + 36 * i} cy="120" r="10" />)}</g>
+      <g data-part="typing" fill={paper}>{series(3, i => <circle key={i} cx={184 + 36 * i} cy="120" r="10" />)}</g>
     </g>
   );
 }
 
 function Swatches() {
   return (
-    <g transform="translate(182 183)" stroke={paper} strokeWidth="4">
+    <g data-part="fan" transform="translate(182 183)" stroke={paper} strokeWidth="4">
       {series(7, i => (
         <g key={i} transform={`rotate(${(i - 3) * 27})`}>
           <rect x="-32" y="-175" width="64" height="211" rx="10" />
@@ -188,14 +217,16 @@ function Orbit() {
       <ellipse rx="45" ry="95" />
       <ellipse rx="95" ry="35" />
       <ellipse rx="160" ry="21" transform="rotate(-15)" />
-      <circle cx="-136" cy="46" r="14" fill={ink} />
+      <g data-part="satellite">
+        <circle cx="-136" cy="46" r="14" fill={ink} />
+      </g>
     </g>
   );
 }
 
 function Library() {
   return (
-    <g transform="translate(47 212)">
+    <g data-part="library" transform="translate(47 212)">
       {series(5, i => {
         const h = [170, 202, 158, 180, 185][i];
         return (
@@ -212,7 +243,7 @@ function Library() {
 
 function Atom() {
   return (
-    <g transform="translate(180 115) scale(1.34 1)" stroke={ink} strokeWidth="6">
+    <g data-part="atom" transform="translate(180 115) scale(1.34 1)" stroke={ink} strokeWidth="6">
       <circle r="16" />
       {series(3, i => (
         <g key={i} transform={`rotate(${i * 60})`}>
@@ -226,12 +257,12 @@ function Atom() {
 
 function Spark() {
   return (
-    <>
+    <g data-part="stars">
       {[145, 252, 68].map((x, i) => (
         <path key={i} transform={`translate(${x} ${[115, 75, 171][i]}) rotate(10) scale(${[1, .65, .42][i]})`}
           d="M0-110Q12-10 110 0Q10 12 0 110Q-12 10-110 0Q-10-12 0-110Z" stroke={paper} strokeWidth="6" />
       ))}
-    </>
+    </g>
   );
 }
 
@@ -240,7 +271,7 @@ function Mockup() {
     <g transform="translate(180 114) rotate(-8)">
       <rect x="-127" y="-90" width="254" height="180" rx="14" />
       <g stroke={paper} strokeWidth="5" fill="none">
-        <path d="M-109-41H109V72H-109Z M-109-41L109 72M109-41L-109 72" />
+        <path data-part="wireframe" pathLength="1" d="M-109-41H109V72H-109Z M-109-41L109 72M109-41L-109 72" />
         {series(3, i => <circle key={i} cx={i * 21 - 104} cy="-65" r="4" />)}
       </g>
     </g>
@@ -249,7 +280,7 @@ function Mockup() {
 
 function Wave() {
   return (
-    <g fill="none" stroke={ink}>
+    <g data-part="wave" fill="none" stroke={ink}>
       {series(12, i => (
         <path key={i} d="M27 78C122 185 238-101 333 33" strokeWidth={i + 2}
           transform={`translate(0 ${i * 11})`} />
@@ -260,7 +291,7 @@ function Wave() {
 
 function Company() {
   return (
-    <g stroke={paper} strokeWidth="5">
+    <g data-part="heads" stroke={paper} strokeWidth="5">
       {[85, 275, 180].map((x, i) => (
         <g key={i} transform={`translate(${x} 214) scale(${i < 2 ? .72 : 1})`}>
           <circle cy="-158" r="48" />
@@ -275,7 +306,7 @@ function Leaf() {
   return (
     <g transform="translate(180 115) rotate(25)">
       <path d="M0-113Q-146 12 0 110Q146 12 0-113" />
-      <g stroke={paper} strokeWidth="6">
+      <g data-part="veins" stroke={paper} strokeWidth="6">
         <path d="M0 114V-115" />
         {series(4, i => <path key={i} d="M-79-51L0 0L79-51" transform={`translate(0 ${83 - i * 36})`} />)}
       </g>
@@ -288,14 +319,14 @@ function Nib() {
     <g transform="translate(180 110) rotate(46) scale(.95)">
       <path d="M-80 38L0 154L80 38L42-59H-42Z M-70-70V-134H70V-70Z" />
       <circle r="19" fill={paper} />
-      <path d="M0 0V154" stroke={paper} strokeWidth="5" />
+      <path data-part="ink" d="M0 0V154" stroke={paper} strokeWidth="5" />
     </g>
   );
 }
 
 function Hourglass() {
   return (
-    <g transform="translate(180 115) rotate(11)">
+    <g data-part="sand" transform="translate(180 115) rotate(11)">
       <path d="M-94-92H94C94-8-77 25-77 91H77C77 26-94-7-94-92Z" />
       <path d="M-50 74L0 37L50 74Z" fill={paper} />
     </g>
@@ -304,7 +335,7 @@ function Hourglass() {
 
 function Download() {
   return (
-    <g transform="translate(180 6) scale(1 .97)">
+    <g data-part="download" transform="translate(180 6) scale(1 .97)">
       {series(3, i => <path key={i} d="M-131 0L0 72L131 0V46L0 118L-131 46Z" transform={`translate(0 ${i * 52})`} />)}
     </g>
   );
@@ -316,7 +347,7 @@ function Clapper() {
       <rect width="224" height="118" rx="9" />
       <path d="M0 32H224" stroke={paper} strokeWidth="5" />
       {[0, -14].map(angle => (
-        <g key={angle} transform={`rotate(${angle})`}>
+        <g key={angle} data-part={angle ? "clap" : undefined} transform={`rotate(${angle})`}>
           <rect y="-34" width="224" height="31" />
           {series(5, i => <path key={i} d="M10-34L30-3" stroke={paper} strokeWidth="14"
             transform={`translate(${i * 45} 0)`} />)}
@@ -329,7 +360,7 @@ function Clapper() {
 
 function Block() {
   return (
-    <g stroke={paper} strokeWidth="5">
+    <g data-part="block" stroke={paper} strokeWidth="5">
       <path d="M180 2L308 56V174L180 228L52 174V56Z M180 228V110L308 56 M180 110L52 56" />
       {series(4, i => <path key={i} transform={`translate(0 ${23 * i})`} d="M52 78L180 132" />)}
     </g>
@@ -338,7 +369,7 @@ function Block() {
 
 function Citrus() {
   return (
-    <g transform="translate(145 124) rotate(15)">
+    <g data-part="orange" transform="translate(145 124) rotate(15)">
       <circle r="99" />
       <circle r="88" fill={paper} />
       {series(8, i => <path key={i} transform={`rotate(${45 * i})`} d="M0-14L-27-75Q0-88 27-75Z" />)}
@@ -349,7 +380,7 @@ function Citrus() {
 
 function Palette() {
   return (
-    <g transform="translate(180 115) rotate(-20) scale(.92)">
+    <g data-part="palette" transform="translate(180 115) rotate(-20) scale(.92)">
       {series(5, i => <ellipse key={i} cx={(i - 2) * 45} rx="59" ry="91" stroke={paper} strokeWidth="4" />)}
     </g>
   );
@@ -358,9 +389,11 @@ function Palette() {
 function Locator() {
   return (
     <>
-      <ellipse cx="180" cy="192" rx="104" ry="24" fill="none" stroke={ink} strokeWidth="8" />
-      <path d="M180 203Q104 137 104 85A76 76 0 1 1 256 85Q256 137 180 203Z" stroke={paper} strokeWidth="5" />
-      <circle cx="180" cy="84" r="31" fill={paper} />
+      <ellipse data-part="shadow" cx="180" cy="192" rx="104" ry="24" fill="none" stroke={ink} strokeWidth="8" />
+      <g data-part="pin">
+        <path d="M180 203Q104 137 104 85A76 76 0 1 1 256 85Q256 137 180 203Z" stroke={paper} strokeWidth="5" />
+        <circle cx="180" cy="84" r="31" fill={paper} />
+      </g>
     </>
   );
 }
@@ -407,15 +440,67 @@ const themes: [RegExp, () => React.ReactElement][] = [
   [/效率|productivity/i, Stack],
 ];
 
-export const AtlasArt = memo(function AtlasArt({ title, url, category }: ArtProps) {
-  const Illustration = motives.find(([key]) => key.test(`${url} ${title}`))?.[1]
-    ?? themes.find(([key]) => key.test(category))?.[1]
-    ?? Orbit;
+function PosterArt({ Illustration }: { Illustration: () => React.ReactElement }) {
+  const art = useRef<SVGSVGElement>(null);
+  useEffect(() => {
+    const svg = art.current;
+    const surface = svg?.closest<HTMLElement>("a, article") ?? svg?.parentElement;
+    if (!svg?.getAnimations || !surface) return;
+    function replay() {
+      if (!svg || !svg.getClientRects().length) return;
+      const parts = svg.getAnimations({ subtree: true });
+      if (parts.every(part => part.playState === "finished")) {
+        for (const part of parts) part.play();
+      }
+    }
+    surface.addEventListener("pointerenter", replay);
+    surface.addEventListener("focusin", replay);
+    return () => {
+      surface.removeEventListener("pointerenter", replay);
+      surface.removeEventListener("focusin", replay);
+    };
+  }, []);
 
   return (
-    <svg viewBox="0 0 360 230" width="100%" height="100%" aria-hidden="true"
-      fill="currentColor" style={{ display: 'block' }}>
+    <svg ref={art} className={styles.live} viewBox="0 0 360 230" width="100%" height="100%"
+      aria-hidden="true" fill="currentColor">
       <Illustration />
     </svg>
   );
+}
+
+function Cover({ src, onError, children }: { src: string; onError?: () => void; children: React.ReactNode }) {
+  const [failed, setFailed] = useState(false);
+  const image = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    // An SSR image can fail before React attaches the error handler.
+    if (image.current?.complete && !image.current.naturalWidth) setFailed(true);
+  }, []);
+  const reported = useRef(false);
+  useEffect(() => {
+    if (failed && !reported.current) {
+      reported.current = true;
+      onError?.();
+    }
+  }, [failed, onError]);
+
+  if (failed) return children;
+  return <img ref={image} className={styles.cover} src={src} alt="" decoding="async" draggable={false}
+    referrerPolicy="no-referrer" onError={() => setFailed(true)} />;
+}
+
+export const AtlasArt = memo(function AtlasArt({ title, url, category, motion, coverUrl, onCoverError }: ArtProps) {
+  const Illustration = motives.find(([key]) => key.test(`${url} ${title}`))?.[1]
+    ?? themes.find(([key]) => key.test(category))?.[1]
+    ?? Orbit;
+  const cover = coverUrl && normalizeCoverUrl(coverUrl);
+  // The same drawings double as favicon placeholders. Only full-size posters
+  // subscribe to pointer/focus events or receive animation styles.
+  const fallback = motion ? <PosterArt Illustration={Illustration} /> : (
+    <svg viewBox="0 0 360 230" width="100%" height="100%" aria-hidden="true"
+      fill="currentColor" style={{ display: "block" }}>
+      <Illustration />
+    </svg>
+  );
+  return cover ? <Cover key={cover} src={cover} onError={onCoverError}>{fallback}</Cover> : fallback;
 });
