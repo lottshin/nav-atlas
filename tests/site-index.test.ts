@@ -1,0 +1,42 @@
+import { afterEach, expect, it, vi } from "vitest";
+import sitemap from "@/app/sitemap";
+import { siteMeta, structuredData } from "@/lib/site-meta";
+import { DEFAULT_SETTINGS } from "@/lib/utils";
+
+vi.mock("@/lib/repository", () => ({ getSettings: async () => DEFAULT_SETTINGS }));
+vi.mock("@/lib/queries", () => ({
+  getHomePageData: async () => ({
+    categories: [{ slug: "design", links: [{}] }, { slug: "empty", links: [] }],
+    tags: [{ id: "tag", slug: "灵感" }, { id: "unused", slug: "unused" }],
+    collections: [
+      { id: "public", slug: "picks", published: true },
+      { id: "private", slug: "draft", published: false }
+    ],
+    savedViews: [{ slug: "private-view", published: false }],
+    catalog: [{ tags: [{ id: "tag" }], collections: [{ id: "private" }, { id: "public" }] }]
+  })
+}));
+
+afterEach(() => vi.unstubAllEnvs());
+
+it("uses the public origin behind a proxy and excludes empty and unpublished listings", async () => {
+  vi.stubEnv("NAV_PUBLIC_URL", "https://nav.example.test/path/");
+  vi.stubEnv("NEXTAUTH_URL", "http://localhost:3000");
+  const urls = (await sitemap()).map(entry => entry.url);
+  expect(urls).toEqual([
+    "https://nav.example.test/", "https://nav.example.test/directory", "https://nav.example.test/category/design",
+    "https://nav.example.test/tag/" + encodeURIComponent("灵感"), "https://nav.example.test/collection/picks"
+  ]);
+  const category = await siteMeta("/category/design", "设计");
+  expect(category.alternates?.canonical).toBe(urls[2]);
+  const results = await siteMeta("/search", "搜索", undefined, false);
+  expect(results.robots).toMatchObject({ index: false });
+  expect(results.alternates?.canonical).toBeUndefined();
+});
+
+it("keeps unusual editor text inside JSON-LD without changing the value", () => {
+  const payload = { name: "A </script> B < C & D" };
+  const markup = structuredData(payload).__html;
+  expect(markup).not.toContain("<");
+  expect(JSON.parse(markup)).toEqual(payload);
+});

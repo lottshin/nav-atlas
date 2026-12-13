@@ -1,9 +1,14 @@
+import { siteMeta } from "@/lib/site-meta";
 import { DirectoryShell } from "@/components/directory/directory-shell";
 import { getSearchPageData } from "@/lib/queries";
 
 type SearchPageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
+
+export async function generateMetadata() {
+  return siteMeta("/search", "站内搜索", undefined, false);
+}
 
 export default async function SearchPage({ searchParams }: SearchPageProps) {
   const resolvedSearchParams = await searchParams;

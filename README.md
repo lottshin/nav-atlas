@@ -5,6 +5,12 @@
 
 <img src="./homepage-light.png" alt="Nav Atlas homepage preview" width="900" />
 
+## 编辑网站 | Editing
+
+登录 `/admin` 进入工作台。创建第一个分类后，选择「新增站点」，粘贴域名、选择分类并保存。可选填一句话用途、英文内容和封面图片。勾选「首页精选」后，站点会出现在横幅中。详细说明见 [编辑与上线说明](docs/studio.md)。
+
+Sign in at `/admin` to edit the directory. Create a category, paste a domain, and save. English copy, artwork and featured placement are optional. See [editing notes](docs/studio.md) for the data upgrade and indexing settings.
+
 ## 项目简介 | Overview
 
 Nav Atlas 是一个“可运营”的导航站项目，不只是静态网址列表。

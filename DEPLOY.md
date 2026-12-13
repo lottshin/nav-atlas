@@ -1,5 +1,8 @@
 # nav-website Docker 部署说明
 
+**新版目录升级**：文件模式保留已挂载的 `data/` 即可。已有 PostgreSQL 实例在切换应用之前需要先执行 [三个可空字段的增量脚本](prisma/upgrade-link-presentation.sql)。部署前确认 `NAV_PUBLIC_URL` 或 `NEXTAUTH_URL` 指向实际公网域名，详见 [编辑与上线说明](docs/studio.md)。
+
+
 ## 镜像部署路径（推荐）
 
 优先使用 GHCR 镜像部署：

@@ -1,3 +1,5 @@
+import { cache } from "react";
+import { siteMeta } from "@/lib/site-meta";
 import { notFound } from "next/navigation";
 
 import { DirectoryShell } from "@/components/directory/directory-shell";
@@ -7,9 +9,21 @@ type CategoryPageProps = {
   params: Promise<{ slug: string }>;
 };
 
+const readPage = cache(getCategoryPageData);
+
+export async function generateMetadata({ params }: CategoryPageProps) {
+  const { slug } = await params;
+  const { category, searchResult } = await readPage(slug);
+  if (!category) notFound();
+  const record = category;
+  const sites = searchResult?.results ?? [];
+  const summary = record.description || (sites.length ? record.name + "：" + sites.slice(0, 6).map(site => site.displayTitle).join("、") : undefined);
+  return siteMeta("/category/" + encodeURIComponent(record.slug), record.name, summary, sites.length > 0);
+}
+
 export default async function CategoryPage({ params }: CategoryPageProps) {
   const { slug } = await params;
-  const data = await getCategoryPageData(slug);
+  const data = await readPage(slug);
   if (!data.category) notFound();
 
   return <DirectoryShell data={data} />;

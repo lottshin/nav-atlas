@@ -1,10 +1,9 @@
-import { cache, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import type { Metadata } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 
 import { ThemeSync } from "@/components/theme/theme-sync";
-import { getSettings } from "@/lib/repository";
-import { DEFAULT_SETTINGS } from "@/lib/utils";
+import { publicOrigin, readSettings } from "@/lib/site-meta";
 import "@/styles/globals.css";
 
 const inter = Inter({
@@ -17,28 +16,9 @@ const jetBrainsMono = JetBrains_Mono({
   variable: "--font-mono"
 });
 
-function resolveMetadataBase() {
-  const configuredOrigin = process.env.NEXTAUTH_URL?.trim();
-  if (!configuredOrigin) {
-    return undefined;
-  }
-
-  try {
-    return new URL(configuredOrigin);
-  } catch {
-    return undefined;
-  }
-}
-
-const readSettings = cache(() => getSettings().catch(() => DEFAULT_SETTINGS));
-
 export async function generateMetadata(): Promise<Metadata> {
-  const metadataBase = resolveMetadataBase();
-  const settings = await readSettings();
-
-  const title = settings.siteName?.trim() || DEFAULT_SETTINGS.siteName;
-  const description = settings.heroSubtitle?.trim() || DEFAULT_SETTINGS.heroSubtitle;
-
+  const metadataBase = publicOrigin();
+  const { siteName: title, heroSubtitle: description } = await readSettings();
   return {
     title,
     description,
@@ -64,26 +44,6 @@ export async function generateMetadata(): Promise<Metadata> {
         }
       ]
     },
-    openGraph: {
-      title,
-      description,
-      type: "website",
-      siteName: title,
-      images: [
-        {
-          url: "/opengraph-image.png",
-          width: 1200,
-          height: 630,
-          alt: `${title} 默认分享图`
-        }
-      ]
-    },
-    twitter: {
-      card: "summary",
-      title,
-      description,
-      images: ["/twitter-image.png"]
-    }
   };
 }
 
