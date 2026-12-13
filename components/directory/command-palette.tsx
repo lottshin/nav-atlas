@@ -44,6 +44,24 @@ export function CommandPalette({ open, items, theme, english, onClose, onToggleT
   const [query, setQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
 
+  const [matches, setMatches] = useState<{ query: string; rows: CommandItemRecord[] }>();
+  const key = new URLSearchParams({ mode: "commands", q: query.trim(), lang: english ? "en" : "zh" }).toString();
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const result = await fetch("/api/directory?" + key, { signal: controller.signal });
+        if (!result.ok) throw new Error();
+        const rows = await result.json();
+        if (!controller.signal.aborted) setMatches({ query: key, rows });
+      } catch {
+        if (!controller.signal.aborted) setMatches({ query: key, rows: [] });
+      }
+    }, 90);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [open, key]);
+
   const filteredItems = useMemo(() => {
     const keyword = query.trim().toLowerCase();
     const themeAction: CommandItemRecord = {
@@ -57,12 +75,11 @@ export function CommandPalette({ open, items, theme, english, onClose, onToggleT
     };
     const merged = [themeAction, ...items.filter(item => item.kind !== "action")];
 
-    if (!keyword) {
-      return merged;
-    }
-
-    return merged.filter((item) => `${item.label} ${item.hint} ${item.kind}`.toLowerCase().includes(keyword));
-  }, [english, items, query, theme]);
+    const navigation = merged.filter(item =>
+      !keyword || `${item.label} ${item.hint} ${item.kind}`.toLowerCase().includes(keyword)
+    );
+    return matches?.query === key ? [...navigation, ...matches.rows] : navigation;
+  }, [english, items, query, theme, matches, key]);
 
   const activate = useCallback(
     (item: CommandItemRecord) => {
@@ -143,7 +160,7 @@ export function CommandPalette({ open, items, theme, english, onClose, onToggleT
         <div className="palette-header">
           <SearchIcon className="palette-search-icon" />
           <input
-            autoFocus
+            autoFocus maxLength={512}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             className="palette-input"
@@ -156,7 +173,7 @@ export function CommandPalette({ open, items, theme, english, onClose, onToggleT
           {filteredItems.length === 0 ? (
             <div className="palette-empty">
               <SparkIcon className="palette-icon" />
-              <span>{english ? "No matching commands." : "没有匹配的命令。"}</span>
+              <span>{matches?.query !== key ? "…" : english ? "No matching commands." : "没有匹配的命令。"}</span>
             </div>
           ) : null}
           {filteredItems.map((item, index) => (

@@ -7,8 +7,9 @@ import { englishCategory, englishChip, englishDescription, englishTitle } from "
 import { FeaturedBanner } from "./featured-banner";
 import { summaryFor } from "@/lib/directory-summary";
 import { categoryHref, compactPageSize, defaultPageSize } from "@/lib/category-pages";
-import { matchDirectory } from "@/lib/directory-filter";
-import type { CategoryRecord, CommandItemRecord, PublicDirectoryLink, SearchDirectoryParams, ThemeMode } from "@/lib/types";
+import { pageQuery, type DirectoryWindow, type SiteCard } from "@/lib/directory-window";
+import { fetchWindow, useWindow } from "./use-window";
+import type { CategoryRecord, CommandItemRecord, SearchDirectoryParams, ThemeMode } from "@/lib/types";
 import { toSafeHref } from "@/lib/url-safety";
 import { AtlasArt } from "./AtlasArt";
 import { CommandPalette } from "./command-palette";
@@ -21,14 +22,17 @@ import styles from "./desk.module.css";
 type DeskProps = {
   categories: Pick<CategoryRecord, "id" | "slug" | "name">[];
   commandItems: CommandItemRecord[];
-  catalog: PublicDirectoryLink[];
+  seed: DirectoryWindow;
+  siteCount: number;
+  picks: SiteCard[];
+  pickCount: number;
+  hasGuides: boolean;
   brand: string;
   siteTitle?: string;
   featuredLabel?: string;
   initialEnglish: boolean;
   defaultTheme: ThemeMode;
   initial: SearchDirectoryParams;
-  initialIds?: string[];
   categoryStart?: { page: number; size: number };
   title?: string;
   children: ReactNode;
@@ -51,7 +55,7 @@ function Highlight({ text, term }: { text: string; term: string }) {
   return <>{text.slice(0, start)}<mark>{text.slice(start, end)}</mark>{text.slice(end)}</>;
 }
 
-function Poster({ site, number, term, english }: { site: PublicDirectoryLink; number: number; term: string; english: boolean }) {
+function Poster({ site, number, term, english }: { site: SiteCard; number: number; term: string; english: boolean }) {
   const title = site.displayTitle;
   return (
     <a className={styles.poster} href={toSafeHref(site.url)} aria-label={(english ? "Visit " : "访问 ") + title}
@@ -72,13 +76,13 @@ function Poster({ site, number, term, english }: { site: PublicDirectoryLink; nu
   );
 }
 
-function chineseSite(site: PublicDirectoryLink) {
+function chineseSite(site: SiteCard) {
   const summary = summaryFor(site.displayDescription);
   if (summary === site.displayDescription) return site;
   return { ...site, displayTitle: site.displayTitle === "yandex" ? "Yandex" : site.displayTitle, displayDescription: summary };
 }
 
-function localizeSite(site: PublicDirectoryLink) {
+function localizeSite(site: SiteCard) {
   return {
     ...site,
     categoryName: englishCategory(site.categoryName),
@@ -91,20 +95,19 @@ function localizeSite(site: PublicDirectoryLink) {
 
 const hints: Record<string, string> = { category: "分类", tag: "标签", collection: "集合", view: "视图" };
 
-export function DirectoryDesk({ categories, catalog, brand, siteTitle = "Nav Atlas", featuredLabel, commandItems, initial, initialIds, defaultTheme, title, children, initialEnglish, categoryStart }: DeskProps) {
+export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, hasGuides, brand, siteTitle = "Nav Atlas", featuredLabel, commandItems, initial, defaultTheme, title, children, initialEnglish, categoryStart }: DeskProps) {
   const [english, setEnglish] = useState(initialEnglish);
   const t = (zh: string, en: string) => english ? en : zh;
   const [zhBrand, enBrand] = brand.split("/").map(text => text.trim());
   const switchLabel = t("Switch to English", "切换到中文");
   const themeLabel = t("切换主题", "Toggle theme");
   const commands = useMemo(() => {
-    const authorLabels = new Map(catalog.map(site => ["link-" + site.id, site.titleEn?.trim()]));
     return commandItems.map(item => ({
       ...item,
-      label: english ? authorLabels.get(item.id) || englishCategory(englishTitle(item.label)) : item.label,
+      label: english ? englishCategory(englishTitle(item.label)) : item.label,
       hint: english ? englishCategory(item.hint) : hints[item.kind] ?? item.hint
     }));
-  }, [catalog, commandItems, english]);
+  }, [commandItems, english]);
 
   useLayoutEffect(() => {
     // A cached route can predate the visitor's language switch.
@@ -128,6 +131,7 @@ export function DirectoryDesk({ categories, catalog, brand, siteTitle = "Nav Atl
   const [query, setQuery] = useState(initial.q);
   const [layout, setLayout] = useState<"phone" | "tablet" | "desktop">(categoryStart ? "tablet" : "phone");
   const focusNext = useRef(false);
+  const openWhenReady = useRef(false);
   const bar = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const desktop = window.matchMedia("(min-width: 1041px)");
@@ -144,20 +148,6 @@ export function DirectoryDesk({ categories, catalog, brand, siteTitle = "Nav Atl
   const [selected, setSelected] = useState(categoryStart ? (categoryStart.page - 1) * categoryStart.size : 0);
   const term = query.trim();
   const params = useMemo(() => ({ ...initial, q: term }), [initial, term]);
-  const { results, facets } = useMemo(() => {
-    // Keep the server's indexed result order when a saved search is opened.
-    if (initialIds && term === initial.q) {
-      const lookup = new Map(catalog.map(site => [site.id, site]));
-      return matchDirectory(initialIds.flatMap(id => lookup.get(id) ?? []), params);
-    }
-    return matchDirectory(catalog, params);
-  }, [initial.q, initialIds, term, params, catalog]);
-  const rows = useMemo(() => {
-    return english ? results.map(localizeSite) : results.map(site =>
-      term && site.displayDescription.includes(term) && !summaryFor(site.displayDescription).includes(term) ? site : chineseSite(site)
-    );
-  }, [results, english, term]);
-  const active = rows[selected] ?? rows[0];
   const section = categories.find(c => c.slug === initial.category || c.id === initial.category);
   const scoped = Boolean(initial.collection || initial.tag || initial.featured !== "all" || initial.status !== "all" || title);
   const home = !initial.category && !scoped && !term;
@@ -166,21 +156,34 @@ export function DirectoryDesk({ categories, catalog, brand, siteTitle = "Nav Atl
     ? categoryStart.size : layout === "phone" ? compactPageSize : defaultPageSize;
   const perPage = categoryPage ? categorySize : home && layout === "desktop" ? 9 : compactPageSize;
   const page = Math.floor(selected / perPage);
-  const pageCount = Math.ceil(rows.length / perPage);
   const offset = page * perPage;
-  const visible = rows.slice(offset, offset + perPage);
-  const gifts = useMemo(() => rows.length ? rows : catalog.map(english ? localizeSite : chineseSite), [rows, catalog, english]);
-  const featured = useMemo(() => home ? rows.filter(site => site.featured) : [], [home, rows]);
+  const { page: windowData, failed, retry } = useWindow(initial, seed, params, offset, perPage);
+  const total = windowData?.total ?? 0;
+  const pageCount = Math.ceil(total / perPage);
+  const facets = windowData?.facets;
+  const visible = useMemo(() => {
+    const items = windowData?.rows.slice(0, perPage) ?? [];
+    return english ? items.map(localizeSite) : items.map(site =>
+      term && site.displayDescription.includes(term) && !summaryFor(site.displayDescription).includes(term) ? site : chineseSite(site)
+    );
+  }, [windowData, perPage, english, term]);
+  const active = visible[selected - offset] ?? visible[0];
+  const giftCount = windowData ? total || siteCount : 0;
+  async function gift(index: number) {
+    if (total && index >= offset && index < offset + visible.length) return visible[index - offset];
+    const key = total ? pageQuery(params, index, 1) : "offset=" + index + "&size=1";
+    const item = (await fetchWindow(key)).rows[0];
+    if (!item) return undefined;
+    return english ? localizeSite(item) : chineseSite(item);
+  }
+  useLayoutEffect(() => {
+    if (windowData && windowData.offset !== offset) setSelected(windowData.offset);
+  }, [windowData, offset]);
   const scopeName = title || (section && (english ? englishCategory(section.name) : section.name));
   const heading = term ? t("搜索结果", "Results") : scopeName ||
     (scoped ? t("筛选结果", "Filtered sites") : t("全部站点", "All sites"));
   const placeholder = scopeName ? t("在「" + scopeName + "」中搜索", "Search " + scopeName)
     : t("搜网站，也可以搜「观影记录」", "Try “film diary”");
-  const serials = useMemo(() => {
-    const ordered = [...catalog].sort((a, b) => Number(b.featured) - Number(a.featured) || a.sortOrder - b.sortOrder);
-    return new Map(ordered.map((site, i) => [site.id, i + 1]));
-  }, [catalog]);
-
   useEffect(() => {
     setTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
   }, []);
@@ -196,6 +199,8 @@ export function DirectoryDesk({ categories, catalog, brand, siteTitle = "Nav Atl
   }
 
   function resetSelection() {
+    openWhenReady.current = false;
+    focusNext.current = false;
     setSelected(0);
     if (list.current) list.current.scrollTop = 0;
   }
@@ -210,12 +215,22 @@ export function DirectoryDesk({ categories, catalog, brand, siteTitle = "Nav Atl
   }
 
   useLayoutEffect(() => {
+    if (failed) {
+      openWhenReady.current = false;
+      focusNext.current = false;
+      return;
+    }
+    if (!windowData) return;
+    if (openWhenReady.current) {
+      openWhenReady.current = false;
+      if (document.activeElement === search.current) list.current?.querySelector<HTMLAnchorElement>("a[data-index]")?.click();
+    }
     if (!focusNext.current) return;
     focusNext.current = false;
     const item = list.current?.querySelectorAll("a")[selected - offset];
     item?.focus({ preventScroll: true });
     item?.scrollIntoView({ block: "nearest", behavior: "instant" });
-  }, [selected, offset]);
+  }, [selected, offset, windowData, failed]);
 
   useEffect(() => {
     function keydown(e: KeyboardEvent) {
@@ -244,7 +259,12 @@ export function DirectoryDesk({ categories, catalog, brand, siteTitle = "Nav Atl
       }
       const inResults = e.target instanceof HTMLElement && list.current?.contains(e.target);
       if (e.target !== search.current && e.target !== document.body && !inResults) return;
-      if (!rows.length || !list.current) return;
+      if (!windowData && !failed && term && e.target === search.current && e.key === "Enter") {
+        e.preventDefault();
+        openWhenReady.current = true;
+        return;
+      }
+      if (!total || !list.current) return;
       const items = list.current.querySelectorAll("a");
       const vertical = e.key === "ArrowDown" || e.key === "ArrowUp";
       const horizontal = home && inResults && (e.key === "ArrowLeft" || e.key === "ArrowRight");
@@ -253,7 +273,7 @@ export function DirectoryDesk({ categories, catalog, brand, siteTitle = "Nav Atl
         const stride = home && vertical ? getComputedStyle(list.current).gridTemplateColumns.split(" ").length : 1;
         const delta = e.key === "ArrowDown" || e.key === "ArrowRight" ? stride : -stride;
         const from = inResults ? Number((e.target as HTMLElement).closest("a")?.dataset.index) : selected;
-        let next = (from + delta + rows.length) % rows.length;
+        let next = (from + delta + total) % total;
         if (home && !inResults) next = delta > 0 ? offset : offset + items.length - 1;
         if (home || inResults) {
           if (next === selected) items[next - offset]?.focus();
@@ -270,15 +290,15 @@ export function DirectoryDesk({ categories, catalog, brand, siteTitle = "Nav Atl
     }
     window.addEventListener("keydown", keydown);
     return () => window.removeEventListener("keydown", keydown);
-  }, [home, paletteOpen, query, rows.length, selected, offset]);
+  }, [home, paletteOpen, query, total, selected, offset, windowData, failed, term]);
 
   function categoryPath(slug: string) {
     if (term || scoped) return searchHref({ ...params, category: slug });
     return slug ? "/category/" + encodeURIComponent(slug) : "/";
   }
-  const facetsByType = [
+  const facetsByType = facets ? [
     ["tag", facets.tags], ["collection", facets.collections], ["status", facets.statuses]
-  ] as const;
+  ] as const : [];
   const statusNames: Record<string, string> = english
     ? { healthy: "Healthy", warning: "Check needed", unknown: "Unchecked", broken: "Broken" }
     : { healthy: "正常", warning: "待复查", unknown: "未检测", broken: "失效" };
@@ -291,7 +311,7 @@ export function DirectoryDesk({ categories, catalog, brand, siteTitle = "Nav Atl
     </svg>;
     if (!disabled && categoryStart && categoryPage && section) {
       return <Link prefetch={false} href={categoryHref(section.slug, next + 1, perPage)}
-        aria-label={label} rel={delta < 0 ? "prev" : "next"} onNavigate={() => changePage(delta)}>
+        aria-label={label} rel={delta < 0 ? "prev" : "next"} scroll={false}>
         {arrow}
       </Link>;
     }
@@ -333,12 +353,12 @@ export function DirectoryDesk({ categories, catalog, brand, siteTitle = "Nav Atl
         <section className={styles.mast} aria-label={t("网站导航", "Directory")}>
           <div className={styles.word}>
             <h1 title={siteTitle} data-long={siteTitle.length > 10}>{siteTitle || "Nav Atlas"}</h1>
-            <PaperPilot sites={gifts} english={english} />
+            <PaperPilot count={giftCount} getGift={gift} english={english} />
           </div>
           <form action="/search" role="search" className={styles.search} onSubmit={event => event.preventDefault()}>
             <SearchIcon />
             <input ref={search} value={query} name="q" aria-label={placeholder} placeholder={placeholder}
-              autoComplete="off" enterKeyHint="go" onChange={event => {
+              autoComplete="off" maxLength={512} enterKeyHint="go" onChange={event => {
                 setQuery(event.target.value);
                 resetSelection();
               }} />
@@ -364,16 +384,17 @@ export function DirectoryDesk({ categories, catalog, brand, siteTitle = "Nav Atl
           ))}
         </nav>
         <main id="main-content" className={home ? styles.home : styles.workspace} data-category={categoryPage}>
-          {home ? <FeaturedBanner sites={featured} english={english} label={featuredLabel} />
-            : active && <Poster site={active} number={serials.get(active.id) ?? 1} term={term} english={english} />}
+          {home ? <FeaturedBanner sites={picks} count={pickCount} localize={english ? localizeSite : chineseSite} english={english} label={featuredLabel} />
+            : active && <Poster site={active} number={active.serial} term={term} english={english} />}
           <section className={styles.directory}>
             <div className={styles.bar} ref={bar}>
-              <h2 aria-live="polite">{heading} <span>{String(rows.length).padStart(2,"0")}</span></h2>
+              <h2 aria-live="polite">{heading} <span>{windowData ? String(total).padStart(2,"0") : "…"}</span></h2>
               <div className={styles.options}>
                 {(term || scoped) && <>
                   <Link href={searchHref(params)} prefetch={false}>{t("结果链接", "Permalink")}</Link>
                   <Link href="/" onClick={() => { setQuery(""); resetSelection(); }}>{t("重置", "Reset")}</Link>
                 </>}
+                {home && hasGuides && <Link href="/guides" className={styles.guides}>{t("专题", "Guides")} →</Link>}
                 {pager}
               </div>
             </div>
@@ -388,7 +409,7 @@ export function DirectoryDesk({ categories, catalog, brand, siteTitle = "Nav Atl
                 }))}
               </div>}
 
-            <div className={styles.list} ref={list} data-browse={!term}>
+            <div className={styles.list} ref={list} data-browse={!term} aria-busy={!windowData && !failed}>
               {visible.map((site, slot) => {
                 const index = offset + slot;
                 return (
@@ -401,7 +422,7 @@ export function DirectoryDesk({ categories, catalog, brand, siteTitle = "Nav Atl
                   onFocus={() => setSelected(index)}>
                   <WebsiteIcon linkId={site.id} url={site.url} title={site.displayTitle} icon={site.icon}
                     fallback={<span className={styles.glyph}><AtlasArt title={site.displayTitle} url={site.url} category={site.categoryName} /></span>}
-                    iconUrl={site.iconUrl} faviconUrl={site.metadata?.faviconUrl ?? site.faviconUrl}
+                    iconUrl={site.iconUrl} faviconUrl={site.faviconUrl}
                     preferredSource={site.preferredFaviconSource} />
                   <span className={styles.info}>
                     <strong><Highlight text={site.displayTitle} term={term} /></strong>
@@ -414,7 +435,11 @@ export function DirectoryDesk({ categories, catalog, brand, siteTitle = "Nav Atl
                   <ArrowUpRightIcon />
                 </a>
               );})}
-              {!active && <div className={styles.empty}>
+              {!windowData && <div className={styles.empty} role="status">
+                {failed ? <button type="button" onClick={retry}>{t("加载失败，点击重试", "Could not load. Retry")}</button>
+                  : t("正在加载…", "Loading…")}
+              </div>}
+              {windowData && !active && <div className={styles.empty}>
                 <SearchIcon />
                 <strong>{term ? t("没有找到匹配的网站", "No matching sites") : t("这里还没有网站", "No sites here yet")}</strong>
                 {term && section && <Link href={searchHref({ ...params, category: "" })}>{t("搜索全部分类", "Search all categories")}</Link>}

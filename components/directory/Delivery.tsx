@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
-import type { PublicDirectoryLink } from "@/lib/types";
+import type { SiteCard } from "@/lib/directory-window";
 import { toSafeHref } from "@/lib/url-safety";
 import { ArrowUpRightIcon } from "@/components/icons";
 import { AtlasArt } from "./AtlasArt";
@@ -8,7 +8,7 @@ import { Parcel } from "./Parcel";
 import styles from "./Delivery.module.css";
 
 type Props = {
-  site: PublicDirectoryLink;
+  site: SiteCard;
   x: number;
   y: number;
   width: number;
@@ -75,7 +75,7 @@ export function Delivery({ site, english, x, y, width, more, onAgain, onDismiss 
               <p>{site.displayDescription || site.normalizedDomain}</p>
             </div>
             <footer>
-              {more && <button type="button" onClick={() => { setOpened(false); onAgain(); }}>{t("再拆一份", "Another gift")}</button>}
+              {more && <button type="button" onClick={onAgain}>{t("再拆一份", "Another gift")}</button>}
               <a href={toSafeHref(site.url)} target="_blank" rel="noopener noreferrer">
                 {t("访问网站", "Visit site")}<ArrowUpRightIcon width={20} />
               </a>

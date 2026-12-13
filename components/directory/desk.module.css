@@ -511,3 +511,10 @@
 @keyframes place-row {
   from { opacity: .36; transform: translateY(6px); }
 }
+
+.home .list[aria-busy="true"] { min-height: 237px; }
+.home .list[aria-busy="true"] .empty { grid-column: 1 / -1; }
+.list[aria-busy="true"] .empty { animation: waiting .15s .12s both; }
+@keyframes waiting { from { opacity: 0; } to { opacity: 1; } }
+.options .guides { color: var(--atlas-action); font-weight: 600; }
+.empty button { color: var(--atlas-action); text-decoration: underline; }

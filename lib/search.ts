@@ -1,5 +1,8 @@
 import "server-only";
 
+import { stat } from "node:fs/promises";
+import path from "node:path";
+
 import { normalizeCoverUrl } from "@/lib/link-editor";
 
 import { matchDirectory } from "@/lib/directory-filter";
@@ -171,29 +174,58 @@ export async function getPublicDirectoryCatalog(): Promise<PublicDirectoryLink[]
     });
   }
 
+  return (await fileSnapshot()).catalog;
+}
+
+async function loadSnapshot() {
   const store = await getStore();
-  const metadataMap = new Map(store.linkMetadata.map((record) => [record.linkId, record]));
-  const preferredSourceMap = await getPreferredFaviconSourceMap(store.links.map((link) => link.id));
+  const metadataMap = new Map(store.linkMetadata.map(record => [record.linkId, record]));
+  const preferred = await getPreferredFaviconSourceMap(store.links.map(link => link.id));
+  const groups = new Map(store.categories.map(category => [category.id, { ...category, links: [] as typeof store.links }]));
+  for (const link of store.links) groups.get(link.categoryId)?.links.push(link);
+  const categories = [...groups.values()];
+  const catalog: PublicDirectoryLink[] = categories.flatMap(category => category.links.map(link => {
+    const metadata = metadataMap.get(link.id) ?? null;
+    return {
+      ...link,
+      categoryName: category.name,
+      categorySlug: category.slug,
+      tags: [],
+      collections: [],
+      metadata,
+      displayTitle: link.title || metadata?.resolvedTitle || getDomain(link.url),
+      displayDescription: link.description || metadata?.resolvedDescription || "",
+      preferredFaviconSource: preferred.get(link.id) ?? null
+    };
+  }));
+  return { categories, settings: store.settings, catalog };
+}
 
-  return store.categories.flatMap((category) =>
-    store.links
-      .filter((link) => link.categoryId === category.id)
-      .map((link) => {
-        const metadata = metadataMap.get(link.id) ?? null;
-
-        return {
-          ...link,
-          categoryName: category.name,
-          categorySlug: category.slug,
-          tags: [],
-          collections: [],
-          metadata,
-          displayTitle: link.title || metadata?.resolvedTitle || getDomain(link.url),
-          displayDescription: link.description || metadata?.resolvedDescription || "",
-          preferredFaviconSource: preferredSourceMap.get(link.id) ?? null
-        };
-      })
-  );
+// File writes are atomic replacements. Key one read-only snapshot by both files,
+// so a save in another Next route, process or mounted volume is visible at once.
+let last: { version: string; snapshot: ReturnType<typeof loadSnapshot> } | undefined;
+export async function fileSnapshot() {
+  const versions = await Promise.all(["navigation-store.json", "favicon-preferences.json"].map(async name => {
+    const file = path.join(process.cwd(), "data", name);
+    try {
+      const info = await stat(file, { bigint: true });
+      return [file, info.ino, info.mtimeNs, info.ctimeNs, info.size].join(":");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      return "";
+    }
+  }));
+  if (!versions[0]) return loadSnapshot();
+  const version = versions.join("|");
+  if (last?.version === version) return last.snapshot;
+  const snapshot = loadSnapshot();
+  last = { version, snapshot };
+  try {
+    return await snapshot;
+  } catch (error) {
+    if (last?.snapshot === snapshot) last = undefined;
+    throw error;
+  }
 }
 
 export async function searchDirectory(

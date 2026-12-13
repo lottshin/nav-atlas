@@ -7,14 +7,13 @@ import {
   getAdminOverviewStats,
   getCategoryBySlug,
   getGroupedCategories,
-  getLinkChecks,
   getLinkMetadataRecords,
   getLinkRecords,
   getSettings,
   getStore
 } from "@/lib/repository";
 import { findMatchingSearchDocumentIds } from "@/lib/search-index";
-import { getPublicDirectoryCatalog, searchDirectory, searchParamsFromRecord } from "@/lib/search";
+import { fileSnapshot, getPublicDirectoryCatalog, searchDirectory, searchParamsFromRecord } from "@/lib/search";
 import { getJobSummary, listJobs } from "@/lib/tasks";
 import { getCollectionEditorRecords, getCollectionRecords, getSavedViewRecords, getTagEditorRecords, getTagRecords } from "@/lib/taxonomy";
 import { ADMIN_FEATURED_CATEGORY_FILTER } from "@/lib/types";
@@ -267,8 +266,7 @@ function buildCommandItems(
   categories: CategoryWithLinks[],
   tags: TagRecord[],
   collections: CollectionRecord[],
-  savedViews: SavedViewRecord[],
-  catalog: PublicDirectoryLink[]
+  savedViews: SavedViewRecord[]
 ): CommandItemRecord[] {
   const categoryItems = categories.map((category) => ({
     id: `category-${category.id}`,
@@ -306,18 +304,18 @@ function buildCommandItems(
       href: `/view/${view.slug}`
     }));
 
-  const linkItems = catalog.map((link) => ({
-    id: `link-${link.id}`,
-    label: link.displayTitle,
-    hint: link.categoryName,
-    kind: "link" as const,
-    href: link.url
-  }));
-
-  return [...categoryItems, ...tagItems, ...collectionItems, ...viewItems, ...linkItems];
+  return [...categoryItems, ...tagItems, ...collectionItems, ...viewItems];
 }
 
 async function getPublicShellData() {
+  if (getStorageMode() === "file") {
+    const snapshot = await fileSnapshot();
+    return {
+      ...snapshot,
+      tags: [], collections: [], savedViews: [],
+      commandItems: buildCommandItems(snapshot.categories, [], [], [])
+    };
+  }
   const [categories, settings, tags, collections, savedViews, catalog] = await Promise.all([
     getGroupedCategories(),
     getSettings(),
@@ -334,7 +332,7 @@ async function getPublicShellData() {
     collections,
     savedViews,
     catalog,
-    commandItems: buildCommandItems(categories, tags, collections, savedViews, catalog)
+    commandItems: buildCommandItems(categories, tags, collections, savedViews)
   };
 }
 
@@ -443,10 +441,8 @@ export async function getAdminOverviewPageData() {
 
 export async function getAdminLinksPageData(searchParams?: Record<string, string | string[] | undefined>) {
   const advancedEnabled = getStorageMode() === "database";
-  const [categories, settings, stats, catalog, tags, collections] = await Promise.all([
+  const [categories, catalog, tags, collections] = await Promise.all([
     getGroupedCategories(),
-    getSettings(),
-    buildAugmentedOverviewStats(),
     getPublicDirectoryCatalog(),
     getTagRecords(),
     getCollectionRecords()
@@ -463,9 +459,7 @@ export async function getAdminLinksPageData(searchParams?: Record<string, string
     collections,
     filters,
     totalLinkCount: allLinks.length,
-    links: filteredLinks,
-    settings,
-    stats
+    links: filteredLinks
   };
 }
 
@@ -533,26 +527,6 @@ export async function getAdminImportPageData() {
     categories,
     links: store.links,
     batches: [...store.importBatches].sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt)),
-    stats
-  };
-}
-
-export async function getAdminHealthPageData() {
-  const [categories, allChecks, stats] = await Promise.all([getGroupedCategories(), getLinkChecks(), buildAugmentedOverviewStats()]);
-  const sortedChecks = [...allChecks].sort((left, right) => Date.parse(right.checkedAt) - Date.parse(left.checkedAt));
-  const latestChecksByLinkId: Record<string, (typeof sortedChecks)[number]> = {};
-
-  for (const check of sortedChecks) {
-    if (!latestChecksByLinkId[check.linkId]) {
-      latestChecksByLinkId[check.linkId] = check;
-    }
-  }
-
-  return {
-    links: flattenAdminLinks(categories, buildCatalogMap(await getPublicDirectoryCatalog())),
-    checkCount: sortedChecks.length,
-    latestChecksByLinkId,
-    recentChecks: sortedChecks.slice(0, 10),
     stats
   };
 }

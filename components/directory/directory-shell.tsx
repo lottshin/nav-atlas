@@ -1,6 +1,9 @@
 import { displayBrand } from "@/lib/site-brand";
 import { cookies } from "next/headers";
 import { Suspense } from "react";
+import { directorySummary } from "@/lib/directory-server";
+import { directoryWindow, maxPageSize } from "@/lib/directory-window";
+import { getPublishedGuides } from "@/lib/guides";
 import { normalizeSearchParams } from "@/lib/search";
 import { resolveSecondaryEntryQuote } from "@/lib/secondary-entry-note";
 import type { CategoryRecord, CommandItemRecord, PublicDirectoryLink, SearchDirectoryResult, SiteSettingsRecord } from "@/lib/types";
@@ -34,6 +37,15 @@ export async function DirectoryShell({ data, title, categoryStart }: {
   const brand = displayBrand(settings);
   const initial = searchResult?.params ?? normalizeSearchParams();
   const english = (await cookies()).get("nav-language")?.value === "en";
+  const { all, serials, featured } = directorySummary(catalog);
+  const size = categoryStart?.size ?? maxPageSize;
+  const offset = ((categoryStart?.page ?? 1) - 1) * size;
+  const seed = directoryWindow(searchResult ?? all, serials, offset, size);
+  // Only the home screen and unscoped /search can display the carousel.
+  const picks = searchResult ? initial.category || initial.tag || initial.collection || title
+    ? [] : directoryWindow(featured, serials, 0, maxPageSize).rows
+    : seed.rows.filter(site => site.featured);
+  const hasGuides = !searchResult && (await getPublishedGuides(catalog)).length > 0;
   return (
     <DirectoryDesk
       key={JSON.stringify([initial, title, categoryStart])}
@@ -45,12 +57,12 @@ export async function DirectoryShell({ data, title, categoryStart }: {
       initialEnglish={english}
       defaultTheme={settings.defaultTheme}
       commandItems={commandItems}
-      catalog={catalog.map((link) => ({
-        ...link,
-        metadata: link.metadata && { ...link.metadata, lastError: null }
-      }))}
       initial={initial}
-      initialIds={initial.q ? searchResult?.results.map(link => link.id) : undefined}
+      seed={seed}
+      siteCount={all.total}
+      picks={picks}
+      pickCount={featured.total}
+      hasGuides={hasGuides}
       title={title}
     >
       {!searchResult && <Suspense fallback={null}><Colophon settings={settings} /></Suspense>}

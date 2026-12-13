@@ -1,18 +1,30 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { PublicDirectoryLink } from "@/lib/types";
+import type { SiteCard } from "@/lib/directory-window";
 import { CatPlane } from "./CatPlane";
 import { Delivery } from "./Delivery";
 import styles from "./PaperPilot.module.css";
 
-export function PaperPilot({ sites, english }: { sites: PublicDirectoryLink[]; english: boolean }) {
+export function PaperPilot({ count, getGift, english }: {
+  count: number;
+  getGift: (index: number) => Promise<SiteCard | undefined>;
+  english: boolean;
+}) {
   const label = english ? "Send me a surprise" : "收一份神秘礼物";
   const eyes = useRef<SVGGElement>(null);
   const pupils = useRef<SVGGElement>(null);
-  const [delivery, setDelivery] = useState<{ site: PublicDirectoryLink; x: number; y: number; width: number } | null>(null);
+  const [delivery, setDelivery] = useState<{ site: SiteCard; x: number; y: number; width: number } | null>(null);
   const plane = useRef<HTMLSpanElement>(null);
-  const bag = useRef<string[]>([]);
+  const bag = useRef<number[]>([]);
+  const sequence = useRef(0);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    bag.current = [];
+    setBusy(false);
+    sequence.current++;
+  }, [count]);
 
   useEffect(() => {
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -46,28 +58,44 @@ export function PaperPilot({ sites, english }: { sites: PublicDirectoryLink[]; e
     };
   }, []);
 
-  function send() {
-    if (!sites.length || !plane.current) return;
-    const unvisited = sites.filter(site => !bag.current.includes(site.id));
-    if (!unvisited.length) bag.current = [];
-    const choices = unvisited.length ? unvisited : sites.filter(site => site.id !== delivery?.site.id);
-    const site = choices[Math.floor(Math.random() * choices.length)] ?? sites[0];
-    bag.current.push(site.id);
-    const rect = plane.current.getBoundingClientRect();
-    setDelivery({ site, x: rect.x + rect.width / 2, y: rect.y + rect.height / 2, width: rect.width });
+  async function send() {
+    if (!count || busy) return;
+    setBusy(true);
+    setFailed(false);
+    const id = ++sequence.current;
+    if (bag.current.length >= count) bag.current = [];
+    let index = Math.floor(Math.random() * (count - bag.current.length));
+    for (const used of bag.current) {
+      if (used > index) break;
+      index++;
+    }
+    try {
+      const site = await getGift(index);
+      if (id !== sequence.current || !plane.current) return;
+      if (!site) throw new Error("Site unavailable");
+      bag.current.push(index);
+      bag.current.sort((a, b) => a - b);
+      const rect = plane.current.getBoundingClientRect();
+      setDelivery({ site, x: rect.x + rect.width / 2, y: rect.y + rect.height / 2, width: rect.width });
+    } catch {
+      if (id === sequence.current) setFailed(true);
+    } finally {
+      if (id === sequence.current) setBusy(false);
+    }
   }
 
   return (
     <>
       <button className={styles.pilot} type="button" aria-label={label} title={label}
-        disabled={!sites.length} aria-haspopup="dialog" onClick={send} data-away={!!delivery}>
+        disabled={!count} aria-busy={busy} aria-haspopup="dialog" onClick={send} data-away={!!delivery}>
         <svg className={styles.trail} viewBox="0 0 60 38" fill="none" stroke="currentColor" aria-hidden="true">
           <path d="M2 33C11 21 31 19 30 28C29 37 14 31 25 19Q36 8 57 7"/>
         </svg>
         <span className={styles.aircraft} ref={plane}><CatPlane eyes={eyes} pupils={pupils} /></span>
       </button>
-      {delivery && <Delivery {...delivery} more={sites.length > 1} english={english}
-        onAgain={send} onDismiss={() => setDelivery(null)} />}
+      {failed && !delivery && <span role="status">{english ? "Please retry" : "请重试"}</span>}
+      {delivery && <Delivery key={delivery.site.id} {...delivery} more={count > 1} english={english}
+        onAgain={send} onDismiss={() => { sequence.current++; setBusy(false); setDelivery(null); }} />}
     </>
   );
 }

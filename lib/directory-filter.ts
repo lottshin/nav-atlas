@@ -12,8 +12,12 @@ export function englishSearchText(link: PublicDirectoryLink) {
     .join(" ").toLowerCase();
 }
 
+const documents = new WeakMap<PublicDirectoryLink, string>();
+
 function createSearchText(link: PublicDirectoryLink) {
-  return [
+  const existing = documents.get(link);
+  if (existing !== undefined) return existing;
+  const text = [
     link.title,
     link.displayTitle,
     link.description,
@@ -30,6 +34,8 @@ function createSearchText(link: PublicDirectoryLink) {
   ]
     .join(" ")
     .toLowerCase();
+  documents.set(link, text);
+  return text;
 }
 
 function computeRelevance(link: PublicDirectoryLink, keyword: string) {
@@ -77,7 +83,7 @@ function toFacetOptions(items: Array<{ value: string; label: string }>) {
   return [...counts.values()].sort((left, right) => right.count - left.count || left.label.localeCompare(right.label, "en"));
 }
 
-function sortPublicLinks(links: PublicDirectoryLink[], sort: SearchSort, keyword: string) {
+function sortPublicLinks(links: PublicDirectoryLink[], sort: SearchSort, scores: Map<string, number>) {
   return [...links].sort((left, right) => {
     if (sort === "title") {
       return left.displayTitle.localeCompare(right.displayTitle, "en");
@@ -91,7 +97,7 @@ function sortPublicLinks(links: PublicDirectoryLink[], sort: SearchSort, keyword
       return Number(right.featured) - Number(left.featured) || left.sortOrder - right.sortOrder;
     }
 
-    const relevanceDelta = computeRelevance(right, keyword) - computeRelevance(left, keyword);
+    const relevanceDelta = (scores.get(right.id) ?? 0) - (scores.get(left.id) ?? 0);
     if (relevanceDelta !== 0) {
       return relevanceDelta;
     }
@@ -100,14 +106,10 @@ function sortPublicLinks(links: PublicDirectoryLink[], sort: SearchSort, keyword
   });
 }
 
-function filterPublicLinks(links: PublicDirectoryLink[], params: SearchDirectoryParams) {
+function filterPublicLinks(links: PublicDirectoryLink[], params: SearchDirectoryParams, scores: Map<string, number>) {
   const keyword = params.q.trim().toLowerCase();
 
   return links.filter((link) => {
-    if (keyword && computeRelevance(link, keyword) < 0) {
-      return false;
-    }
-
     if (params.category && link.categorySlug !== params.category && link.categoryId !== params.category) {
       return false;
     }
@@ -132,13 +134,19 @@ function filterPublicLinks(links: PublicDirectoryLink[], params: SearchDirectory
       return false;
     }
 
+    if (keyword) {
+      const relevance = computeRelevance(link, keyword);
+      if (relevance < 0) return false;
+      scores.set(link.id, relevance);
+    }
     return true;
   });
 }
 
 export function matchDirectory(catalog: PublicDirectoryLink[], params: SearchDirectoryParams): SearchDirectoryResult {
-  const filteredLinks = filterPublicLinks(catalog, params);
-  const results = sortPublicLinks(filteredLinks, params.sort, params.q.trim().toLowerCase());
+  const scores = new Map<string, number>();
+  const filteredLinks = filterPublicLinks(catalog, params, scores);
+  const results = sortPublicLinks(filteredLinks, params.sort, scores);
 
   return {
     params,
