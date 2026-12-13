@@ -1,350 +1,108 @@
-# nav-website Docker 部署说明
+# Nav Atlas 部署指南
 
-**新版目录升级**：文件模式保留已挂载的 `data/` 即可。已有 PostgreSQL 实例在切换应用之前需要先执行 [三个可空字段的增量脚本](prisma/upgrade-link-presentation.sql)。部署前确认 `NAV_PUBLIC_URL` 或 `NEXTAUTH_URL` 指向实际公网域名，详见 [编辑与上线说明](docs/studio.md)。
+[English](DEPLOY.en.md) · **简体中文** &nbsp; / &nbsp; [项目首页](README.zh-CN.md) · [编辑与巡检](docs/studio.md) · [升级与回滚](#升级与回滚)
 
+一台服务器、一个常驻的 Node 进程，就能运行前台、后台和可选的定时巡检。默认用文件存储，无需安装数据库。**先准备持久化目录和配置，再选一种启动方式。** 已在运行的站点请直接看[升级与回滚](#升级与回滚)。
 
-## 镜像部署路径（推荐）
+## 准备数据和配置
 
-优先使用 GHCR 镜像部署：
-
-```text
-ghcr.io/lottshin/nav-atlas:latest
-```
-
-如果你用 Git tag 发布固定版本，例如 `v1.2.0`，镜像标签是不带 `v` 的：
-
-```text
-ghcr.io/lottshin/nav-atlas:1.2.0
-```
-
-这条路径适合 1Panel 和普通 Docker 服务器，部署时只需要拉取镜像并按运行时契约配置即可：
-
-- **必须挂载** `/app/data` 到宿主机持久化目录
-- **必须注入** 生产环境变量文件/环境变量
-- **必须保持** `NAV_STORAGE_MODE="file"`，并且只允许**单实例**
-- **必须保持** 宿主机 Nginx / 1Panel 反代模型，由外层代理负责 TLS 和公网入口
-
-建议的镜像部署步骤：
-
-1. 先拉取镜像：
-
-   ```bash
-   docker pull ghcr.io/lottshin/nav-atlas:latest
-   ```
-
-2. 创建宿主机持久化目录，并把数据挂载到容器的 `/app/data`
-3. 注入生产环境变量，确保敏感信息来自宿主机的生产配置，不要写进镜像
-4. 由 Nginx 或 1Panel 反向代理到容器监听端口
-
-如果你使用 1Panel，镜像地址就填：
-
-```text
-ghcr.io/lottshin/nav-atlas:latest
-```
-
-首次发布后请额外检查 GHCR：
-
-- package 是否已经出现在 GHCR 中
-- package 是否正确关联到仓库 `lottshin/nav-atlas`
-- 如果需要匿名拉取，请把 package 设为 **public**
-
-## 源码部署路径（fallback / 高级路径）
-
-以下内容保留为**fallback / 高级路径**：当镜像部署暂时不可用、或者你需要在服务器上直接从源码构建时，继续使用原有的 source clone + `docker compose build` / `docker compose up -d --build` 方案。
-
-本文档只覆盖**第一阶段**的生产部署方式：
-
-- 代码由 GitHub 管理
-- Docker Compose 只运行应用本身
-- 宿主机 Nginx 负责反向代理和 TLS
-- 仅支持 `NAV_STORAGE_MODE="file"`
-- 仅支持**单机、单实例**部署
-- 持久化数据放在宿主机挂载目录，映射到容器的 `/app/data`
-- 生产环境变量放在宿主机的 `../shared/env/production.env`
-
-如果你需要数据库模式、多实例、或把 Nginx/TLS 也容器化，这份文档不适用。
-
----
-
-## 1. 推荐主机目录结构
-
-建议把代码和共享数据分开：
+以下示例沿用 [Compose 文件](docker-compose.yml) 的相对路径。已有安装可以继续使用原来的目录，关键是容器更新后仍挂载同一份数据。
 
 ```text
 /opt/nav-website/
-  app/                    # GitHub 仓库 checkout
-  shared/
-    data/                 # 持久化文件数据
-    env/
-      production.env      # 生产环境变量
+├── app/                     # 仅从源码构建时需要
+└── shared/
+    ├── data/                # 挂载到 /app/data，可读写
+    └── env/production.env    # 容器运行时加载，保留在仓库外
 ```
 
-如果你的仓库 checkout 在 `/opt/nav-website/app`，那么 Compose 中的相对挂载路径：
+首次安装时，在部署账户可写的目录下创建以下结构（示例使用 `/opt/nav-website`）。镜像以非 root 的 `node` 用户运行，通常对应 Linux 主机上的 UID/GID 1000。
 
-- `../shared/data` -> `/opt/nav-website/shared/data`
-- `../shared/env/production.env` -> `/opt/nav-website/shared/env/production.env`
-
-这个布局的目的很简单：
-
-- 代码更新和持久化数据分离
-- 重建容器时不会丢数据
-- 环境变量不进入仓库
-
----
-
-## 2. 首次部署前准备
-
-### 2.1 创建目录
-
-```bash
-sudo mkdir -p /opt/nav-website/app
-sudo mkdir -p /opt/nav-website/shared/data
-sudo mkdir -p /opt/nav-website/shared/env
+```sh
+mkdir -p /opt/nav-website/shared/data /opt/nav-website/shared/env
+sudo chown 1000:1000 /opt/nav-website/shared/data
 ```
 
-### 2.2 从 GitHub 克隆代码
+从 [生产配置模板](.env.production.example) 新建 `production.env`，替换所有示例值。用 1Panel 时也可直接在容器环境变量中填写。
 
-```bash
-cd /opt/nav-website/app
-git clone <YOUR_GITHUB_REPO_URL> .
-```
+| 配置 | 用途 |
+| --- | --- |
+| `NAV_STORAGE_MODE` | 默认填 `file`。使用 PostgreSQL 时改为 `database`，再配置 `DATABASE_URL`。 |
+| `ADMIN_USERNAME`、`ADMIN_PASSWORD` | 登录 `/admin` 的账户和密码。 |
+| `AUTH_SECRET` | 会话密钥。可用 `openssl rand -hex 32` 生成，升级时保留原值。 |
+| `NEXTAUTH_URL` | 填正式对外地址，例如 `https://nav.example.com`。 |
+| `NAV_PUBLIC_URL` | 可选。规范网址、分享图和站点地图优先使用它，未填写时使用 `NEXTAUTH_URL`。 |
+| `JOB_RUNNER_SECRET` | 供内部任务和图标缓存清理接口验证，单独生成，不与会话密钥共用。 |
 
-如果你已经有现成 checkout，就直接放到 `/opt/nav-website/app`。
+全新安装时，文件模式会在第一次读取目录时创建空的 `navigation-store.json`。要迁移已有内容，请先停掉旧进程，复制**整个** `data/`，并确认容器用户能读写所有文件。
 
-### 2.3 准备生产环境文件
+## 启动应用
 
-把仓库里的模板复制到宿主机共享目录：
+### 方式一 · 1Panel 或 GHCR 镜像
 
-```bash
-cp .env.production.example /opt/nav-website/shared/env/production.env
-```
+在 1Panel 的容器或编排页面配置以下参数。先确认所需镜像已发布；私有镜像需先登录有读取权限的 GHCR 账户。
 
-然后编辑 `/opt/nav-website/shared/env/production.env`，至少确认这些值：
+| 项目 | 值 |
+| --- | --- |
+| 镜像 | `ghcr.io/lottshin/nav-atlas:latest`，生产环境建议固定发布版本或提交标签 |
+| 端口 | 宿主机 `127.0.0.1:3000` → 容器 `3000` |
+| 数据卷 | `/opt/nav-website/shared/data:/app/data` |
+| 环境 | 加载上一步的 `production.env` 或注入相同变量 |
+| 重启策略 | `unless-stopped`，单实例 |
 
-- `NAV_STORAGE_MODE="file"`
-- `AUTH_SECRET` 使用足够长的随机字符串
-- `ADMIN_USERNAME`
-- `ADMIN_PASSWORD`
-- `NEXTAUTH_URL` 写成你的正式域名，例如 `https://example.com`
-- `JOB_RUNNER_SECRET` 使用足够长的随机字符串
+[镜像工作流](.github/workflows/publish-image.yml) 在 `main` 推送后发布 `latest` 和 `sha-<短提交号>`；推送语义版本标签（如 `v1.2.3`）则发布 `1.2.3`、`1.2` 和 `1`。**GitHub 发布镜像不会自动替换服务器上的容器。**
 
-注意：
+### 方式二 · 从源码构建
 
-- **不要**把真实生产密钥提交到 GitHub
-- **不要**把 `DATABASE_URL` 加进这份文件；第一阶段只做 file mode
+仓库中的 Compose 配置使用本地 [Dockerfile](Dockerfile) 构建镜像。确保上面的配置和目录已就绪，再执行：
 
-### 2.4 迁移现有本地数据
-
-如果你本地已经有 `data/` 目录，建议把**整个目录**复制到服务器共享目录，这样可以连同现有的：
-
-- `navigation-store.json`
-- `favicon-preferences.json`
-- `favicon-cache/`
-
-一起迁移过去。
-
-例如从本地机器同步：
-
-```bash
-rsync -av ./data/ user@server:/opt/nav-website/shared/data/
-```
-
-如果是全新部署，可以先留空；应用首次启动时会自动初始化 `navigation-store.json`。
-
-### 2.5 确保宿主机可写
-
-当前镜像会以**非 root 的 `node` 用户**运行，因此宿主机数据目录必须对容器内的 UID/GID 可写。Linux 主机上最直接的做法是：
-
-```bash
-sudo chown -R 1000:1000 /opt/nav-website/shared/data
-```
-
-部署后如果发现保存失败，优先检查：
-
-- `/opt/nav-website/shared/data` 是否存在
-- `/opt/nav-website/shared/data` 是否已经授予容器用户写权限
-
----
-
-## 3. 启动应用
-
-在仓库 checkout 目录执行：
-
-```bash
+```sh
+git clone https://github.com/lottshin/nav-atlas.git /opt/nav-website/app
 cd /opt/nav-website/app
 docker compose up -d --build
-```
-
-这个命令会：
-
-- 构建应用镜像
-- 启动单个应用容器
-- 绑定到 `127.0.0.1:3000`
-- 挂载 `/opt/nav-website/shared/data:/app/data`
-- 从 `/opt/nav-website/shared/env/production.env` 读取环境变量
-
-### 3.1 常用检查命令
-
-```bash
 docker compose ps
-docker compose logs -f
+docker compose logs --tail=50
 ```
 
-如果应用能正常启动，Nginx 还没配好时，也可以先在宿主机本地测：
+## 接入域名并验收
 
-```bash
-curl -I http://127.0.0.1:3000/
-curl -I http://127.0.0.1:3000/admin/login
-curl -I http://127.0.0.1:3000/search
-```
+在宿主机的 1Panel 或 Nginx 中为正式域名启用 HTTPS，反向代理到 `http://127.0.0.1:3000`。若代理也在容器内，使用同一 Docker 网络中的应用服务名和容器端口，例：`http://nav-website:3000`，不要指向代理容器自己的回环地址。
 
----
-
-## 4. 宿主机 Nginx 反向代理示例
-
-Nginx 继续留在宿主机上做 TLS 和域名入口。下面是一个最小可用示例：
+宿主机 Nginx 的 HTTPS 站点可使用以下片段：
 
 ```nginx
-server {
-    listen 80;
-    server_name example.com;
-    return 301 https://$host$request_uri;
-}
-
-server {
-    listen 443 ssl http2;
-    server_name example.com;
-
-    ssl_certificate     /etc/letsencrypt/live/example.com/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/example.com/privkey.pem;
-
-    location / {
-        proxy_pass http://127.0.0.1:3000;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection "upgrade";
-        proxy_redirect off;
-    }
+location / {
+    proxy_pass http://127.0.0.1:3000;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
 }
 ```
 
-操作边界要明确：
+1. 访问 `/`，切换语言，确认浏览器标题分别是「众所周知」和「As we all know」。
+2. 登录 `/admin`，新建分类和站点，重启容器后确认记录仍在。若丢失，先检查数据卷路径与权限。
+3. 检查 `/robots.txt`、`/sitemap.xml` 中的域名，以及后台「搜索与曝光」里的分享预览。修改环境变量后需重新创建容器。
+4. 如需定时检查，进入「链接巡检」手动开启。默认关闭；开启后由 Node 进程每 5 分钟处理最多 8 个到期站点。无需另外配 cron。
 
-- **TLS 证书在宿主机管理**
-- **公网流量只进 Nginx**
-- **Compose 端口只绑定 `127.0.0.1:3000`**
+## 升级与回滚
 
----
+1. 记录当前镜像标签或 Git 提交号，暂停写入并备份完整的 `shared/data/` 和 `shared/env/production.env`。数据库模式还要备份 PostgreSQL，并按下文检查表结构。
+2. **镜像部署**：拉取目标镜像，沿用原挂载和配置，重新创建容器。**源码部署**：在 `app/` 运行 `git pull --ff-only`，再运行 `docker compose up -d --build`。
+3. 重新验收登录、站点、专题和站点地图。需要回滚时，先停止新容器，切回原镜像或提交；若需恢复数据，把数据库和文件恢复到同一备份时间点再启动。
 
-## 5. 更新流程
+**两种存储模式都要备份 `data/`。** 文件模式的站点、分类和设置在 `navigation-store.json`；专题与草稿、巡检开关、人工核对记录分别在 `guides.json`、`link-patrol.json`、`link-verifications.json`。图标偏好与缓存也保存在该目录。后台导出不能替代整目录备份。多个进程不要同时写入同一份数据。
 
-后续更新时，一般只需要：
+### 可选 · PostgreSQL
 
-```bash
-cd /opt/nav-website/app
-git pull
-docker compose up -d --build
+使用外部 PostgreSQL 时，Compose 不会帮你创建数据库。以下命令在**已运行 `npm ci` 的源码目录**中执行，确保当前环境的 `DATABASE_URL` 指向目标数据库。生产运行镜像不包含完整开发工具链。
+
+- 新的空库：运行 `npm run db:push` 初始化表结构。
+- 已使用旧版表结构：备份后，在切换应用前执行[增量脚本](prisma/upgrade-link-presentation.sql)，为站点增加可空的 `titleEn`、`descriptionEn` 和 `coverUrl` 三个字段。
+
+```sh
+npx prisma db execute --schema prisma/schema.prisma --file prisma/upgrade-link-presentation.sql
 ```
 
-推荐更新顺序：
-
-1. 先备份 `shared/data` 和 `shared/env/production.env`
-2. `git pull`
-3. `docker compose up -d --build`
-4. 检查日志和页面
-
-如果只是改了环境变量，不一定要重新 clone；直接编辑 `/opt/nav-website/shared/env/production.env`，然后重建容器即可：
-
-```bash
-docker compose up -d --build
-```
-
----
-
-## 6. 备份建议
-
-至少备份这两个位置：
-
-- `/opt/nav-website/shared/data`
-- `/opt/nav-website/shared/env/production.env`
-
-建议策略：
-
-- 每次升级前做一次快照或打包
-- 保留最近几份可回滚版本
-- 恢复时先停容器，再还原 `shared/data` 和 `production.env`
-
-示例打包：
-
-```bash
-tar -czf nav-website-shared-$(date +%F).tgz /opt/nav-website/shared
-```
-
----
-
-## 7. 单实例 / file mode 限制
-
-这个第一阶段部署有明确限制：
-
-- 只能跑**一个**应用实例
-- 只能用 `NAV_STORAGE_MODE="file"`
-- 不能把同一份 `shared/data` 同时挂给多个容器实例写入
-- 不支持横向扩容
-
-原因很直接：`file` 模式会把状态写到本地文件，多个写者会引发数据竞争和不一致。
-
-如果未来要做多实例或数据库模式，需要重新设计存储与运行方式；这不在本次 rollout 范围内。
-
----
-
-## 8. 常见问题
-
-### 8.1 应用容器启动了，但公网访问不了
-
-先确认：
-
-- Nginx 是否已经加载并重载配置
-- 域名是否解析到这台服务器
-- 防火墙是否放行 80/443
-- `proxy_pass` 是否指向 `http://127.0.0.1:3000`
-
-### 8.2 保存数据后重启丢失
-
-通常是以下原因之一：
-
-- 没有把宿主机目录挂载到 `/app/data`
-- `shared/data` 权限不对，容器没写入成功
-- 实际跑了多个实例，写入不是同一份目录
-
-### 8.3 环境变量改了但没生效
-
-确认你改的是宿主机上的：
-
-```text
-/opt/nav-website/shared/env/production.env
-```
-
-然后重新执行：
-
-```bash
-docker compose up -d --build
-```
-
----
-
-## 9. 这次部署不包含什么
-
-本次第一版不包含：
-
-- PostgreSQL
-- Redis
-- 多副本/多实例
-- Nginx 容器
-- 自动化 CI/CD
-- `database` storage mode
-
-这些都可以作为后续版本再做，但不要和第一阶段混在一起。
+文件模式跳过以上命令。修改 `NAV_STORAGE_MODE` 不会自动迁移原有站点或分类；专题通过站点 ID 关联，迁移时需保留这些 ID。
