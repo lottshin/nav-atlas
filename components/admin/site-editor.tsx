@@ -2,6 +2,9 @@
 
 import { useActionState, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { prepareWebsite } from "@/lib/intake-action";
+import type { IntakeDraft } from "@/lib/intake";
 
 import { saveLinkAction, type SaveLinkActionState } from "@/app/admin/actions";
 import { AtlasArt } from "@/components/directory/AtlasArt";
@@ -10,14 +13,15 @@ import { englishCategory, englishChip, englishDescription, englishTitle } from "
 import { summaryFor } from "@/lib/directory-summary";
 import { normalizeCoverUrl, normalizeWebsiteUrl } from "@/lib/link-editor";
 import type { AdminLocale } from "@/lib/admin-locale";
-import type { CategoryWithLinks, LinkRecord } from "@/lib/types";
+import type { CategoryRecord, LinkRecord } from "@/lib/types";
 import { getDomain } from "@/lib/utils";
 import css from "./site-editor.module.css";
 
 type Props = {
   locale: AdminLocale;
   site: LinkRecord | null;
-  categories: CategoryWithLinks[];
+  categories: Pick<CategoryRecord, "id" | "name">[];
+  prefillUrl?: string;
   categoryId: string;
   featured: boolean;
   onClose: (message?: string) => void;
@@ -30,7 +34,7 @@ const initialResult: SaveLinkActionState = {
   editorSessionKey: null
 };
 
-export function SiteEditor({ locale, site, categories, categoryId, featured, onClose }: Props) {
+export function SiteEditor({ locale, site, categories, categoryId, prefillUrl = "", featured, onClose }: Props) {
   const t = (zh: string, en: string) => locale === "zh" ? zh : en;
   const dialog = useRef<HTMLDialogElement>(null);
   const error = useRef<HTMLParagraphElement>(null);
@@ -43,7 +47,7 @@ export function SiteEditor({ locale, site, categories, categoryId, featured, onC
 
   const initial = {
     title: site?.title ?? "",
-    url: site?.url ?? "",
+    url: site?.url ?? prefillUrl,
     description: site?.description ?? "",
     categoryId: site?.categoryId ?? categoryId,
     featured: site?.featured ?? featured,
@@ -56,6 +60,73 @@ export function SiteEditor({ locale, site, categories, categoryId, featured, onC
     icon: site?.icon ?? ""
   };
   const [draft, setDraft] = useState(initial);
+  const categoryPreset = useSearchParams().get("category");
+  type Key = keyof IntakeDraft;
+  const edited = useRef(new Set<Key>());
+  const request = useRef(0);
+  const [suggestion, setSuggestion] = useState<{
+    message: string;
+    categoryId?: string;
+    previous?: Partial<IntakeDraft>;
+  } | null>(null);
+  const [reading, setReading] = useState(false);
+  const recommended = categories.find(item => item.id === suggestion?.categoryId);
+
+  useEffect(() => () => { request.current++; }, []);
+
+  function restore() {
+    const next = { ...draft };
+    for (const [name, value] of Object.entries(suggestion?.previous ?? {})) {
+      const key = name as Key;
+      if (!edited.current.has(key)) next[key] = value;
+    }
+    return next;
+  }
+
+  async function autoFill() {
+    if (!url || reading || pending) return;
+    const ticket = ++request.current;
+    setReading(true);
+    setSuggestion(null);
+    try {
+      const result = await prepareWebsite(url, site?.id);
+      if (ticket !== request.current) return;
+      if (result.status === "duplicate") {
+        setSuggestion({ message: t("已收录：" + result.title + "。请编辑已有站点。", "Already listed: " + result.title + ". Edit that site instead.") });
+        return;
+      }
+      if (!("draft" in result)) {
+        setSuggestion({
+          message: result.status === "unauthorized" ? t("请重新登录。", "Sign in again.")
+            : t("请检查网址。", "Check the website address.")
+        });
+        return;
+      }
+      const previous: Partial<IntakeDraft> = {};
+      const fill: Partial<IntakeDraft> = {};
+      for (const key of Object.keys(result.draft) as Key[]) {
+        if (!result.draft[key] || edited.current.has(key)) continue;
+        if (key === "categoryId" ? site || categoryPreset : draft[key].trim()) continue;
+        if (draft[key] === result.draft[key]) continue;
+        previous[key] = draft[key];
+        fill[key] = result.draft[key];
+      }
+      setDraft(current => ({ ...current, ...fill }));
+      const applied = Object.keys(fill).length > 0;
+      const message = result.status === "partial"
+        ? t("未读到网页信息，请核对域名和分类，手动补充介绍。", "No page details available. Check the domain and category, then add a description.")
+        : applied ? t("已补全空白项，保存前请核对。", "Blank fields filled. Review before saving.")
+          : t("没有可补全的空白项。", "No blank fields to fill.");
+      setSuggestion({ message, categoryId: result.draft.categoryId, previous: applied ? previous : undefined });
+    } catch {
+      if (ticket === request.current) {
+        setSuggestion({ message: t("暂时无法自动填写，可继续手动编辑。", "Unable to fetch details. You can still edit manually.") });
+      }
+    } finally {
+      if (ticket === request.current) setReading(false);
+    }
+  }
+
   const changed = (Object.keys(initial) as Array<keyof typeof draft>).some(key => initial[key] !== draft[key]);
   const url = normalizeWebsiteUrl(draft.url);
   const domain = url ? getDomain(url) : "";
@@ -96,7 +167,17 @@ export function SiteEditor({ locale, site, categories, categoryId, featured, onC
       name,
       value: draft[name],
       onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
-        setDraft({ ...draft, [name]: event.target.value });
+        if (name === "url") {
+          request.current++;
+          setReading(false);
+          setSuggestion(null);
+          setDraft({ ...restore(), url: event.target.value });
+        } else {
+          if (["title", "description", "titleEn", "descriptionEn", "categoryId", "icon"].includes(name)) {
+            edited.current.add(name as Key);
+          }
+          setDraft({ ...draft, [name]: event.target.value });
+        }
         setDiscard(false);
         if (name === "coverUrl") setFailedCover("");
       }
@@ -108,6 +189,8 @@ export function SiteEditor({ locale, site, categories, categoryId, featured, onC
       onCancel={event => { event.preventDefault(); requestClose(); }}
       onClick={event => { if (event.target === event.currentTarget) requestClose(); }}>
       <form action={action} onSubmit={event => {
+        request.current++;
+        setReading(false);
         if (!url || invalidCover) {
           event.preventDefault();
           setShowValidation(true);
@@ -127,12 +210,29 @@ export function SiteEditor({ locale, site, categories, categoryId, featured, onC
             {site && <input type="hidden" name="id" value={site.id} />}
             <input type="hidden" name="locale" value={locale} />
             <input type="hidden" name="editorSessionKey" value={session} />
-            <label className={css.field}>
-              <span>{t("网址", "Website")}</span>
-              <input {...field("url")} inputMode="url" maxLength={4096} autoComplete="off" autoCapitalize="off"
-                autoFocus required spellCheck={false} placeholder="example.com" aria-invalid={invalidUrl} />
-              {invalidUrl && <small className={css.error}>{t("请填写有效网址，例如 example.com", "Enter a valid site, e.g. example.com")}</small>}
-            </label>
+            <div className={css.address}>
+              <label className={css.field}>
+                <span>{t("网址", "Website")}</span>
+                <input {...field("url")} inputMode="url" maxLength={4096} autoComplete="off" autoCapitalize="off"
+                  autoFocus required spellCheck={false} placeholder="example.com" aria-invalid={invalidUrl} />
+              </label>
+              <button type="button" disabled={!url || reading || pending || !!suggestion?.previous}
+                className={css.fill} aria-busy={reading} onClick={autoFill}>
+                {reading ? t("读取中…", "Reading…") : t("自动填写", "Autofill")}
+              </button>
+            </div>
+            {invalidUrl && <small className={css.validation}>{t("请填写有效网址，例如 example.com", "Enter a valid site, e.g. example.com")}</small>}
+            {suggestion && <div className={css.suggestion} role="status">
+              <span>{suggestion.message}</span>
+              {recommended && draft.categoryId !== recommended.id && <button type="button" onClick={() => {
+                edited.current.add("categoryId");
+                setDraft({ ...draft, categoryId: recommended.id });
+              }}>{t("改用分类：", "Use category: ")}{recommended.name}</button>}
+              {suggestion.previous && <button type="button" onClick={() => {
+                setDraft(restore());
+                setSuggestion(null);
+              }}>{t("撤销自动填写", "Undo autofill")}</button>}
+            </div>}
             <div className={css.pair}>
               <label className={css.field}>
                 <span>{t("名称", "Name")}</span>
@@ -251,6 +351,9 @@ export function SiteEditor({ locale, site, categories, categoryId, featured, onC
             {url && <a className={css.visit} href={url} target="_blank" rel="noreferrer noopener">
               {domain}<ArrowUpRightIcon width="17" />
             </a>}
+            {suggestion?.previous?.icon !== undefined && draft.icon && <span className={css.iconHint}>
+              {t("已识别网站图标 · 更多设置中可修改", "Site icon found · Edit in More settings")}
+            </span>}
           </aside>
         </div>
 

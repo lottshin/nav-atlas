@@ -112,3 +112,26 @@
 @media(prefers-reduced-motion: reduce) {
   .sheet * { transition: none; }
 }
+.address {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px;
+  align-items: end; margin-bottom: 16px;
+}
+.address .field { margin: 0; }
+.address .fill {
+  min-height: 42px; padding: 0 13px; white-space: nowrap; border-radius: 7px;
+  font-size: 14px; color: var(--studio-accent); background: var(--studio-tint);
+}
+.address .fill:enabled:hover { background: var(--studio-accent); color: var(--studio-surface); }
+.validation, .iconHint, .suggestion { font-size: 13px; line-height: 1.5; }
+.validation { display: block; margin: -9px 0 12px; color: var(--admin-status-broken); }
+.iconHint { display: block; margin-top: 6px; color: var(--studio-muted); }
+.suggestion {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px;
+  color: var(--studio-muted); margin: -6px 0 14px; overflow-wrap: anywhere;
+}
+.suggestion button { color: var(--studio-accent); min-height: 26px; }
+.suggestion button:hover { text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 740px) {
+  .address .fill { padding: 0 10px; min-height: 44px; }
+  .suggestion button { min-height: 34px; }
+}

@@ -211,6 +211,22 @@ async function fetchMetadataDocument(targetUrl: string) {
   }
 }
 
+// The intake flow reads a draft only. It never writes records or enqueues work.
+export async function previewWebsiteMetadata(url: string) {
+  const target = new URL(url);
+  target.hash = "";
+  target.search = "";
+  const { finalUrl, html } = await fetchMetadataDocument(target.href);
+  const meta = extractMetadataFromHtml(html);
+  return {
+    siteName: meta.siteName,
+    title: meta.title || extractMetaContentByNameOrProperty(html, "og:title"),
+    description: meta.description || extractMetaContentByNameOrProperty(html, "og:description")
+      || extractMetaContentByNameOrProperty(html, "twitter:description"),
+    faviconUrl: resolveMetadataUrl(meta.faviconUrl, finalUrl)
+  };
+}
+
 function resolveFetchStatus(value: string): MetadataFetchStatus {
   if (value === "queued" || value === "ok" || value === "error") {
     return value;

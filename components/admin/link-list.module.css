@@ -90,3 +90,28 @@
 @media(prefers-reduced-motion: reduce) {
   .row { transition: none; }
 }
+.pager {
+  display: flex; justify-content: flex-end; align-items: center; gap: 14px;
+  margin: 4px 0 10px; font-size: 13px; color: var(--studio-muted);
+}
+.pager b { color: var(--studio-ink); font: 500 13px var(--font-mono); white-space: nowrap; }
+.pager a, .pager span { display: inline-flex; align-items: center; min-height: 36px; padding-inline: 4px; }
+.pager a:hover, .pager a:focus-visible { color: var(--studio-accent); }
+.pager span { opacity: .45; }
+.records + .pager { margin: 12px 0 0; }
+@container (max-width: 615px) {
+  .pager { justify-content: space-between; margin: 0; }
+  .pager a, .pager span { min-height: 44px; }
+  .filters { margin-bottom: 7px; }
+  .heading small { display: inline-block; margin-left: 9px; white-space: nowrap; }
+  .bulk { gap: 6px; }
+  .bulk strong { width: 100%; }
+  .tools > select { min-width: 55px; padding-inline: 6px; }
+}
+@container (max-width: 380px) {
+  .heading small { display: block; margin-left: 0; }
+  .heading .new { padding-inline: 10px; }
+  .tools .more, .tools .apply { font-size: 13px; padding-inline: 8px; }
+  .legend, .row { gap: 8px; }
+  .actions { gap: 6px; }
+}

@@ -18,7 +18,7 @@ import { WebsiteIcon } from "@/components/directory/website-icon";
 import { ArrowUpRightIcon, SearchIcon } from "@/components/icons";
 import { type AdminLocale, getAdminIntlLocale } from "@/lib/admin-locale";
 import type {
-  AdminLinkRow, AdminLinksQueryState, CategoryWithLinks, CollectionRecord, LinkRecord, TagRecord
+  AdminLinkRow, AdminLinksQueryState, CategoryRecord, LinkMetadataRecord, LinkRecord
 } from "@/lib/types";
 import { ADMIN_FEATURED_CATEGORY_FILTER } from "@/lib/types";
 import { toSafeHref } from "@/lib/url-safety";
@@ -27,16 +27,24 @@ import css from "./link-list.module.css";
 
 type Props = {
   advancedEnabled: boolean;
-  categories: CategoryWithLinks[];
-  tags: TagRecord[];
-  collections: CollectionRecord[];
-  links: AdminLinkRow[];
+  categories: Pick<CategoryRecord, "id" | "name">[];
+  tags: { id: string; name: string }[];
+  collections: { id: string; name: string }[];
+  links: Array<Omit<AdminLinkRow, "metadata"> & {
+    metadata: Pick<LinkMetadataRecord, "faviconUrl" | "fetchStatus" | "lastFetchedAt"> | null;
+  }>;
+  editing?: LinkRecord;
+  resultCount: number;
+  page: number;
+  pages: number;
   locale: AdminLocale;
   totalLinkCount: number;
   filters: AdminLinksQueryState;
 };
 
-export function LinkManagementWorkspace({ advancedEnabled, categories, tags, collections, links, locale, totalLinkCount, filters }: Props) {
+export function LinkManagementWorkspace({
+  advancedEnabled, categories, tags, collections, links, locale, totalLinkCount, filters, editing, resultCount, page, pages
+}: Props) {
   const router = useRouter();
   const params = useSearchParams();
   const t = (zh: string, en: string) => locale === "zh" ? zh : en;
@@ -55,7 +63,8 @@ export function LinkManagementWorkspace({ advancedEnabled, categories, tags, col
   };
   const editId = params.get("edit");
   const isNew = params.get("new") === "1";
-  const deepLink = editId || isNew;
+  const prefillUrl = isNew && !editId ? params.get("url")?.trim().slice(0, 4096) ?? "" : "";
+  const deepLink = editId ? "edit:" + editId : isNew ? "new:" + prefillUrl : null;
   const visibleSelection = selected.filter(id => links.some(link => link.id === id));
   const allSelected = links.length > 0 && visibleSelection.length === links.length;
   const payload = JSON.stringify(visibleSelection);
@@ -64,18 +73,17 @@ export function LinkManagementWorkspace({ advancedEnabled, categories, tags, col
     filters.sort !== "sortOrder" || filters.featured !== "all");
   const hasFilters = !!(hasAdvanced || filters.q || filters.category);
   const categoryId = categories.find(c => c.id === filters.category)?.id ?? categories[0]?.id ?? "";
-  const [openedDeepLink, setOpenedDeepLink] = useState<string | boolean | null>(null);
+  const [openedDeepLink, setOpenedDeepLink] = useState<string | null>(null);
 
   useEffect(() => {
     if (deepLink === openedDeepLink) return;
     setOpenedDeepLink(deepLink);
     if (editId) {
-      const site = categories.flatMap(category => category.links).find(link => link.id === editId);
-      if (site) setEditor({ site });
+      if (editing?.id === editId) setEditor({ site: editing });
       else setNotice(locale === "zh" ? "未找到这个站点，请检查链接。" : "This site could not be found.");
     } else if (isNew) setEditor({ site: null });
     else setEditor(null);
-  }, [deepLink, openedDeepLink, categories, editId, isNew, locale]);
+  }, [deepLink, openedDeepLink, editing, editId, isNew, locale]);
 
   const closeEditor = useCallback((message?: string) => {
     setEditor(null);
@@ -84,6 +92,7 @@ export function LinkManagementWorkspace({ advancedEnabled, categories, tags, col
       const next = new URLSearchParams(params.toString());
       next.delete("edit");
       next.delete("new");
+      next.delete("url");
       router.replace("/admin/links" + (next.size ? "?" + next : ""), { scroll: false });
     } else if (message) router.refresh();
   }, [deepLink, params, router]);
@@ -103,11 +112,30 @@ export function LinkManagementWorkspace({ advancedEnabled, categories, tags, col
     setEditor({ site });
   }
 
+  function pageHref(target: number) {
+    const query = new URLSearchParams(params);
+    for (const key of ["edit", "new", "url", "page"]) query.delete(key);
+    if (target !== 1) query.set("page", String(target));
+    return "/admin/links" + (query.size ? "?" + query : "");
+  }
+
+  const pager = pages > 1 && (
+    <nav className={css.pager} aria-label={t("站点翻页", "Site pages")}>
+      {page > 1
+        ? <Link href={pageHref(page - 1)} prefetch={false} rel="prev">{t("← 上一页", "← Prev")}</Link>
+        : <span aria-disabled="true">{t("← 上一页", "← Prev")}</span>}
+      <b aria-live="polite">{page} / {pages}</b>
+      {page < pages
+        ? <Link href={pageHref(page + 1)} prefetch={false} rel="next">{t("下一页 →", "Next →")}</Link>
+        : <span aria-disabled="true">{t("下一页 →", "Next →")}</span>}
+    </nav>
+  );
+
   return (
     <div className={css.workspace}>
       <div className={css.heading}>
         <h2>{featured ? t("首页精选", "Featured sites") : t("网站管理", "Sites")}
-          <small>{links.length}{hasFilters ? " / " + totalLinkCount : ""}</small>
+          <small>{resultCount}{hasFilters ? " / " + totalLinkCount : ""}</small>
         </h2>
         <button type="button" className={css.new} onClick={() => openEditor(null)}>
           <svg width="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M10 3v14M3 10h14" /></svg>
@@ -181,9 +209,10 @@ export function LinkManagementWorkspace({ advancedEnabled, categories, tags, col
         </div>
       </form>
 
+      {pager}
       {visibleSelection.length > 0 && (
         <div className={css.bulk}>
-          <strong>{t(`已选 ${visibleSelection.length} 项`, `${visibleSelection.length} selected`)}</strong>
+          <strong>{t(`本页已选 ${visibleSelection.length} 项`, `${visibleSelection.length} selected on this page`)}</strong>
           <form action={bulkAssignCategoryAction}>
             <input type="hidden" name="ids" value={payload} />
             <select name="categoryId" required defaultValue="" aria-label={t("目标分类", "Target category")}>
@@ -219,7 +248,7 @@ export function LinkManagementWorkspace({ advancedEnabled, categories, tags, col
 
       <div className={css.records}>
         <div className={css.legend}>
-          <input type="checkbox" checked={allSelected} disabled={!links.length} aria-label={t("全选当前结果", "Select all results")}
+          <input type="checkbox" checked={allSelected} disabled={!links.length} aria-label={t("全选本页", "Select this page")}
             onChange={() => setSelected(allSelected ? [] : links.map(site => site.id))} />
           <span>{t("站点", "Site")}</span>
           <span className={css.category}>{t("分类", "Category")}</span>
@@ -269,7 +298,8 @@ export function LinkManagementWorkspace({ advancedEnabled, categories, tags, col
             <Link href="/admin/categories">{t("先创建一个分类", "Create a category first")}</Link>}
         </div>}
       </div>
-      {editor && <SiteEditor site={editor.site} locale={locale} categories={categories} categoryId={categoryId}
+      {pager}
+      {editor && <SiteEditor key={deepLink || editor.site?.id || "new"} site={editor.site} prefillUrl={prefillUrl} locale={locale} categories={categories} categoryId={categoryId}
         featured={featured} onClose={closeEditor} />}
     </div>
   );
