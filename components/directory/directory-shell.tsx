@@ -25,14 +25,19 @@ async function Colophon({ settings }: { settings: SiteSettingsRecord }) {
   );
 }
 
-export async function DirectoryShell({ data, title }: { data: ShellData; title?: string }) {
+export async function DirectoryShell({ data, title, categoryStart }: {
+  data: ShellData;
+  title?: string;
+  categoryStart?: { page: number; size: number };
+}) {
   const { settings, catalog, categories, commandItems, searchResult } = data;
   const brand = displayBrand(settings);
   const initial = searchResult?.params ?? normalizeSearchParams();
   const english = (await cookies()).get("nav-language")?.value === "en";
   return (
     <DirectoryDesk
-      key={JSON.stringify([initial, title])}
+      key={JSON.stringify([initial, title, categoryStart])}
+      categoryStart={categoryStart}
       categories={categories.map(({ id, name, slug }) => ({ id, name, slug }))}
       brand={settings.brandMark}
       siteTitle={brand.title}

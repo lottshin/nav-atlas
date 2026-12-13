@@ -90,16 +90,6 @@
 .word h1[data-long="true"] { font-size: clamp(25px, 3.7vw, 56px); letter-spacing: -.05em; white-space: normal; overflow-wrap: anywhere; line-height: 1.08; }
 @media (min-width:761px) and (max-width:870px) { .word h1:not([data-long="true"]) { font-size: 5.95vw; } }
 .word > button { min-width: min(30%, 100px); }
-.indexLink {
-  display: flex;
-  justify-content: center;
-  margin-top: 12px;
-  font-size: 12px;
-  letter-spacing: .02em;
-  color: var(--atlas-muted);
-}
-.indexLink a { padding: 8px; }
-.indexLink a:hover { color: var(--atlas-action); }
 .search {
   min-width: 0;
   gap: 15px;
@@ -410,14 +400,14 @@
 }
 
 .bar { scroll-margin-block-start: 10px; }
-.pager, .pager button, .bottomPager { display: flex; align-items: center; }
+.pager, .pager :is(a,button), .bottomPager { display: flex; align-items: center; }
 .pager { gap: 2px; font: 12px var(--font-mono); margin-right: -8px; }
 .pager b { color: var(--atlas-ink); font-weight: 600; }
 .pager span { white-space: nowrap; color: var(--atlas-muted); }
-.pager button { width: 36px; height: 38px; justify-content: center; color: var(--atlas-ink); }
+.pager :is(a,button) { width: 36px; height: 38px; justify-content: center; color: var(--atlas-ink); }
 .pager button:disabled { opacity: .25; cursor: default; }
 .pager svg { width: 21px; stroke: currentColor; stroke-width: 1.65; fill: none; stroke-linecap: round; stroke-linejoin: round; }
-.pager button:not(:disabled):hover { color: var(--atlas-action); }
+.pager :is(a,button):not(:disabled):hover { color: var(--atlas-action); }
 .bottomPager { display: none; }
 /* A separate inset surface leaves the rules and the text at rest. */
 .frame a.row:focus-visible { outline: none; }
@@ -454,7 +444,7 @@
 @media (max-width: 760px) {
   .bottomPager { justify-content: center; padding-top: 10px; }
   .bottomPager .pager { gap: 10px; margin-right: 0; }
-  .bottomPager button { width: 46px; height: 46px; }
+  .bottomPager :is(a,button) { width: 46px; height: 46px; }
   .bar { flex-wrap: wrap; }
   .bar .options { margin-left: auto; gap: 10px; font-size: 12px; }
   .home .row { --inset: -7px; }

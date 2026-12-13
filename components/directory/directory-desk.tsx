@@ -6,6 +6,7 @@ import { ArrowUpRightIcon, MoonIcon, SearchIcon, SunIcon } from "@/components/ic
 import { englishCategory, englishChip, englishDescription, englishTitle } from "@/lib/directory-english";
 import { FeaturedBanner } from "./featured-banner";
 import { summaryFor } from "@/lib/directory-summary";
+import { categoryHref, compactPageSize, defaultPageSize } from "@/lib/category-pages";
 import { matchDirectory } from "@/lib/directory-filter";
 import type { CategoryRecord, CommandItemRecord, PublicDirectoryLink, SearchDirectoryParams, ThemeMode } from "@/lib/types";
 import { toSafeHref } from "@/lib/url-safety";
@@ -28,6 +29,7 @@ type DeskProps = {
   defaultTheme: ThemeMode;
   initial: SearchDirectoryParams;
   initialIds?: string[];
+  categoryStart?: { page: number; size: number };
   title?: string;
   children: ReactNode;
 };
@@ -89,7 +91,7 @@ function localizeSite(site: PublicDirectoryLink) {
 
 const hints: Record<string, string> = { category: "分类", tag: "标签", collection: "集合", view: "视图" };
 
-export function DirectoryDesk({ categories, catalog, brand, siteTitle = "Nav Atlas", featuredLabel, commandItems, initial, initialIds, defaultTheme, title, children, initialEnglish }: DeskProps) {
+export function DirectoryDesk({ categories, catalog, brand, siteTitle = "Nav Atlas", featuredLabel, commandItems, initial, initialIds, defaultTheme, title, children, initialEnglish, categoryStart }: DeskProps) {
   const [english, setEnglish] = useState(initialEnglish);
   const t = (zh: string, en: string) => english ? en : zh;
   const [zhBrand, enBrand] = brand.split("/").map(text => text.trim());
@@ -124,7 +126,7 @@ export function DirectoryDesk({ categories, catalog, brand, siteTitle = "Nav Atl
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [theme, setTheme] = useState(defaultTheme);
   const [query, setQuery] = useState(initial.q);
-  const [layout, setLayout] = useState<"phone" | "tablet" | "desktop">("phone");
+  const [layout, setLayout] = useState<"phone" | "tablet" | "desktop">(categoryStart ? "tablet" : "phone");
   const focusNext = useRef(false);
   const bar = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -139,7 +141,7 @@ export function DirectoryDesk({ categories, catalog, brand, siteTitle = "Nav Atl
       tablet.removeEventListener("change", update);
     };
   }, []);
-  const [selected, setSelected] = useState(0);
+  const [selected, setSelected] = useState(categoryStart ? (categoryStart.page - 1) * categoryStart.size : 0);
   const term = query.trim();
   const params = useMemo(() => ({ ...initial, q: term }), [initial, term]);
   const { results, facets } = useMemo(() => {
@@ -160,7 +162,9 @@ export function DirectoryDesk({ categories, catalog, brand, siteTitle = "Nav Atl
   const scoped = Boolean(initial.collection || initial.tag || initial.featured !== "all" || initial.status !== "all" || title);
   const home = !initial.category && !scoped && !term;
   const categoryPage = Boolean(section && !scoped && !term);
-  const perPage = categoryPage && layout !== "phone" ? 7 : home && layout === "desktop" ? 9 : 6;
+  const categorySize = categoryStart && categoryStart.page > 1
+    ? categoryStart.size : layout === "phone" ? compactPageSize : defaultPageSize;
+  const perPage = categoryPage ? categorySize : home && layout === "desktop" ? 9 : compactPageSize;
   const page = Math.floor(selected / perPage);
   const pageCount = Math.ceil(rows.length / perPage);
   const offset = page * perPage;
@@ -278,15 +282,27 @@ export function DirectoryDesk({ categories, catalog, brand, siteTitle = "Nav Atl
   const statusNames: Record<string, string> = english
     ? { healthy: "Healthy", warning: "Check needed", unknown: "Unchecked", broken: "Broken" }
     : { healthy: "正常", warning: "待复查", unknown: "未检测", broken: "失效" };
+  function pageControl(delta: number) {
+    const next = page + delta;
+    const disabled = next < 0 || next >= pageCount;
+    const label = delta < 0 ? t("上一页", "Previous page") : t("下一页", "Next page");
+    const arrow = <svg viewBox="0 0 20 20" aria-hidden="true">
+      <path d={delta < 0 ? "m12 5-5 5 5 5" : "m8 5 5 5-5 5"}/>
+    </svg>;
+    if (!disabled && categoryStart && categoryPage && section) {
+      return <Link prefetch={false} href={categoryHref(section.slug, next + 1, perPage)}
+        aria-label={label} rel={delta < 0 ? "prev" : "next"} onNavigate={() => changePage(delta)}>
+        {arrow}
+      </Link>;
+    }
+    return <button type="button" onClick={() => changePage(delta)} disabled={disabled} aria-label={label}>{arrow}</button>;
+  }
+
   const pager = pageCount > 1 && (
     <div role="group" aria-label={t("目录翻页", "Directory pages")} className={styles.pager}>
-      <button type="button" onClick={() => changePage(-1)} disabled={!page} aria-label={t("上一页", "Previous page")}>
-        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 5-5 5 5 5"/></svg>
-      </button>
+      {pageControl(-1)}
       <span aria-live="polite" aria-atomic="true"><b>{String(page + 1).padStart(2, "0")}</b> / {String(pageCount).padStart(2, "0")}</span>
-      <button type="button" onClick={() => changePage(1)} disabled={page + 1 === pageCount} aria-label={t("下一页", "Next page")}>
-        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg>
-      </button>
+      {pageControl(1)}
     </div>
   );
   return (
@@ -409,9 +425,6 @@ export function DirectoryDesk({ categories, catalog, brand, siteTitle = "Nav Atl
           </section>
         </main>
         {!english && home && children}
-        <div className={styles.indexLink}>
-          <Link href="/directory" prefetch={false}>{t("网站索引", "Site index")}</Link>
-        </div>
       </div>
       <CommandPalette open={paletteOpen} items={commands} english={english} theme={theme} onClose={() => setPaletteOpen(false)} onToggleTheme={toggleTheme} />
     </div>

@@ -1,0 +1,33 @@
+.jump { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-bottom: 20px; }
+.jump a { color: var(--studio-accent); font-size: 14px; padding: 6px 0; overflow-wrap: anywhere; }
+.jump a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.group {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) minmax(0, 4fr);
+  gap: 20px;
+  border-top: 1px solid var(--studio-line);
+  padding-block: 20px;
+  scroll-margin-top: 74px;
+}
+.group h2 {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  align-self: start;
+  margin: 6px 0 0;
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+.group svg { flex: none; }
+.group small { color: var(--studio-accent); font: 500 13px var(--font-mono); }
+.sites { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(215px,100%),1fr)); gap: 6px 26px; }
+.row { min-width: 0; display: flex; align-items: center; }
+.edit { min-width: 0; flex: 1; padding: 6px 0; }
+.edit strong { font-size: 16px; font-weight: 620; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.edit span { display: block; margin-top: 4px; color: var(--studio-muted); font-size: 13px; overflow-wrap: anywhere; }
+.open { color: var(--studio-muted); display: grid; place-items: center; width: 42px; height: 42px; }
+.row a:is(:hover, :focus-visible) { color: var(--studio-accent); }
+@media (max-width: 720px) {
+  .group { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .group h2 { margin-top: 0; }
+}

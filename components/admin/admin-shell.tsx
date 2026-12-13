@@ -35,6 +35,7 @@ export function AdminShell({ branding, locale, theme, storageMode, children }: P
     ["/admin/settings", t("外观与搜索", "Site & search"), "palette"]
   ];
   const more = [
+    ["/admin/directory", t("网站索引", "Site index"), "note"],
     ["/admin/import", t("批量导入", "Import"), "book"],
     ["/admin/health", t("检查链接", "Link checks"), "check"],
     ["/admin/metadata", t("网页信息", "Page details"), "note"],

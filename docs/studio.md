@@ -25,7 +25,7 @@ npx prisma db execute --schema prisma/schema.prisma --file prisma/upgrade-link-p
 
 生产环境可设 `NAV_PUBLIC_URL=https://nav.lshinve.top`。未设置时回退到 `NEXTAUTH_URL`。两者都应使用实际对外的 HTTP(S) 来源；本地预览使用自己的回环地址。不要将本地登录文件或预览数据打进部署包。
 
-- `/directory` 输出包含所有公开站点链接的 HTML，按分类展示，无需执行翻页交互。
-- `/sitemap.xml` 只列本站公开且有内容的分类、标签、已发布合集和已发布视图，以及首页和索引。域名来自运行时环境。
+- 全站清单在「更多工具 → 网站索引」(`/admin/directory`)，需要登录。原 `/directory` 链接永久跳转至首页。公开分类使用可直接访问的分页链接。
+- `/sitemap.xml` 只列本站公开且有内容的分类及分页、标签、已发布合集和已发布视图，以及首页。域名来自运行时环境。
 - `/robots.txt` 公布站点地图。后台、接口与站内搜索不参与索引；访问控制依赖原来的登录与权限检查。
 - 发布后检查地址与分享图，再把正式域名的 sitemap 提交到搜索管理平台。

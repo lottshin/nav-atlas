@@ -131,7 +131,7 @@ function parseSavedViewQueryState(formData: FormData): SavedViewQueryState {
 function revalidateAdminSurfaces() {
   revalidatePath("/");
   revalidatePath("/search");
-  revalidatePath("/directory");
+  revalidatePath("/admin/directory");
   revalidatePath("/admin");
   revalidatePath("/admin/links");
   revalidatePath("/admin/metadata");

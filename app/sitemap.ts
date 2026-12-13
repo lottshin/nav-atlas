@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { categoryHref, defaultPageSize } from "@/lib/category-pages";
 import { getHomePageData } from "@/lib/queries";
 import { publicOrigin } from "@/lib/site-meta";
 import { matchDirectory } from "@/lib/directory-filter";
@@ -10,9 +11,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = publicOrigin();
   if (!base) return [];
   const { categories, tags, collections, savedViews, catalog } = await getHomePageData();
-  const paths = new Set(["/", "/directory"]);
+  const paths = new Set(["/"]);
   for (const category of categories) {
-    if (category.links.length) paths.add("/category/" + encodeURIComponent(category.slug));
+    const pages = Math.ceil(category.links.length / defaultPageSize);
+    for (let page = 1; page <= pages; page++) paths.add(categoryHref(category.slug, page));
   }
   for (const tag of tags) {
     if (catalog.some(link => link.tags.some(t => t.id === tag.id))) paths.add("/tag/" + encodeURIComponent(tag.slug));
