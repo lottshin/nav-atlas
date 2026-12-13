@@ -6,7 +6,7 @@ import { AdminShell } from "@/components/admin/admin-shell";
 import { getAdminLocale } from "@/lib/admin-locale-server";
 import { getAdminTheme } from "@/lib/admin-theme-server";
 import { getStorageMode } from "@/lib/env";
-import { getAdminLayoutData } from "@/lib/queries";
+import { getSettings } from "@/lib/repository";
 
 export default async function AdminPanelLayout({ children }: Readonly<{ children: ReactNode }>) {
   const session = await auth();
@@ -17,7 +17,7 @@ export default async function AdminPanelLayout({ children }: Readonly<{ children
 
   const locale = await getAdminLocale();
   const theme = await getAdminTheme();
-  const { settings, stats } = await getAdminLayoutData();
+  const settings = await getSettings();
 
   return (
     <main className="admin-shell">
@@ -25,9 +25,7 @@ export default async function AdminPanelLayout({ children }: Readonly<{ children
         branding={settings.adminBranding}
         locale={locale}
         theme={theme}
-        username={session.user.name ?? "admin"}
         storageMode={getStorageMode()}
-        stats={stats}
       >
         {children}
       </AdminShell>

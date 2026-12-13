@@ -1,165 +1,105 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-
 import { logoutAction } from "@/app/admin/actions";
-import { AdminLocaleSwitcher } from "@/components/admin/admin-locale-switcher";
-import { AdminThemeToggle } from "@/components/admin/admin-theme-toggle";
-import { SubmitButton } from "@/components/admin/submit-button";
-import { ArrowUpRightIcon, CheckIcon, GridIcon, LayersIcon, RocketIcon, ShieldIcon, SparkIcon, TerminalIcon } from "@/components/icons";
+import { AdminLocaleSwitcher } from "./admin-locale-switcher";
+import { AdminThemeToggle } from "./admin-theme-toggle";
+import { SubmitButton } from "./submit-button";
+import { ArrowUpRightIcon, SiteIcon } from "@/components/icons";
 import type { AdminLocale } from "@/lib/admin-locale";
-import type { AdminOverviewStats, StorageMode, ThemeMode } from "@/lib/types";
+import type { StorageMode, ThemeMode } from "@/lib/types";
+import s from "./studio.module.css";
 
-type AdminShellProps = {
+type Props = {
   branding: string;
   locale: AdminLocale;
   theme: ThemeMode;
-  username: string;
   storageMode: StorageMode;
-  stats: AdminOverviewStats;
   children: ReactNode;
 };
 
-function getNavItems(locale: AdminLocale) {
-  const isZh = locale === "zh";
+export function AdminShell({ branding, locale, theme, storageMode, children }: Props) {
+  const path = usePathname();
+  const params = useSearchParams();
+  const [open, setOpen] = useState(false);
+  const t = (zh:string, en:string) => locale === "zh" ? zh : en;
+  const here = path + (params.size ? "?" + params : "");
+  const daily = [
+    ["/admin", t("工作台", "Overview"), "grid"],
+    ["/admin/links", t("网站管理", "Sites"), "compass"],
+    ["/admin/links?featured=true", t("首页精选", "Featured"), "spark"],
+    ["/admin/categories", t("分类", "Categories"), "layers"],
+    ["/admin/settings", t("外观与搜索", "Site & search"), "palette"]
+  ];
+  const more = [
+    ["/admin/import", t("批量导入", "Import"), "book"],
+    ["/admin/health", t("检查链接", "Link checks"), "check"],
+    ["/admin/metadata", t("网页信息", "Page details"), "note"],
+    ...(storageMode === "database" ? [
+      ["/admin/tags", t("标签", "Tags"), "ticket"],
+      ["/admin/collections", t("合集", "Collections"), "layers"],
+      ["/admin/views", t("保存的视图", "Saved views"), "grid"],
+      ["/admin/tasks", t("后台任务", "Jobs"), "terminal"]
+    ] : [])
+  ];
+  const active = path === "/admin/links" && params.get("featured") === "true" ? daily[2][0] : path;
 
-  return [
-    { href: "/admin", label: isZh ? "总览" : "Overview", description: isZh ? "系统摘要" : "System summary", icon: GridIcon },
-    { href: "/admin/links", label: isZh ? "站点" : "Links", description: isZh ? "目录记录" : "Directory records", icon: TerminalIcon },
-    { href: "/admin/categories", label: isZh ? "分类" : "Categories", description: isZh ? "浏览结构" : "Browse structure", icon: LayersIcon },
-    { href: "/admin/tags", label: isZh ? "标签" : "Tags", description: isZh ? "主题标记" : "Topic markers", icon: SparkIcon },
-    { href: "/admin/collections", label: isZh ? "集合" : "Collections", description: isZh ? "策展清单" : "Curated lists", icon: LayersIcon },
-    { href: "/admin/views", label: isZh ? "视图" : "Views", description: isZh ? "保存筛选" : "Saved filters", icon: GridIcon },
-    { href: "/admin/import", label: isZh ? "导入" : "Import", description: isZh ? "导入与导出" : "Intake and export", icon: RocketIcon },
-    { href: "/admin/health", label: isZh ? "健康" : "Health", description: isZh ? "可用性信号" : "Availability signals", icon: CheckIcon },
-    { href: "/admin/metadata", label: isZh ? "元数据" : "Metadata", description: isZh ? "解析结果" : "Resolved content", icon: SparkIcon },
-    { href: "/admin/tasks", label: isZh ? "任务" : "Tasks", description: isZh ? "队列与执行器" : "Queue and runner", icon: SparkIcon },
-    { href: "/admin/settings", label: isZh ? "设置" : "Settings", description: isZh ? "品牌与默认值" : "Brand and defaults", icon: ShieldIcon }
-  ] as const;
-}
-
-export function AdminShell({ branding, locale, theme, username, storageMode, stats, children }: AdminShellProps) {
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const [navOpen, setNavOpen] = useState(false);
-  const isZh = locale === "zh";
-  const navItems = useMemo(() => getNavItems(locale), [locale]);
-  const returnTo = useMemo(() => {
-    const currentPath = pathname ?? "/admin";
-    const query = searchParams.toString();
-    return query ? `${currentPath}?${query}` : currentPath;
-  }, [pathname, searchParams]);
+  useEffect(() => { setOpen(false); }, [here]);
 
   useEffect(() => {
-    setNavOpen(false);
-  }, [pathname]);
+    if (!open) return;
+    function escape(event: KeyboardEvent) { if (event.key === "Escape") setOpen(false); }
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, [open]);
 
-  const statusPills = useMemo(
-    () => [
-      `${isZh ? "存储" : "storage"} ${storageMode.toUpperCase()}`,
-      `${stats.linkCount} ${isZh ? "站点" : "sites"}`,
-      `${stats.categoryCount} ${isZh ? "分类" : "cats"}`
-    ],
-    [isZh, stats.categoryCount, stats.linkCount, storageMode]
-  );
+  function nav([href, label, icon]: string[]) {
+    return <Link key={href} className={s.item} href={href} prefetch={false}
+      aria-current={active === href ? "page" : undefined} onClick={() => setOpen(false)}>
+      <SiteIcon name={icon} width={19} />{label}
+    </Link>;
+  }
 
   return (
-    <div className={`admin-app ${navOpen ? "is-open" : ""} ${isZh ? "is-zh" : "is-en"}`}>
-      <aside className="admin-sidebar">
-        <div className="admin-sidebar-panel">
-          <div className="admin-brand-block">
-            <p className="eyebrow">{isZh ? "后台控制台" : "control room"}</p>
-            <Link href="/admin" className="admin-brand-title">
-              {branding}
-            </Link>
-            <p className="admin-brand-note">
-              {isZh
-                ? "延续前台的黑白纸面语法，但把真正的运营动作收进更轻的后台骨架。"
-                : "Keep the front-end paper aesthetic, but route real operating work through a lighter admin frame."}
-            </p>
-          </div>
-
-          <div className="admin-sidebar-pills">
-            {statusPills.map((pill) => (
-              <span key={pill}>{pill}</span>
-            ))}
-          </div>
-
-          <nav className="admin-nav" aria-label={isZh ? "后台分区" : "Admin sections"}>
-            {navItems.map((item) => {
-              const isActive = item.href === "/admin" ? pathname === item.href : pathname?.startsWith(item.href);
-              const Icon = item.icon;
-
-              return (
-                <Link key={item.href} href={item.href} className={`admin-nav-link ${isActive ? "is-active" : ""}`}>
-                  <Icon className="admin-nav-icon" />
-                  <span className="admin-nav-copy">
-                    <span className="admin-nav-label">{item.label}</span>
-                    <span className="admin-nav-kicker">{item.description}</span>
-                  </span>
-                  <ArrowUpRightIcon className="admin-nav-arrow" />
-                </Link>
-              );
-            })}
-          </nav>
-
-          <div className="admin-sidebar-footer">
-            <p className="admin-sidebar-note">
-              {isZh
-                ? `当前操作员：${username || "admin"}。所有改动会立即影响公开目录。`
-                : `Current operator: ${username || "admin"}. All changes affect the public directory immediately.`}
-            </p>
-            <Link href="/" className="admin-utility-link">
-              {isZh ? "查看前台" : "View front-end"}
-              <ArrowUpRightIcon className="admin-utility-icon" />
-            </Link>
-          </div>
+    <div className={s.studio} lang={locale === "zh" ? "zh-CN" : "en"}>
+      <header className={s.top}>
+        <button type="button" className={s.menu} aria-controls="studio-menu" aria-expanded={open}
+          onClick={() => setOpen(!open)} aria-label={t("导航菜单", "Navigation")}>
+          <svg width="22" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+        </button>
+        <Link className={s.brand} href="/admin">
+          <svg viewBox="0 0 38 32" width="31" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round">
+            <path d="M2 7 13 2 25 7 36 2V25L25 30 13 25 2 30Z M13 2V25M25 7V30" />
+            <path d="M5 15 10 12M16 12 22 15M28 15 33 12" strokeWidth="4" />
+          </svg>
+          <span>{branding}</span>
+        </Link>
+        <div className={s.tools}>
+          <AdminThemeToggle initialTheme={theme} locale={locale} compact />
+          <AdminLocaleSwitcher locale={locale} returnTo={here} compact />
+          <Link href="/" target="_blank" rel="noopener" className={s.visit} aria-label={t("查看网站", "View site")}>
+            <span>{t("查看网站", "View site")}</span><ArrowUpRightIcon width={18}/>
+          </Link>
         </div>
-      </aside>
-
-      <div className="admin-frame">
-        <header className="admin-topbar">
-          <button
-            type="button"
-            className="admin-mobile-toggle"
-            onClick={() => setNavOpen((current) => !current)}
-            aria-expanded={navOpen}
-            aria-label={navOpen ? (isZh ? "关闭后台导航" : "Close admin navigation") : isZh ? "打开后台导航" : "Open admin navigation"}
-          >
-            {navOpen ? (isZh ? "关闭" : "CLOSE") : isZh ? "菜单" : "MENU"}
-          </button>
-
-          <div className="admin-topbar-copy">
-            <p className="section-kicker">{isZh ? "目录运营" : "directory operations"}</p>
-            <h1 className="admin-topbar-title">{branding}</h1>
-            <p className="admin-topbar-note">
-              {isZh ? "后台继续沿用黑白纸面逻辑，但把结构、任务和维护动作组织成更稳定的工作流。" : "The admin keeps the same monochrome paper logic as the public site, but adds real operational structure."}
-            </p>
-          </div>
-
-          <div className="admin-topbar-actions">
-            <AdminThemeToggle initialTheme={theme} locale={locale} compact />
-            <AdminLocaleSwitcher locale={locale} returnTo={returnTo} compact />
-            <Link href="/" className="secondary-button">
-              {isZh ? "查看前台" : "View front-end"}
-            </Link>
-            <form action={logoutAction}>
-              <SubmitButton className="secondary-button" pendingLabel={isZh ? "退出中..." : "Signing out..."}>
-                {isZh ? "退出登录" : "Sign out"}
-              </SubmitButton>
-            </form>
-          </div>
-        </header>
-
-        <div className="admin-view">{children}</div>
-      </div>
-
-      {navOpen ? (
-        <button type="button" className="admin-backdrop" onClick={() => setNavOpen(false)} aria-label={isZh ? "关闭导航" : "Close navigation"} />
-      ) : null}
+      </header>
+      {open && <button type="button" className={s.veil} onClick={() => setOpen(false)} aria-label={t("关闭菜单","Close menu")}/>}
+      <nav id="studio-menu" data-open={open} className={s.side} aria-label={t("后台导航", "Admin")}>
+        {daily.map(nav)}
+        <details key={active} open={more.some(([href]) => active === href)}>
+          <summary>{t("更多工具", "More tools")}</summary>
+          {more.map(nav)}
+          <a href="/api/admin/export" download className={s.item}>
+            <SiteIcon name="code" width={19} />{t("导出备份", "Export data")}
+          </a>
+        </details>
+        <form action={logoutAction}>
+          <SubmitButton className={s.logout} pendingLabel={t("退出中…", "Signing out…")}>{t("退出登录", "Sign out")}</SubmitButton>
+        </form>
+      </nav>
+      <div className={s.body}>{children}</div>
     </div>
   );
 }

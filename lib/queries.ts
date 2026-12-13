@@ -135,13 +135,11 @@ async function filterAdminLinks(links: AdminLinkRow[], params: AdminLinksQuerySt
   }
 
   const filtered = links.filter((link) => {
-    if (keywordMatchedIds && !keywordMatchedIds.has(link.id)) {
-      return false;
-    }
-
-    if (!keywordMatchedIds && keyword) {
+    if (keyword && !keywordMatchedIds?.has(link.id)) {
       const searchText = [
         link.title,
+        link.titleEn,
+        link.descriptionEn,
         link.description,
         link.url,
         link.categoryName,
@@ -430,33 +428,16 @@ async function buildAugmentedOverviewStats() {
   };
 }
 
-export async function getAdminLayoutData() {
-  const [settings, stats] = await Promise.all([getSettings(), buildAugmentedOverviewStats()]);
-
-  return {
-    settings,
-    stats
-  };
-}
-
 export async function getAdminOverviewPageData() {
-  const [categories, settings, stats, store, taskSummary] = await Promise.all([
-    getGroupedCategories(),
-    getSettings(),
-    buildAugmentedOverviewStats(),
-    getStore(),
-    getJobSummary()
-  ]);
-  const links = flattenAdminLinks(categories, buildCatalogMap(await getPublicDirectoryCatalog()));
-
+  const store = await getStore();
+  const names = new Map(store.categories.map(category => [category.id, category.name]));
+  const links = store.links.map(link => ({ ...link, categoryName: names.get(link.categoryId) ?? "" }));
   return {
-    categories,
-    settings,
-    stats,
-    taskSummary,
-    featuredLinks: links.filter((link) => link.featured).sort((a, b) => a.sortOrder - b.sortOrder).slice(0, 6),
-    recentLinks: sortByRecent(links).slice(0, 6),
-    recentImportBatches: [...store.importBatches].sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt)).slice(0, 4)
+    categories: store.categories,
+    linkCount: links.length,
+    brokenCount: links.filter(link => link.status === "broken").length,
+    featuredLinks: links.filter(link => link.featured).sort((a, b) => a.sortOrder - b.sortOrder),
+    recentLinks: sortByRecent(links).slice(0, 6)
   };
 }
 
@@ -542,15 +523,6 @@ export async function getAdminViewsPageData() {
     categories,
     tags,
     collections
-  };
-}
-
-export async function getAdminSettingsPageData() {
-  const [settings, stats] = await Promise.all([getSettings(), buildAugmentedOverviewStats()]);
-
-  return {
-    settings,
-    stats
   };
 }
 

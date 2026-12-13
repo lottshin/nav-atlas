@@ -1,46 +1,32 @@
 import { redirect } from "next/navigation";
-
+import Link from "next/link";
 import { auth } from "@/auth";
 import { AdminLocaleSwitcher } from "@/components/admin/admin-locale-switcher";
 import { AdminThemeToggle } from "@/components/admin/admin-theme-toggle";
 import { LoginForm } from "@/components/admin/login-form";
-import { SketchEmblem } from "@/components/directory/sketch-emblem";
+import { CatPlane } from "@/components/directory/CatPlane";
 import { getAdminLocale } from "@/lib/admin-locale-server";
 import { getAdminTheme } from "@/lib/admin-theme-server";
+import s from "@/components/admin/studio.module.css";
 
 export default async function AdminLoginPage() {
   const session = await auth();
-
-  if (session?.user) {
-    redirect("/admin");
-  }
-
-  const locale = await getAdminLocale();
-  const theme = await getAdminTheme();
-  const isZh = locale === "zh";
-
+  if (session?.user) redirect("/admin");
+  const [locale, theme] = await Promise.all([getAdminLocale(), getAdminTheme()]);
+  const zh = locale === "zh";
   return (
-    <main className="auth-shell">
-      <div className="auth-card">
-        <div className="auth-art">
-          <SketchEmblem />
-        </div>
-        <div className="auth-copy">
-          <div className="admin-auth-topline">
-            <p className="eyebrow">{isZh ? "管理员入口" : "admin access"}</p>
-            <div className="admin-auth-actions">
-              <AdminThemeToggle initialTheme={theme} locale={locale} compact />
-              <AdminLocaleSwitcher locale={locale} returnTo="/admin/login" compact />
-            </div>
+    <main className={s.studio + " " + s.signin} lang={zh ? "zh-CN" : "en"}>
+      <div className={s.login}>
+        <div className={s.cover}><strong>Nav Atlas</strong><CatPlane /></div>
+        <div className={s.credentials}>
+          <div className={s.tools}>
+            <AdminThemeToggle initialTheme={theme} locale={locale} compact />
+            <AdminLocaleSwitcher locale={locale} returnTo="/admin/login" compact />
           </div>
-          <h1 className="auth-title">{isZh ? "后台控制台" : "CONTROL ROOM."}</h1>
-          <p className="auth-subtitle">
-            {isZh
-              ? "使用管理员账号与密码进入目录后台，维护分类、站点、任务和元数据。"
-              : "Use the administrator account and password to enter the directory control room and maintain categories, links, jobs, and metadata."}
-          </p>
+          <h1>{zh ? "登录工作台" : "Editor sign-in"}</h1>
+          <LoginForm locale={locale} />
+          <Link href="/">←　{zh ? "返回导航站" : "Back to Nav Atlas"}</Link>
         </div>
-        <LoginForm locale={locale} />
       </div>
     </main>
   );

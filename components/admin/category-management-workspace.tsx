@@ -1,359 +1,250 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-
-import { removeCategoryAction, saveCategoryAction } from "@/app/admin/actions";
-import { SubmitButton } from "@/components/admin/submit-button";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useActionState, useCallback, useEffect, useRef, useState } from "react";
+import {
+  removeCategoryFeedbackAction,
+  saveCategoryFeedbackAction,
+  type CategoryActionState
+} from "@/app/admin/actions";
 import { SiteIcon } from "@/components/icons";
 import type { AdminLocale } from "@/lib/admin-locale";
-import { CATEGORY_ICON_OPTIONS, resolveCategoryIcon } from "@/lib/category-icons";
+import { CATEGORY_ICON_OPTIONS, resolveCategoryIcon, type CategoryIconName } from "@/lib/category-icons";
 import type { CategoryWithLinks } from "@/lib/types";
 import { slugify } from "@/lib/utils";
+import studio from "./studio.module.css";
+import css from "./categories.module.css";
 
-type CategoryManagementWorkspaceProps = {
-  categories: CategoryWithLinks[];
+type Props = { categories: CategoryWithLinks[]; locale: AdminLocale };
+type EditorProps = {
+  category: CategoryWithLinks | null;
   locale: AdminLocale;
+  nextOrder: number;
+  onClose: (feedback?: CategoryActionState) => void;
 };
 
-type CategoryEditorState = {
-  id: string | null;
-  name: string;
-  slug: string;
-  description: string;
-  icon: string;
-  sortOrder: number;
+const icons: Record<CategoryIconName, string> = {
+  search: "搜索", spark: "星光", palette: "调色盘", film: "影片", terminal: "终端",
+  check: "勾选", grid: "网格", layers: "图层", ticket: "票券", clapper: "场记板",
+  code: "代码", book: "书页", rocket: "火箭", note: "便签", compass: "指南针"
 };
 
-const COPY = {
-  sectionKicker: { zh: "\u5206\u7c7b", en: "Categories" },
-  sectionTitle: { zh: "\u5206\u7c7b\u4e0e\u5bfc\u822a\u56fe\u6807", en: "Categories and rail icons" },
-  sectionNote: {
-    zh: "\u5de6\u4fa7\u5bfc\u822a\u680f\u4f1a\u4f18\u5148\u8bfb\u53d6\u8fd9\u91cc\u914d\u7f6e\u7684\u56fe\u6807\u3002\u4f60\u53ef\u4ee5\u4fdd\u6301\u5206\u7c7b\u7ed3\u6784\u4e0d\u53d8\uff0c\u53ea\u66ff\u6362\u66f4\u5408\u9002\u7684\u5165\u53e3\u56fe\u5f62\u3002",
-    en: "The left rail now reads icon choices from this editor first, so you can tune category symbols without changing the category structure."
-  },
-  categoryCount: { zh: "\u4e2a\u5206\u7c7b", en: "categories" },
-  linkCount: { zh: "\u4e2a\u7ad9\u70b9", en: "links" },
-  createButton: { zh: "\u65b0\u589e\u5206\u7c7b", en: "New category" },
-  emptyState: {
-    zh: "\u8fd8\u6ca1\u6709\u5206\u7c7b\u3002\u5148\u521b\u5efa\u4e00\u4e2a\u5206\u7c7b\uff0c\u518d\u7ed9\u5b83\u914d\u7f6e\u5bfc\u822a\u56fe\u6807\u3002",
-    en: "No categories yet. Create one first, then assign a rail icon."
-  },
-  editKicker: { zh: "\u7f16\u8f91\u5206\u7c7b", en: "Edit category" },
-  createKicker: { zh: "\u521b\u5efa\u5206\u7c7b", en: "Create category" },
-  untitled: { zh: "\u672a\u547d\u540d\u5206\u7c7b", en: "Untitled category" },
-  close: { zh: "\u5173\u95ed", en: "Close" },
-  closeAria: { zh: "\u5173\u95ed\u5206\u7c7b\u7f16\u8f91\u5668", en: "Close category editor" },
-  name: { zh: "\u540d\u79f0", en: "Name" },
-  slug: { zh: "\u94fe\u8def\u540d", en: "Slug" },
-  slugHint: {
-    zh: "\u663e\u793a\u540d\u79f0\u548c\u94fe\u8def\u540d\u5206\u5f00\u8bbe\u7f6e\u3002\u7559\u7a7a\u65f6\u4f1a\u6839\u636e\u540d\u79f0\u81ea\u52a8\u751f\u6210\u3002",
-    en: "Display name and route slug are independent. Leave blank to generate from the name."
-  },
-  sortOrder: { zh: "\u6392\u5e8f", en: "Sort order" },
-  description: { zh: "\u63cf\u8ff0", en: "Description" },
-  icon: { zh: "\u5bfc\u822a\u56fe\u6807", en: "Rail icon" },
-  previewKicker: { zh: "\u5de6\u4fa7\u5bfc\u822a\u9884\u89c8", en: "Left rail preview" },
-  previewTitle: { zh: "\u56fe\u6807\u4e0e\u6807\u9898\u4f1a\u8fd9\u6837\u663e\u793a", en: "This is how the rail item will read" },
-  previewNote: {
-    zh: "\u540d\u79f0\u53ea\u5f71\u54cd\u663e\u793a\uff0c\u94fe\u8def\u540d\u5355\u72ec\u4fdd\u5b58\u3002\u7559\u7a7a\u65f6\u624d\u4f1a\u6839\u636e\u540d\u79f0\u81ea\u52a8\u751f\u6210\uff1b\u56fe\u6807\u4f1a\u76f4\u63a5\u8ddf\u968f\u8fd9\u91cc\u7684\u9009\u62e9\u3002",
-    en: "The name only affects display. The slug is stored independently and only auto-generates when left blank."
-  },
-  previewNameFallback: { zh: "\u5206\u7c7b\u6807\u9898", en: "Category title" },
-  previewSlugFallback: { zh: "\u81ea\u52a8\u751f\u6210", en: "Auto-generated" },
-  previewCollapsed: { zh: "\u9ed8\u8ba4\u6536\u8d77", en: "Default collapsed" },
-  previewExpanded: { zh: "\u5c55\u5f00\u540e", en: "Expanded rail" },
-  previewCount: { zh: "\u9879", en: "items" },
-  save: { zh: "\u4fdd\u5b58\u5206\u7c7b", en: "Save category" },
-  saving: { zh: "\u4fdd\u5b58\u4e2d...", en: "Saving category..." },
-  cancel: { zh: "\u53d6\u6d88", en: "Cancel" },
-  remove: { zh: "\u5220\u9664\u5206\u7c7b", en: "Delete category" },
-  removing: { zh: "\u5220\u9664\u4e2d...", en: "Deleting category..." }
-} as const;
+const newSite = (id: string) => "/admin/links?new=1&category=" + encodeURIComponent(id);
+const initial: CategoryActionState = { status: "idle", message: "" };
 
-const ICON_LABELS: Record<string, { zh: string; en: string }> = {
-  search: { zh: "\u641c\u7d22", en: "Search" },
-  spark: { zh: "\u706b\u82b1", en: "Spark" },
-  palette: { zh: "\u8c03\u8272\u76d8", en: "Palette" },
-  film: { zh: "\u5f71\u7247", en: "Film" },
-  terminal: { zh: "\u7ec8\u7aef", en: "Terminal" },
-  check: { zh: "\u52fe\u9009", en: "Check" },
-  grid: { zh: "\u7f51\u683c", en: "Grid" },
-  layers: { zh: "\u5c42\u7ea7", en: "Layers" },
-  ticket: { zh: "\u7968\u5238", en: "Ticket" },
-  clapper: { zh: "\u573a\u8bb0\u677f", en: "Clapper" },
-  code: { zh: "\u4ee3\u7801", en: "Code" },
-  book: { zh: "\u4e66\u9875", en: "Book" },
-  rocket: { zh: "\u706b\u7bad", en: "Rocket" },
-  note: { zh: "\u4fbf\u7b7e", en: "Note" },
-  compass: { zh: "\u7f57\u76d8", en: "Compass" }
-};
-
-function getCopy(locale: AdminLocale, key: keyof typeof COPY) {
-  return COPY[key][locale];
-}
-
-function createEmptyEditor(nextSortOrder: number): CategoryEditorState {
-  return {
-    id: null,
-    name: "",
-    slug: "",
-    description: "",
-    icon: "grid",
-    sortOrder: nextSortOrder
+function CategoryEditor({ category, locale, nextOrder, onClose }: EditorProps) {
+  const t = (zh: string, en: string) => locale === "zh" ? zh : en;
+  const dialog = useRef<HTMLDialogElement>(null);
+  const error = useRef<HTMLParagraphElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
+  const [confirm, setConfirm] = useState<"remove" | "discard" | null>(null);
+  const original = {
+    name: category?.name ?? "",
+    description: category?.description ?? "",
+    slug: category?.slug ?? "",
+    icon: resolveCategoryIcon(category?.icon, category?.slug),
+    sortOrder: String(category?.sortOrder ?? nextOrder)
   };
-}
-
-function createEditorState(category: CategoryWithLinks): CategoryEditorState {
-  return {
-    id: category.id,
-    name: category.name,
-    slug: category.slug,
-    description: category.description,
-    icon: resolveCategoryIcon(category.icon, category.slug),
-    sortOrder: category.sortOrder
-  };
-}
-
-export function CategoryManagementWorkspace({ categories, locale }: CategoryManagementWorkspaceProps) {
-  const [editor, setEditor] = useState<CategoryEditorState | null>(null);
-  const totalLinkCount = useMemo(() => categories.reduce((sum, category) => sum + category.links.length, 0), [categories]);
-  const nextSortOrder = categories.length ? Math.max(...categories.map((category) => category.sortOrder)) + 1 : 1;
-  const previewSlug = editor ? slugify(editor.slug || editor.name) : "";
-  const previewIcon = resolveCategoryIcon(editor?.icon, previewSlug || undefined);
-  const previewName = editor?.name || getCopy(locale, "previewNameFallback");
-  const previewCount = editor?.id ? categories.find((category) => category.id === editor.id)?.links.length ?? 0 : 0;
+  const [draft, setDraft] = useState(original);
+  const changed = (Object.keys(draft) as Array<keyof typeof draft>).some(key => draft[key] !== original[key]);
+  const slug = slugify(draft.slug.trim()) || category?.slug || slugify(draft.name);
+  const hasSites = Boolean(category?.links.length);
+  const [result, submit, pending] = useActionState(async (previous: CategoryActionState, data: FormData) => {
+    const deleting = data.get("intent") === "remove";
+    if (!deleting && !draft.name.trim()) {
+      return { status: "error", message: t("请填写分类名称。", "Enter a category name.") } as const;
+    }
+    try {
+      const action = deleting ? removeCategoryFeedbackAction : saveCategoryFeedbackAction;
+      const feedback = await action(previous, data);
+      return deleting ? { ...feedback, id: undefined } : feedback;
+    } catch {
+      return { status: "error", message: t("未收到保存结果。请检查网络后再试。", "No response. Check your connection and try again.") } as const;
+    }
+  }, initial);
 
   useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setEditor(null);
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    const node = dialog.current!;
+    node.showModal();
+    node.querySelector<HTMLInputElement>("input[name=name]")?.focus();
+    return () => node.close();
   }, []);
+
+  useEffect(() => {
+    if (result.status === "success") onClose(result);
+    if (result.status === "error") error.current?.focus();
+  }, [result, onClose]);
+
+  useEffect(() => {
+    if (confirm) cancel.current?.focus();
+  }, [confirm]);
+
+  function requestClose() {
+    if (pending) return;
+    if (confirm) setConfirm(null);
+    else if (changed) setConfirm("discard");
+    else onClose();
+  }
+
+  return (
+    <dialog ref={dialog} className={css.editor} aria-labelledby="category-heading"
+      onCancel={event => { event.preventDefault(); requestClose(); }}>
+      <form action={submit} aria-busy={pending}>
+        <input type="hidden" name="id" value={category?.id ?? ""} />
+        <input type="hidden" name="locale" value={locale} />
+        <header>
+          <h2 id="category-heading">{category ? t("编辑分类", "Edit category") : t("新增分类", "New category")}</h2>
+          <button type="button" aria-label={t("关闭", "Close")} onClick={requestClose} disabled={pending}>×</button>
+        </header>
+        <div className={css.body}>
+          <fieldset disabled={pending || !!confirm} hidden={!!confirm}>
+            <label className={css.field}>
+              <span>{t("分类名称", "Category name")}</span>
+              <input name="name" required value={draft.name} onChange={event => setDraft({ ...draft, name: event.target.value })}
+                autoComplete="off" placeholder={t("例如，设计灵感", "e.g. Design inspiration")} />
+            </label>
+            <label className={css.field}>
+              <span>{t("说明", "Description")} <small>{t("选填", "Optional")}</small></span>
+              <textarea name="description" rows={2} value={draft.description}
+                placeholder={t("这个分类收录了哪些网站？", "What can people find here?")}
+                onChange={event => setDraft({ ...draft, description: event.target.value })} />
+            </label>
+            <details className={css.options}>
+              <summary>{t("高级设置", "Advanced settings")} <small>{t("排序、网址、图标", "Order, address, icon")}</small></summary>
+              <label className={css.field}>
+                <span>{t("显示顺序", "Display order")} <small>{t("数字越小，位置越靠前", "Lower numbers appear first")}</small></span>
+                <input name="sortOrder" value={draft.sortOrder} type="number" step={1} onChange={event => setDraft({ ...draft, sortOrder: event.target.value })} />
+              </label>
+              <label className={css.field}>
+                <span>{t("自定义网址", "Custom address")}</span>
+                <input name="slug" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={draft.slug}
+                  placeholder={category?.slug || t("根据名称自动生成", "Generated from the name")}
+                  onChange={event => setDraft({ ...draft, slug: event.target.value })} />
+                <small>/category/{slug || "…"}</small>
+                {category && slug !== category.slug && <small className={css.danger}>
+                  {t("修改后，原来的分类链接将失效。", "Changing the address will break existing links to this category.")}
+                </small>}
+              </label>
+              <div className={css.field}>
+                <span>{t("分类图标", "Category icon")}</span>
+                <div className={css.icons} role="radiogroup" aria-label={t("分类图标", "Category icon")}>
+                  {CATEGORY_ICON_OPTIONS.map(icon => (
+                    <label key={icon} title={t(icons[icon], icon)}>
+                      <input type="radio" name="icon" value={icon} aria-label={t(icons[icon], icon)}
+                        checked={draft.icon === icon} onChange={() => setDraft({ ...draft, icon })} />
+                      <SiteIcon name={icon} width={19} height={19} />
+                    </label>
+                  ))}
+                </div>
+              </div>
+            </details>
+            {category && hasSites && <p className={css.note}>
+              {t("如需删除，请先移走该分类中的站点。", "Move the sites out of this category before deleting it.")}{" "}
+              <Link href={"/admin/links?category=" + encodeURIComponent(category.id)}>{t("管理站点", "Manage sites")}</Link>
+            </p>}
+          </fieldset>
+          {confirm && <p className={css.question}>
+            {confirm === "remove"
+              ? t("确定删除空分类「" + category?.name + "」？删除后无法恢复。", "Permanently delete the empty category “" + category?.name + "”?")
+              : t("放弃尚未保存的修改？", "Discard your unsaved changes?")}
+          </p>}
+        </div>
+        {result.status === "error" && !pending && <p tabIndex={-1} role="alert" className={css.error} ref={error}>{result.message}</p>}
+        <footer>
+          {confirm ? <>
+            <button type="button" ref={cancel} disabled={pending} onClick={() => setConfirm(null)} className={studio.secondary}>{t("返回编辑", "Keep editing")}</button>
+            {confirm === "remove"
+              ? <button type="submit" name="intent" value="remove" disabled={pending} className={css.delete}>
+                  {pending ? t("删除中…", "Deleting…") : t("确认删除", "Delete category")}
+                </button>
+              : <button type="button" className={css.delete} onClick={() => onClose()}>{t("放弃修改", "Discard")}</button>}
+          </> : <>
+            {category && !hasSites && <button key="delete" type="button" className={css.remove} disabled={pending}
+              onClick={() => setConfirm("remove")}>{t("删除分类", "Delete")}</button>}
+            <button type="button" className={studio.secondary} disabled={pending} onClick={requestClose}>{t("取消", "Cancel")}</button>
+            <button type="submit" name="intent" value="save" disabled={pending} className={studio.primary}>
+              {pending ? t("保存中…", "Saving…") : t("保存分类", "Save category")}
+            </button>
+          </>}
+        </footer>
+      </form>
+    </dialog>
+  );
+}
+
+export function CategoryManagementWorkspace({ categories, locale }: Props) {
+  const t = (zh: string, en: string) => locale === "zh" ? zh : en;
+  const router = useRouter();
+  const params = useSearchParams();
+  const create = params.get("new") === "1";
+  const [editor, setEditor] = useState<CategoryWithLinks | "new" | null>(create ? "new" : null);
+  const [notice, setNotice] = useState<CategoryActionState | null>(null);
+  const nextOrder = categories.reduce((max, category) => Math.max(max, category.sortOrder), 0) + 1;
+  const total = categories.reduce((count, category) => count + category.links.length, 0);
+
+  useEffect(() => {
+    if (create) setEditor("new");
+  }, [create]);
+
+  const close = useCallback((feedback?: CategoryActionState) => {
+    setEditor(null);
+    if (feedback) setNotice(feedback);
+    if (create) {
+      const clean = new URLSearchParams(params.toString());
+      clean.delete("new");
+      router.replace("/admin/categories" + (clean.size ? "?" + clean : ""), { scroll: false });
+    } else if (feedback) router.refresh();
+  }, [router, create, params]);
+
+  function edit(category: CategoryWithLinks | "new") {
+    setNotice(null);
+    setEditor(category);
+  }
 
   return (
     <>
-      <div className="admin-view-stack">
-        <section className="admin-page-header">
-          <div className="admin-page-copy">
-            <p className="section-kicker">{getCopy(locale, "sectionKicker")}</p>
-            <h2 className="admin-page-title">{getCopy(locale, "sectionTitle")}</h2>
-            <p className="admin-page-note">{getCopy(locale, "sectionNote")}</p>
-          </div>
-          <div className="admin-header-meta">
-            <span className="admin-data-chip">
-              {categories.length} {getCopy(locale, "categoryCount")}
-            </span>
-            <span className="admin-data-chip">
-              {totalLinkCount} {getCopy(locale, "linkCount")}
-            </span>
-            <button type="button" className="primary-button" onClick={() => setEditor(createEmptyEditor(nextSortOrder))}>
-              {getCopy(locale, "createButton")}
-            </button>
-          </div>
-        </section>
-
-        <article className="admin-card">
-          <div className="admin-stack-list">
-            {categories.length ? (
-              categories.map((category) => {
-                const iconName = resolveCategoryIcon(category.icon, category.slug);
-                const iconLabel = ICON_LABELS[iconName]?.[locale] ?? iconName;
-
-                return (
-                  <button
-                    key={category.id}
-                    type="button"
-                    className="admin-stack-item admin-stack-item--button"
-                    onClick={() => setEditor(createEditorState(category))}
-                  >
-                    <div className="admin-stack-topline">
-                      <div className="admin-stack-titleline">
-                        <span className="admin-listing-icon" aria-hidden="true">
-                          <SiteIcon name={iconName} width={18} height={18} />
-                        </span>
-                        <span className="admin-stack-title">{category.name}</span>
-                      </div>
-                      <span className="admin-record-count">
-                        {category.links.length} {getCopy(locale, "linkCount")}
-                      </span>
-                    </div>
-                    <div className="admin-stack-subline">
-                      <span>{category.slug}</span>
-                      <span>{iconLabel}</span>
-                    </div>
-                    {category.description ? <p className="admin-card-note">{category.description}</p> : null}
-                  </button>
-                );
-              })
-            ) : (
-              <div className="admin-empty">{getCopy(locale, "emptyState")}</div>
-            )}
-          </div>
-        </article>
+      <div className={studio.head}>
+        <div>
+          <h1>{t("分类", "Categories")}</h1>
+          <p>{t(`${categories.length} 个分类，共 ${total} 个站点`, `${categories.length} categories · ${total} sites`)}</p>
+        </div>
+        <button type="button" className={studio.primary} onClick={() => edit("new")}>＋ {t("新增分类", "New category")}</button>
       </div>
 
-      {editor ? (
-        <>
-          <button
-            type="button"
-            className="admin-drawer-backdrop"
-            onClick={() => setEditor(null)}
-            aria-label={getCopy(locale, "closeAria")}
-          />
-          <aside className="admin-drawer">
-            <div className="admin-card admin-drawer-card">
-              <div className="admin-card-header">
-                <div className="admin-card-copy">
-                  <p className="section-kicker">{editor.id ? getCopy(locale, "editKicker") : getCopy(locale, "createKicker")}</p>
-                  <h3 className="admin-card-title">{editor.name || getCopy(locale, "untitled")}</h3>
-                </div>
-                <button type="button" className="secondary-button" onClick={() => setEditor(null)}>
-                  {getCopy(locale, "close")}
-                </button>
-              </div>
+      {notice && <div role="status" className={css.notice}>
+        {notice.message}
+        {notice.id && <Link href={newSite(notice.id)}>{t("添加站点", "Add site")} →</Link>}
+      </div>}
 
-              <form
-                action={saveCategoryAction}
-                className="admin-form-grid"
-                onSubmit={() => {
-                  setEditor(null);
-                }}
-              >
-                {editor.id ? <input type="hidden" name="id" value={editor.id} /> : null}
+      {categories.length ? (
+        <ul className={css.list}>
+          {categories.map(category => (
+            <li key={category.id} className={css.row}>
+              <button type="button" className={css.edit} onClick={() => edit(category)}
+                aria-label={t("编辑分类：" + category.name, "Edit category: " + category.name)}>
+                <span className={css.icon}><SiteIcon name={resolveCategoryIcon(category.icon, category.slug)} width={21} height={21} /></span>
+                <span className={css.label}>
+                  <strong>{category.name}</strong>
+                  <span>{category.description || "/category/" + category.slug}</span>
+                </span>
+                <span className={css.count}>
+                  {category.links.length} {t("个站点", category.links.length === 1 ? "site" : "sites")}
+                </span>
+                <span className={css.pencil}>{t("编辑", "Edit")}</span>
+              </button>
+              <Link href={newSite(category.id)} aria-label={t("添加站点到" + category.name, "Add a site to " + category.name)}>
+                ＋ {t("添加站点", "Add site")}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className={css.empty}>{t("还没有分类。先创建一个，再添加站点。", "Create your first category to start adding sites.")}</p>
+      )}
 
-                <label className="field-stack">
-                  <span className="field-label">{getCopy(locale, "name")}</span>
-                  <input
-                    name="name"
-                    className="field-input"
-                    value={editor.name}
-                    onChange={(event) => setEditor((current) => (current ? { ...current, name: event.target.value } : current))}
-                    required
-                  />
-                </label>
-
-                <label className="field-stack">
-                  <span className="field-label">{getCopy(locale, "slug")}</span>
-                  <input
-                    name="slug"
-                    className="field-input"
-                    value={editor.slug}
-                    onChange={(event) => setEditor((current) => (current ? { ...current, slug: event.target.value } : current))}
-                    placeholder={getCopy(locale, "previewSlugFallback")}
-                    spellCheck={false}
-                    autoCapitalize="off"
-                    autoCorrect="off"
-                  />
-                </label>
-
-                <p className="admin-form-note admin-form-span">{getCopy(locale, "slugHint")}</p>
-
-                <label className="field-stack">
-                  <span className="field-label">{getCopy(locale, "sortOrder")}</span>
-                  <input
-                    name="sortOrder"
-                    type="number"
-                    className="field-input"
-                    value={editor.sortOrder}
-                    onChange={(event) =>
-                      setEditor((current) => (current ? { ...current, sortOrder: Number(event.target.value) || 0 } : current))
-                    }
-                  />
-                </label>
-
-                <label className="field-stack admin-form-span">
-                  <span className="field-label">{getCopy(locale, "description")}</span>
-                  <textarea
-                    name="description"
-                    className="field-input field-textarea"
-                    rows={3}
-                    value={editor.description}
-                    onChange={(event) => setEditor((current) => (current ? { ...current, description: event.target.value } : current))}
-                    required
-                  />
-                </label>
-
-                <label className="field-stack admin-form-span">
-                  <span className="field-label">{getCopy(locale, "icon")}</span>
-                  <div className="admin-icon-select">
-                    <span className="admin-icon-select-preview" aria-hidden="true">
-                      <SiteIcon name={previewIcon} width={18} height={18} />
-                    </span>
-                    <select
-                      name="icon"
-                      className="field-input"
-                      value={editor.icon}
-                      onChange={(event) => setEditor((current) => (current ? { ...current, icon: event.target.value } : current))}
-                    >
-                      {CATEGORY_ICON_OPTIONS.map((option) => (
-                        <option key={option} value={option}>
-                          {ICON_LABELS[option]?.[locale] ?? option}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </label>
-
-                <div className="admin-card admin-card--muted admin-form-span">
-                  <div className="admin-card-copy">
-                    <p className="section-kicker">{getCopy(locale, "previewKicker")}</p>
-                    <h4 className="admin-card-title">{getCopy(locale, "previewTitle")}</h4>
-                    <p className="admin-card-note">{getCopy(locale, "previewNote")}</p>
-                  </div>
-                  <div className="admin-rail-preview">
-                    <div className="admin-rail-preview-row">
-                      <span className="admin-rail-preview-state">{getCopy(locale, "previewCollapsed")}</span>
-                      <div className="admin-rail-preview-item is-collapsed" aria-hidden="true">
-                        <SiteIcon name={previewIcon} width={18} height={18} />
-                      </div>
-                    </div>
-                    <div className="admin-rail-preview-row">
-                      <span className="admin-rail-preview-state">{getCopy(locale, "previewExpanded")}</span>
-                      <div className="admin-rail-preview-item" aria-hidden="true">
-                        <SiteIcon name={previewIcon} width={18} height={18} className="side-nav-icon" />
-                        <span className="admin-rail-preview-label">{previewName}</span>
-                        <small className="admin-rail-preview-count">{previewCount}</small>
-                      </div>
-                    </div>
-                    <div className="admin-rail-preview-row admin-rail-preview-row--slug">
-                      <span className="admin-rail-preview-state">{getCopy(locale, "slug")}</span>
-                      <code className="admin-route-preview">/category/{previewSlug || getCopy(locale, "previewSlugFallback")}</code>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="admin-inline-actions">
-                  <SubmitButton className="primary-button" pendingLabel={getCopy(locale, "saving")}>
-                    {getCopy(locale, "save")}
-                  </SubmitButton>
-                  <button type="button" className="secondary-button" onClick={() => setEditor(null)}>
-                    {getCopy(locale, "cancel")}
-                  </button>
-                </div>
-              </form>
-
-              {editor.id ? (
-                <form
-                  action={removeCategoryAction}
-                  className="admin-inline-actions"
-                  onSubmit={() => {
-                    setEditor(null);
-                  }}
-                >
-                  <input type="hidden" name="id" value={editor.id} />
-                  <SubmitButton className="danger-button" pendingLabel={getCopy(locale, "removing")}>
-                    {getCopy(locale, "remove")}
-                  </SubmitButton>
-                </form>
-              ) : null}
-            </div>
-          </aside>
-        </>
-      ) : null}
+      {editor && <CategoryEditor key={editor === "new" ? "new" : editor.id}
+        locale={locale} category={editor === "new" ? null : editor} nextOrder={nextOrder} onClose={close} />}
     </>
   );
 }

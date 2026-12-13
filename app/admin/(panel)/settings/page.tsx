@@ -1,10 +1,9 @@
 import { SettingsWorkspace } from "@/components/admin/settings-workspace";
 import { getAdminLocale } from "@/lib/admin-locale-server";
-import { getAdminSettingsPageData } from "@/lib/queries";
+import { getSettings } from "@/lib/repository";
+import { publicOrigin } from "@/lib/site-meta";
 
 export default async function AdminSettingsPage() {
-  const locale = await getAdminLocale();
-  const { settings, stats } = await getAdminSettingsPageData();
-
-  return <SettingsWorkspace settings={settings} linkCount={stats.linkCount} locale={locale} />;
+  const [locale, settings] = await Promise.all([getAdminLocale(), getSettings()]);
+  return <SettingsWorkspace settings={settings} origin={publicOrigin()?.origin ?? "/"} locale={locale} />;
 }

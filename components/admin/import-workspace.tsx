@@ -1,5 +1,6 @@
 "use client";
 
+import { normalizeWebsiteUrl } from "@/lib/link-editor";
 import type { ChangeEvent } from "react";
 import { useEffect, useMemo, useState } from "react";
 
@@ -35,9 +36,9 @@ export function ImportWorkspace({ categories, links, batches, locale }: ImportWo
   const [mappings, setMappings] = useState<Record<string, string>>({});
   const isZh = locale === "zh";
 
-  const existingUrls = useMemo(() => new Set(links.map((link) => link.url)), [links]);
+  const existingUrls = useMemo(() => new Set(links.map((link) => normalizeWebsiteUrl(link.url)).filter(Boolean)), [links]);
   const sourceCategories = useMemo(() => [...new Set(previewItems.map((item) => item.sourceCategory))], [previewItems]);
-  const duplicateCount = useMemo(() => previewItems.filter((item) => existingUrls.has(item.url)).length, [existingUrls, previewItems]);
+  const duplicateCount = useMemo(() => previewItems.filter((item) => existingUrls.has(normalizeWebsiteUrl(item.url))).length, [existingUrls, previewItems]);
 
   useEffect(() => {
     setMappings((current) => {
@@ -197,7 +198,7 @@ export function ImportWorkspace({ categories, links, batches, locale }: ImportWo
                 </div>
                 <div className="admin-stack-subline">
                   <span>{item.url}</span>
-                  {existingUrls.has(item.url) ? <span>{isZh ? "重复" : "duplicate"}</span> : <span>{isZh ? "新站点" : "new"}</span>}
+                  {existingUrls.has(normalizeWebsiteUrl(item.url)) ? <span>{isZh ? "重复" : "duplicate"}</span> : <span>{isZh ? "新站点" : "new"}</span>}
                 </div>
                 {item.description ? <p className="admin-card-note">{item.description}</p> : null}
               </div>
