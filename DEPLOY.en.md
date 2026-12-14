@@ -57,6 +57,12 @@ Check that the image tag you need has been published. For a private image, sign 
 
 The [image workflow](.github/workflows/publish-image.yml) publishes `latest` and `sha-<short-commit>` on pushes to `main`. A version tag such as `v1.2.3` publishes `1.2.3`, `1.2` and `1`. **Publishing an image does not update the running container on your server.**
 
+#### Optional: mirror to Alibaba Cloud Container Registry
+
+If GHCR downloads are slow, enable the [mirror workflow](.github/workflows/mirror-acr.yml). In GitHub **Settings → Secrets and variables → Actions**, add repository secrets `ACR_USERNAME` and `ACR_PASSWORD` for a registry login with push access. Then set the repository variable `ACR_IMAGE` to the full public registry address, e.g. `<host>.cr.aliyuncs.com/<namespace>/<repository>`, without a protocol or tag. The workflow skips mirroring if this variable is unset.
+
+Run **Mirror verified image to Alibaba Cloud** manually once after setup. On subsequent pushes to main, the mirror waits for CI and GHCR publication to succeed for the current commit and verifies the revision and digest before promoting `latest`. Pull `sha-<short commit>` from the mirror on the server; private repositories also require pull credentials. Mirroring does not replace running containers.
+
 ### Option B · Build from source
 
 The bundled Compose configuration builds the local [Dockerfile](Dockerfile). Once the data directory and environment file are in place, run:

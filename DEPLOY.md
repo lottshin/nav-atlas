@@ -57,6 +57,12 @@ sudo chown 1000:1000 /opt/nav-website/shared/data
 
 [镜像工作流](.github/workflows/publish-image.yml) 在 `main` 推送后发布 `latest` 和 `sha-<短提交号>`；推送语义版本标签（如 `v1.2.3`）则发布 `1.2.3`、`1.2` 和 `1`。**GitHub 发布镜像不会自动替换服务器上的容器。**
 
+#### 可选：同步到阿里云容器镜像服务
+
+服务器拉取 GHCR 较慢时，可以启用[镜像同步](.github/workflows/mirror-acr.yml)。在 GitHub 仓库 **Settings → Secrets and variables → Actions** 先添加两个仓库密钥 `ACR_USERNAME`、`ACR_PASSWORD`（使用有仓库推送权限的镜像服务登录名和访问密码），再添加仓库变量 `ACR_IMAGE`，值为阿里云仓库完整公网地址，形如 `<主机名>.cr.aliyuncs.com/<命名空间>/<仓库>`，不带协议或标签。未设置该变量时跳过同步。
+
+首次配置后，在 Actions 手动运行 **Mirror verified image to Alibaba Cloud**。之后每次推送到 main，CI 与 GHCR 发布均成功后才同步当前提交，核对提交和镜像摘要，再更新阿里云的 `latest`。服务器可从该仓库拉取 `sha-<短提交号>`；私有仓库另需配置拉取授权。同步不负责替换线上容器。
+
 ### 方式二 · 从源码构建
 
 仓库中的 Compose 配置使用本地 [Dockerfile](Dockerfile) 构建镜像。确保上面的配置和目录已就绪，再执行：
