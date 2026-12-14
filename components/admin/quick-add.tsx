@@ -16,11 +16,13 @@ export function QuickAdd({ categories, locale }: {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [address, setAddress] = useState<string | null>(null);
+  const [batchText, setBatchText] = useState<string>();
   const [error, setError] = useState(false);
   const [message, setMessage] = useState("");
   const zh = locale === "zh";
   const close = useCallback((notice?: string) => {
     setAddress(null);
+    setBatchText(undefined);
     if (notice) {
       if (input.current) input.current.value = "";
       setMessage(notice);
@@ -47,7 +49,26 @@ export function QuickAdd({ categories, locale }: {
       <input ref={input} name="url" inputMode="url" autoComplete="off" spellCheck={false} autoCapitalize="off"
         enterKeyHint="next" maxLength={4096} aria-invalid={error} aria-describedby={error ? "quick-error" : undefined}
         placeholder={zh ? "粘贴网址，开始收录" : "Paste a URL to start"} aria-label={zh ? "要收录的网址" : "Site URL"}
+        onPaste={event => {
+          const text = event.clipboardData.getData("text").trim();
+          const multiple = /[\r\n]/.test(text);
+          if (!multiple && !normalizeWebsiteUrl(text)) return;
+          const field = event.currentTarget;
+          if (!multiple && (field.selectionStart !== 0 || field.selectionEnd !== field.value.length)) return;
+          event.preventDefault();
+          setError(false);
+          setMessage("");
+          if (multiple) setBatchText(text);
+          else field.value = text;
+          setAddress(multiple ? "" : text);
+        }}
         onChange={() => { setError(false); setMessage(""); }} />
+      <button type="button" className={c.batch} onClick={() => {
+        setBatchText(input.current?.value ?? "");
+        setAddress("");
+        setError(false);
+        setMessage("");
+      }}>{zh ? "批量收录" : "Add multiple"}</button>
       <button type="submit" className={s.primary}>
         <svg width="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M10 3v14M3 10h14"/></svg>
         {zh ? "新增站点" : "Add site"}
@@ -56,6 +77,6 @@ export function QuickAdd({ categories, locale }: {
     {error && <p role="alert" id="quick-error" className={c.quickError}>{zh ? "请输入完整网址或域名，例如 example.com。" : "Enter a website or domain, e.g. example.com."}</p>}
     {message && <StudioNotice locale={locale} message={message} onDismiss={() => setMessage("")} />}
     {address !== null && <SiteEditor locale={locale} site={null} categories={categories} categoryId=""
-      prefillUrl={address} featured={false} onClose={close}/>}
+      autoStart batchText={batchText} prefillUrl={address} featured={false} onClose={close}/>}
   </>;
 }

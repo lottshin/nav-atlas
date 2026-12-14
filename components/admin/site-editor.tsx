@@ -9,9 +9,10 @@ import { generateDescriptionAction } from "@/app/admin/description-actions";
 import type { IntakeDraft } from "@/lib/intake";
 
 import { saveLinkAction, type SaveLinkActionState } from "@/app/admin/actions";
-import { AtlasArt } from "@/components/directory/AtlasArt";
+import { SitePoster } from "./site-poster";
+import { BatchIntake } from "./batch-intake";
 import { ArrowUpRightIcon } from "@/components/icons";
-import { englishCategory, englishChip, englishDescription, englishTitle } from "@/lib/directory-english";
+import { englishCategory, englishDescription, englishTitle } from "@/lib/directory-english";
 import { IllustrationPicker } from "./illustration-picker";
 import { ConfirmDialog } from "./confirm-dialog";
 import { illustrationLabels, isIllustrationId, resolveIllustration } from "@/lib/illustrations";
@@ -28,6 +29,8 @@ type Props = {
   site: LinkRecord | null;
   categories: Pick<CategoryRecord, "id" | "name">[];
   prefillUrl?: string;
+  autoStart?: boolean;
+  batchText?: string;
   categoryId: string;
   categoryPreset?: boolean;
   featured: boolean;
@@ -61,7 +64,14 @@ async function resizeIcon(file: File) {
   }
 }
 
-export function SiteEditor({ locale, site, categories, categoryId, categoryPreset = false, prefillUrl = "", featured, onClose }: Props) {
+export function SiteEditor(props: Props) {
+  const [batch, setBatch] = useState(props.batchText);
+  if (batch !== undefined) return <BatchIntake {...props} initialText={batch}
+    onSingle={() => setBatch(undefined)} />;
+  return <SingleSiteEditor {...props} onBatch={setBatch} />;
+}
+
+function SingleSiteEditor({ locale, site, categories, categoryId, categoryPreset = false, prefillUrl = "", featured, onClose, autoStart, onBatch }: Props & { onBatch: (text: string) => void }) {
   const t = (zh: string, en: string) => locale === "zh" ? zh : en;
   const dialog = useRef<HTMLDialogElement>(null);
   const error = useRef<HTMLParagraphElement>(null);
@@ -224,6 +234,7 @@ export function SiteEditor({ locale, site, categories, categoryId, categoryPrese
 
   async function autoFill() {
     if (!url || reading || writing || pending || duplicate) return;
+    setPasted("");
     const ticket = ++request.current;
     // A cleared field can be filled again on an explicit retry. An edit made
     // during this request, including a deliberate deletion, always wins.
@@ -305,10 +316,18 @@ export function SiteEditor({ locale, site, categories, categoryId, categoryPrese
   const originalName = draft.title.trim() || domain;
   const name = originalName || t("站点名称", "Site name");
   const description = draft.description.trim();
-  const previewTitle = previewEn ? draft.titleEn.trim() || englishTitle(name) : name;
-  const previewDescription = previewEn ? draft.descriptionEn.trim() || englishDescription(description) : description;
   const previewCategory = category ? (previewEn ? englishCategory(category.name) : category.name) : t("分类", "Category");
-  const chip = draft.displayChipPrimary.trim();
+  // Only a user paste or the overview submit starts a lookup. A URL from
+  // query parameters alone must never trigger a model request.
+  const [pasted, setPasted] = useState(autoStart ? url : "");
+  const latestFill = useRef(autoFill);
+  useEffect(() => { latestFill.current = autoFill; });
+  useEffect(() => {
+    if (!pasted || pasted !== url) return;
+    const timer = window.setTimeout(() => { setPasted(""); void latestFill.current(); }, 180);
+    return () => window.clearTimeout(timer);
+  }, [pasted, url]);
+  const allowBatch = !site && !changed && !busy && !url && !!categories.length;
 
   useEffect(() => {
     const node = dialog.current!;
@@ -362,12 +381,28 @@ export function SiteEditor({ locale, site, categories, categoryId, categoryPrese
     });
   }
 
+  function changeUrl(value: string, paste = false) {
+    setWriting(false);
+    setSameCopy(false);
+    setWritingError("");
+    setProposal(null);
+    setPasted(paste ? normalizeWebsiteUrl(value) : "");
+    request.current++;
+    setReading(false);
+    setShowValidation(false);
+    setDuplicateUrl("");
+    setSuggestion(null);
+    setDraft({ ...draft, ...beforeCopy, ...beforeFill, url: value });
+    setBeforeCopy({});
+    setBeforeFill({});
+  }
+
   function field(name: Exclude<keyof typeof draft, "featured">) {
     return {
       name,
       value: draft[name],
       onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
-        if (["url", "title", "description", "descriptionEn"].includes(name)) {
+        if (["title", "description", "descriptionEn"].includes(name)) {
           setSameCopy(false);
           if (writing) request.current++;
           setWriting(false);
@@ -375,14 +410,7 @@ export function SiteEditor({ locale, site, categories, categoryId, categoryPrese
           setProposal(null);
         }
         if (name === "url") {
-          request.current++;
-          setReading(false);
-          setShowValidation(false);
-          setDuplicateUrl("");
-          setSuggestion(null);
-          setDraft({ ...draft, ...beforeCopy, ...beforeFill, url: event.target.value });
-          setBeforeCopy({});
-          setBeforeFill({});
+          changeUrl(event.target.value);
         } else {
           if (name === "description" || name === "descriptionEn") {
             setBeforeCopy(current => {
@@ -470,6 +498,7 @@ export function SiteEditor({ locale, site, categories, categoryId, categoryPrese
             <input type="hidden" name="editorSessionKey" value={session} />
             <div className={css.addressLabel}>
               <label htmlFor={session + "-url"}>{t("网址", "Website")}</label>
+              {allowBatch && <button type="button" className={css.action} onClick={() => onBatch("")}>{t("批量收录", "Add multiple")}</button>}
               {canUndoFill && !duplicate && <button type="button" disabled={busy} onClick={undoFill}>
                 <svg width="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 3 3 7l4 4M4 7h8a5 5 0 1 1 0 10H9"/></svg>
                 {t("撤销填写", "Undo autofill")}
@@ -480,6 +509,21 @@ export function SiteEditor({ locale, site, categories, categoryId, categoryPrese
                 <input id={session + "-url"} {...field("url")} inputMode="url" maxLength={4096} autoComplete="off" autoCapitalize="off"
                   ref={address} required spellCheck={false} placeholder="example.com" aria-invalid={invalidUrl || duplicate}
                   aria-describedby={invalidUrl ? "site-address-error" : duplicate ? "site-match" : undefined}
+                  onPaste={event => {
+                    if (site) return;
+                    const text = event.clipboardData.getData("text").trim();
+                    if (/[\r\n]/.test(text)) {
+                      event.preventDefault();
+                      if (allowBatch) onBatch(text);
+                      else setSuggestion({ message: t("当前有未完成的内容，请在空白编辑器中批量粘贴。", "Paste multiple URLs in a blank editor.") });
+                      return;
+                    }
+                    const field = event.currentTarget;
+                    if (field.selectionStart === 0 && field.selectionEnd === field.value.length && normalizeWebsiteUrl(text)) {
+                      event.preventDefault();
+                      changeUrl(text, true);
+                    }
+                  }}
                   onKeyDown={event => {
                     if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
                     event.preventDefault();
@@ -650,20 +694,8 @@ export function SiteEditor({ locale, site, categories, categoryId, categoryPrese
                 <button type="button" aria-pressed={previewEn} onClick={() => setPreviewEn(true)}>EN</button>
               </div>
             </div>
-            <div className={css.poster} lang={previewEn ? "en" : "zh-CN"}>
-              <div className={css.meta}>
-                {draft.featured && <b>✳ {previewEn ? "Editor's pick" : "本期精选"}</b>}
-                <span>{draft.featured || !chip ? previewCategory : previewEn ? englishChip(chip) : chip}</span>
-                <ArrowUpRightIcon width="24" />
-              </div>
-              <div className={css.art} key={previewCategory}>
-                <AtlasArt title={originalName} url={url} category={category?.name || ""} description={description}
-                  illustration={draft.illustration} coverUrl={coverUrl} motion
-                  onCoverError={() => setFailedCover(coverUrl || "")} />
-              </div>
-              <strong data-long={previewTitle.length > 12}>{previewTitle}</strong>
-              {previewDescription && <p>{previewDescription}</p>}
-            </div>
+            <SitePoster draft={draft} url={url} name={name} category={category?.name}
+              en={previewEn} coverUrl={coverUrl} onCoverError={() => setFailedCover(coverUrl || "")} />
             {url && <div className={css.previewFoot}>
               <a className={css.visit} href={url} target="_blank" rel="noreferrer noopener">
                 {domain}<ArrowUpRightIcon width="16" />

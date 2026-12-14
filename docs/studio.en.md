@@ -9,9 +9,15 @@ Select **Quick find** or press `Cmd K` / `Ctrl K` to find a site by name or doma
 ## Add your first site
 
 1. On **Overview**, select **Create your first category**. Enter a name and save. Nav Atlas can generate the category address.
-2. Return to **Overview**, paste a URL and choose **Add site**. A bare domain gets HTTPS automatically. Adding a site from **Categories** preselects that category.
-3. Select **Autofill** and review the name, category and description. Only the URL and category are required. If you leave the name blank, the domain becomes the name.
+2. Return to **Overview**, paste a URL to start automatically, or type it and choose **Add site**. A bare domain gets HTTPS automatically. Adding a site from **Categories** preselects that category.
+3. Review the name, category and description. Use **Autofill** to read the site again. Only the URL and category are required. If you leave the name blank, the domain becomes the name.
 4. Turn on **Feature on home** to include the site in the homepage carousel. Check both languages in **Live preview**, then select **Create link**. The site is public as soon as you save.
+
+### Add several sites
+
+Paste a list on **Overview** or choose **Add multiple**. Use one URL per line, up to 20. Correct any highlighted lines, then choose **Prepare drafts**. Repeats are combined and existing sites skipped. If AI is enabled, each new site may use a model request. Pause stops the queue; a request already sent may still finish.
+
+Check each category, bilingual summary and illustration. Supply missing names and categories before selecting a site. Incomplete summaries and read errors require manual selection. On mobile, swipe through the list and tap **Preview** for artwork. **Add selected** saves checked sites only. Resolve errors individually. Unsaved drafts last only for the current window.
 
 **Sites** opens in **Categories**. Select a category name to work inside it, or switch to **All**. To delete an empty category, edit it and confirm deletion without retyping its name.
 

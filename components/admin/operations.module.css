@@ -81,3 +81,11 @@
   .quick > svg { display:none; }
   .inline { column-gap:12px; }
 }
+
+.quick .batch { border:0; padding:0 5px; font-size:14px; font-weight:570; min-height:42px; background:none; color:var(--studio-muted); }
+.quick .batch:hover { color:var(--studio-accent); }
+@media(max-width:580px){
+  .quick { flex-wrap:wrap; padding:8px 10px; gap:6px 12px; }
+  .quick input { flex-basis:calc(100% - 34px); }
+  .quick .batch { margin-left:auto; }
+}
