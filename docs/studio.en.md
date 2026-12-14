@@ -6,6 +6,12 @@ Open `/admin` and sign in with the `ADMIN_USERNAME` and `ADMIN_PASSWORD` set at 
 
 Select **Quick find** or press `Cmd K` / `Ctrl K` to find a site by name or domain, or jump to an admin tool. Use arrows and Enter to open a result. Press `/` to focus search in the site list. Use `Cmd S` / `Ctrl S` to save in the site editor or settings.
 
+## Browse and share
+
+Swipe the results horizontally on mobile to change pages. Click the plane or pull sideways and release for a surprise. When a query returns nothing, alternatives come from the current catalog and filters. The search waits for input composition to finish.
+
+On a published guide, **Share** offers a language-specific link, a 1080 × 1440 PNG with a QR code, and the system share sheet where available. Link previews use a separate 1200 × 630 image. The image route uses only published content; withdrawing a guide disables its image. Set the correct public origin before distributing QR codes.
+
 ## Add your first site
 
 1. On **Overview**, select **Create your first category**. Enter a name and save. Nav Atlas can generate the category address.
@@ -47,9 +53,19 @@ Site icons and poster covers are separate. Cached icons stay visible during back
 
 ### Organize sites and categories
 
+Choose **Reorder categories** under **Sites** to arrange the public navigation. Open **All**, a category or **Featured** to reorder sites. Clear filters and selections and return to the default sort first. The dialog includes every page in that scope. Reordering a category or featured list swaps only those slots. The default listing follows manual order, and the carousel uses the same order for featured sites.
+
+Drag a handle or focus it and use ↑ / ↓ to move one step, Home / End to move to either end. Use Cmd/Ctrl + Z to undo and add Shift to redo. **Save order** or Cmd/Ctrl + S applies changes. After saving an order, moving sites or changing featured status, the notification offers **Undo** for ten seconds. Deletions cannot be undone.
+
 **Sites** shows 25 filtered results per page. Bulk actions affect **only the selected rows on the current page**. Choose **Move** in the bottom toolbar and pick a category. For a mixed selection, **Featured** offers both actions. Esc closes the menu, then clears the selection. Move all sites out of a category before deleting it. Keep the existing address when renaming a category so old links still work.
 
-Select one or more sites and choose **Delete** to review affected published guides and how many sites each would retain. **If any guide would lose its last site, the entire deletion is blocked.** Open the guide by name, replace the site and choose **Publish edits**, or **Unpublish** the guide. Saving a draft alone leaves the public version unchanged. **Confirm deletion** checks again and asks you to review any changes.
+Select one or more sites and choose **Delete** to review affected published guides and how many sites each would retain. **If any guide would lose its last site, the entire deletion is blocked.** Open the guide by name, replace the site and choose **Publish edits**, or **Unpublish** the guide. Saving a draft alone leaves the public version unchanged. **Move to trash** checks again and asks you to review any changes.
+
+### Trash & backups
+
+Open **Trash & backups** to find deleted sites and empty categories for 30 days. Search by title, domain or category. **Restore** previews missing categories, URL conflicts and sites that will be public again. Original IDs reconnect references still present in guides. Removing an item from trash does not remove independent backups.
+
+**Back up now** creates a manual snapshot. Keep the latest 14 daily and 10 pre-import snapshots; manual backups remain until you delete them. Online restore adds missing sites and categories only. It skips existing IDs, duplicate URLs and conflicting category names or slugs. Download JSON for a copy including guide drafts, live guides and site settings. Model keys are excluded. For a full disaster recovery plan, see the deployment guide.
 
 The public directory usually shows nine entries on the desktop homepage, seven on category pages and six on phones. File storage reuses a snapshot until the file changes. Saved changes appear on the next read. The server searches both languages, use cases and tags. Measure response times with your own catalog as it grows.
 
@@ -95,16 +111,27 @@ Use **Settings** to change the Chinese and English brand text, headline, feature
 
 The full catalog lives behind sign-in at **More tools → Site index** (`/admin/directory`). The old `/directory` route permanently redirects to the homepage. Admin pages, APIs and internal search results are marked noindex. The admin area also requires authentication and permission checks.
 
+### Review on-site analytics
+
+Open **Analytics** (`/admin/traffic`). Choose 7, 30 or 90 days and select a metric for daily values. Views count displayed public pages, not unique visitors. Open a top site to edit it or a term to search Sites. **Unanswered searches** distinguishes historical sitewide and filtered misses and checks the leading terms against today's catalog.
+
+Main search box only: a successful response is counted after about a second of inactivity, Enter or a result click. Sensitive-term filtering is heuristic. Up to 1,000 distinct terms are retained per day; totals include overflow. Daily aggregates use UTC+8 and live in `data/traffic/<mode>/`. Writes rotate files older than 90 days. Analytics stores no IPs, visitor identifiers, referrer URLs or individual event logs. DNT and GPC are respected. Blocking, automation and rate limits can affect counts. Admin screens and prefetches are excluded; admins browsing the public site count as normal.
+
+### Turn search gaps into guides
+
+Open **Analytics → Plan a guide** or select an unanswered term. Check existing sites first. Suggestions distinguish filtered misses from sitewide gaps. You can also type your own topic. Local checks need no key. **Analyze with AI** sends the selected topic and up to 48 candidate names and descriptions to the configured provider, not the search log. The model proposes a collection direction and up to four existing sites. Select at least two, review the draft and choose **Save & edit**. Publication is separate. If the list is too short, collect more relevant sites first.
+
 ### Read actual search performance
 
 Sitemap counts do not tell you how many pages search engines have indexed. To see impressions, clicks, click-through rates and average positions, export a Performance report from Google Search Console and unzip it. In **SEO & traffic → Search performance**, choose a queries, pages or dates CSV in English or Chinese, up to 5 MB. The report stays in the current tab. It is never uploaded or saved, and refreshing clears it.
 
 ## Check a site that won’t load
 
-**Link checks** reports what the server can reach from its own network. Select **Check this group** for a batch or **Recheck** for one site. Checks never remove a site automatically.
+**Link checks** reports what the server can reach from its own network. Select **Check group** to process every page in batches of four, or **Recheck** for one site. Stop after the current batch or leave the page to skip later batches. Expand **Results** for HTTP status and connection failures. Checks never remove a site automatically.
 
 | Result | What to do |
 | --- | --- |
+| HTTP 202 / 204 / 205 | Accepted or empty response. Check the content in a browser. |
 | HTTP 404 / 410 | Verify the URL and check whether the page has moved or been removed. |
 | Timeout, DNS, TLS, connection reset, too many redirects, restricted access or rate limiting | Try a different network. These results alone do not establish that a site is offline. |
 | Private or reserved address | A local safety check stopped the request. The destination did not return an HTTP status for this check. |

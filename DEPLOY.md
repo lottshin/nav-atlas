@@ -28,7 +28,7 @@ sudo chown 1000:1000 /opt/nav-website/shared/data
 | 配置 | 用途 |
 | --- | --- |
 | `NAV_STORAGE_MODE` | 默认填 `file`。使用 PostgreSQL 时改为 `database`，再配置 `DATABASE_URL`。 |
-| `NAV_INTAKE_DNS_PROXY` | 可选，正常 DNS 环境留空。若本机代理为网页域名只返回 `198.18.0.0/15` 虚拟地址，可设为本机回环代理地址（如 `http://127.0.0.1:7897`），重启生效。仅后台收录时对 HTTPS 标准端口启用：通过代理向 Cloudflare DNS 查询主机名，不发送路径或密钥；校验真实公网 IP 后直连网站。此项独立于模型代理。 |
+| `NAV_INTAKE_DNS_PROXY` | 可选，正常 DNS 环境留空。若本机代理为网页域名只返回 `198.18.0.0/15` 虚拟地址，可设为本机回环代理地址（如 `http://127.0.0.1:7897`），重启生效。后台收录和链接巡检时仅对 HTTPS 标准端口启用：通过代理向 Cloudflare DNS 查询主机名，不发送路径或密钥；校验真实公网 IP 后直连网站。此项独立于模型代理。 |
 | `ADMIN_USERNAME`、`ADMIN_PASSWORD` | 登录 `/admin` 的账户和独立密码。密码至少 12 个字符，不能与用户名相同。 |
 | `AUTH_SECRET` | 独立的会话密钥，至少 32 个字符。可用 `openssl rand -hex 32` 生成。 |
 | `NEXTAUTH_URL` | 填正式对外地址，例如 `https://nav.example.com`。 |
@@ -102,6 +102,8 @@ location / {
 
 **两种存储模式都要备份 `data/`。** 文件模式的站点、分类和设置在 `navigation-store.json`；专题与草稿、巡检开关、人工核对记录分别在 `guides.json`、`link-patrol.json`、`link-verifications.json`。图标偏好与缓存也保存在该目录。后台导出不能替代整目录备份。多个进程不要同时写入同一份数据。
 
+「回收站与备份」使用同一可写挂载卷，分别保存在 `data/recovery/file/` 或 `data/recovery/database/`。Node 进程启动时及此后每小时检查一次，距离上次每日备份满 24 小时则创建新备份。保留 14 份每日备份、10 份导入前备份，手动备份需主动删除，回收记录 30 天过期。请另存异机副本；本机快照不能替代数据库备份或防止服务器丢失。
+
 ### 可选 · PostgreSQL
 
 使用外部 PostgreSQL 时，Compose 不会帮你创建数据库。以下命令在**已运行 `npm ci` 的源码目录**中执行，确保当前环境的 `DATABASE_URL` 指向目标数据库。生产运行镜像不包含完整开发工具链。
@@ -114,3 +116,7 @@ npx prisma db execute --schema prisma/schema.prisma --file prisma/upgrade-link-p
 ```
 
 文件模式跳过以上命令。修改 `NAV_STORAGE_MODE` 不会自动迁移原有站点或分类；专题通过站点 ID 关联，迁移时需保留这些 ID。
+
+### 专题分享图片
+
+将 `NAV_PUBLIC_URL` 设为公开的 HTTPS 站点地址。已发布专题 `/guides/<slug>` 的横图在 `/guides/<slug>/print`，加 `?format=poster` 为竖版。请允许分享平台无需登录访问正文和图片。Docker 镜像安装中英文字体，裸机 Linux 请安装 Noto Sans CJK 和 Liberation Sans（Debian 包名：`fonts-noto-cjk fonts-liberation`）。

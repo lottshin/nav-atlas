@@ -28,7 +28,7 @@ For a new installation, create `shared/env/production.env` from the [production 
 | Variable | Value |
 | --- | --- |
 | `NAV_STORAGE_MODE` | Start with `file`. For PostgreSQL, set this to `database` and supply `DATABASE_URL`. |
-| `NAV_INTAKE_DNS_PROXY` | Optional. If a local proxy returns only synthetic addresses in `198.18.0.0/15`, set its loopback URL (e.g. `http://127.0.0.1:7897`) and restart. Only for HTTPS intake on the default port: the proxy carries a hostname-only Cloudflare DNS query. The app checks the resulting public IPs and connects directly. This is independent of model proxy settings. |
+| `NAV_INTAKE_DNS_PROXY` | Optional. If a local proxy returns only synthetic addresses in `198.18.0.0/15`, set its loopback URL (e.g. `http://127.0.0.1:7897`) and restart. For HTTPS intake and link checks on the default port: the proxy carries a hostname-only Cloudflare DNS query. The app checks the resulting public IPs and connects directly. This is independent of model proxy settings. |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` | Credentials for `/admin`. Use a unique password of at least 12 characters, different from the username. |
 | `AUTH_SECRET` | A separate session secret of at least 32 characters. Generate one with `openssl rand -hex 32`. |
 | `NEXTAUTH_URL` | Public origin, for example `https://nav.example.com`. |
@@ -100,6 +100,8 @@ location / {
 
 **Back up `data/` in both storage modes.** In file mode, `navigation-store.json` holds sites, categories and settings. Both modes store guides and drafts in `guides.json`, the scheduler preference in `link-patrol.json` and manual network observations in `link-verifications.json`. Favicon preferences and cached icons live here too. An admin export is only a partial backup. Run one writer per data directory.
 
+**Trash & backups** uses the same writable volume at `data/recovery/file/` or `data/recovery/database/`. The Node process checks at startup and hourly for a daily snapshot due after 24 hours. Keep 14 daily and 10 pre-import backups, plus manual snapshots until explicitly removed. Trash expires after 30 days. Download off-host copies separately; these snapshots do not cover server loss or replace a database dump.
+
 Optional provider credentials are encrypted in `data/description-model.enc`, outside JSON exports. Reconfigure them after rotating `AUTH_SECRET`.
 
 ### Optional · PostgreSQL
@@ -114,3 +116,7 @@ npx prisma db execute --schema prisma/schema.prisma --file prisma/upgrade-link-p
 ```
 
 Skip these commands in file mode. Changing `NAV_STORAGE_MODE` does not move sites or categories between stores. Preserve site IDs during migration so existing guides can still resolve their references.
+
+### Guide images
+
+Set `NAV_PUBLIC_URL` to your public HTTPS origin. A published guide at `/guides/<slug>` serves its preview under `/guides/<slug>/print` and its poster at `?format=poster`. Allow crawlers to fetch the page and PNG without signing in. Docker installs Chinese and Latin fonts. For a bare Linux install, provide Noto Sans CJK and Liberation Sans (Debian: `fonts-noto-cjk fonts-liberation`).
