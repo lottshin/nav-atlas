@@ -17,7 +17,7 @@ function Pin({ id, english, remove }: PinProps) {
   }, [id, english]);
   const site = entry && entry !== "error" ? entry : null;
   return <li>
-    {site ? <a href={site.href} target="_blank" rel="noopener noreferrer">
+    {site ? <a data-visit={id} data-source="mail" href={site.href} target="_blank" rel="noopener noreferrer">
       <span><strong>{site.title}</strong><small>{site.host}</small></span>
       <ArrowUpRightIcon width={19} />
     </a> : <span>{entry === undefined ? t("正在读取…", "Loading…") :

@@ -5,6 +5,7 @@ import { after } from "next/server";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
+import type { OrderEdit, OrderScope, SiteEdit } from "@/lib/directory-order";
 import { auth, signOut } from "@/auth";
 import { ADMIN_LOCALE_COOKIE, resolveAdminLocale } from "@/lib/admin-locale";
 import { resolveBuiltinIcon } from "@/lib/category-icons";
@@ -12,16 +13,22 @@ import { getStorageMode, getTaskRunnerBatchLimit } from "@/lib/env";
 import { cleanupFaviconCache } from "@/lib/favicon-cache";
 import { warmCachedFavicon } from "@/lib/favicon-cache";
 import { prepareFavicon } from "@/lib/favicon-delivery";
+import { forgetArchive, trimArchives } from "@/lib/recovery-files";
+import { withGuideWrite } from "@/lib/guide-archive";
 import { runPendingJobs } from "@/lib/job-runner";
-import { configurePatrol, runPatrol } from "@/lib/patrol";
+import { configurePatrol, patrolBatch, type PatrolScope } from "@/lib/patrol";
 import { parseSiteFile } from "@/components/admin/import-preview";
 import { getMetadataMapForLinks, getMetadataRetryCandidateIds, queueMetadataRefresh, refreshLinkMetadata } from "@/lib/metadata";
 import { isImageLikeFavicon } from "@/lib/favicon-sources";
 import { isRemoteFaviconSource } from "@/lib/favicon-sources";
 import {
   bulkDeleteLinks,
-  bulkSetLinksFeatured,
-  bulkUpdateLinkCategory,
+  captureBackup,
+  previewRecovery,
+  restoreArchive,
+  applySiteEdit,
+  getOrderSheet,
+  reorderDirectory,
   createCategory,
   createLink,
   deleteCategory,
@@ -138,6 +145,7 @@ function revalidateAdminSurfaces() {
   revalidatePath("/admin/views");
   revalidatePath("/admin/settings");
   revalidatePath("/admin/import");
+  revalidatePath("/admin/recovery");
   revalidatePath("/admin/health");
   revalidatePath("/admin/seo");
   revalidatePath("/admin/guides");
@@ -202,7 +210,7 @@ async function categoryFeedback(formData: FormData, remove: boolean): Promise<Ca
   const msg = (zh: string, en: string) => safeTrim(formData.get("locale")) === "en" ? en : zh;
   try {
     const { id, queued } = await changeCategory(formData, remove);
-    const message = remove ? msg("分类已删除。", "Category deleted.") : msg("分类已保存。", "Category saved.");
+    const message = remove ? msg("分类已移入回收站。", "Category moved to trash.") : msg("分类已保存。", "Category saved.");
     return {
       id,
       status: "success",
@@ -477,43 +485,30 @@ export async function saveLinkAction(_previousState: SaveLinkActionState, formDa
   }
 }
 
-export async function bulkAssignCategoryAction(formData: FormData) {
+export async function loadOrderAction(scope: OrderScope) {
   await requireAdmin();
-  const ids = parseSelectedIds(formData.get("ids"));
-  const categoryId = safeTrim(formData.get("categoryId"));
-
-  if (!ids.length || !categoryId) {
-    throw new Error("Bulk category update requires ids and a category");
-  }
-
-  await bulkUpdateLinkCategory(ids, categoryId);
-  if (getStorageMode() === "database") {
-    await enqueueSearchReindex({ scope: "links", linkIds: ids }, 2);
-  }
-  revalidateAdminSurfaces();
+  return getOrderSheet(scope);
 }
 
-export async function bulkFeatureLinksAction(formData: FormData) {
+export async function changeOrderAction(edit: OrderEdit) {
   await requireAdmin();
-  const ids = parseSelectedIds(formData.get("ids"));
-
-  if (!ids.length) {
-    throw new Error("No links selected");
+  try {
+    const undo = await reorderDirectory(edit);
+    revalidateAdminSurfaces();
+    return { ok: true as const, undo };
+  } catch (error) {
+    const conflict = error instanceof Error && (error.message === "Order changed" || ("code" in error && error.code === "P2034"));
+    return { ok: false as const, conflict };
   }
-
-  await bulkSetLinksFeatured(ids, true);
-  revalidateAdminSurfaces();
 }
 
-export async function bulkUnfeatureLinksAction(formData: FormData) {
+export async function changeSitesAction(edit: SiteEdit) {
   await requireAdmin();
-  const ids = parseSelectedIds(formData.get("ids"));
-
-  if (!ids.length) {
-    throw new Error("No links selected");
+  await applySiteEdit(edit);
+  if (getStorageMode() === "database" && edit.field === "categoryId") {
+    const linkIds = edit.changes.map(change => change.id);
+    after(async () => { await enqueueSearchReindex({ scope: "links", linkIds }, 2); });
   }
-
-  await bulkSetLinksFeatured(ids, false);
   revalidateAdminSurfaces();
 }
 
@@ -528,7 +523,7 @@ export async function bulkDeleteLinksAction(formData: FormData) {
   const changed = await bulkDeleteLinks(ids, revision);
   if (changed) return changed;
   if (getStorageMode() === "database") {
-    await deleteSearchDocuments(ids);
+    after(async () => { await deleteSearchDocuments(ids); });
   }
   revalidateAdminSurfaces();
   return null;
@@ -588,20 +583,40 @@ export async function togglePatrol(form: FormData) {
   revalidatePath("/admin");
 }
 
-export async function checkLinksAction(form: FormData) {
+export async function checkLinksAction(scope: PatrolScope, ids: string[]) {
   await requireAdmin();
-  const scope = form.get("scope");
-  if (scope !== "all" && scope !== "review" && scope !== "due" && scope !== "single") return;
-  const id = safeTrim(form.get("id"));
-  if (scope === "single" && !id) return;
-  const count = await runPatrol(scope, id);
+  if (!["all","review","due","details","single"].includes(scope) ||
+    !Array.isArray(ids) || !ids.length || ids.length > 4 || (scope === "single" && ids.length !== 1) ||
+    ids.some(id => typeof id !== "string" || !id || id.length > 255)) throw new Error("Invalid check selection");
+  const batch = await patrolBatch(scope, ids);
+  if (batch?.count) revalidateAdminSurfaces();
+  return batch;
+}
+
+export async function createBackupAction() {
+  await requireAdmin();
+  await captureBackup("manual");
+  revalidatePath("/admin/recovery");
+}
+
+export async function removeArchiveAction(key: string) {
+  await requireAdmin();
+  await withGuideWrite(() => forgetArchive(key));
+  revalidatePath("/admin/recovery");
+}
+
+export async function previewRecoveryAction(key: string) {
+  await requireAdmin();
+  return previewRecovery(key);
+}
+
+export async function restoreArchiveAction(key: string, revision: string) {
+  await requireAdmin();
+  await restoreArchive(key, revision);
+  if (getStorageMode() === "database") {
+    after(async () => { await enqueueSearchReindex({ scope: "full" }, 2); });
+  }
   revalidateAdminSurfaces();
-  const params = new URLSearchParams({ checked: count === null ? "busy" : String(count) });
-  const filter = safeTrim(form.get("filter"));
-  if (filter) params.set("filter", filter);
-  const page = safeTrim(form.get("page"));
-  if (page) params.set("page", page);
-  redirect("/admin/health?" + params);
 }
 
 export async function applyImportBatchAction(formData: FormData) {
@@ -629,6 +644,10 @@ export async function applyImportBatchAction(formData: FormData) {
     return { status: "invalid" as const };
   }
 
+  try {
+    await captureBackup("import");
+    await trimArchives();
+  } catch { return { status: "backup" as const }; }
   const { batch, importedLinkIds } = await importLinksBatch({ ...parsed, mappings, filename: importFile.name, conflictMode });
   let queueFailed = false;
   if (getStorageMode() === "database" && importedLinkIds.length) {

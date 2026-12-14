@@ -306,6 +306,7 @@ export type SearchFacetCounts = {
 };
 
 export type SearchDirectoryResult = {
+  suggestions?: string[];
   params: SearchDirectoryParams;
   total: number;
   results: PublicDirectoryLink[];

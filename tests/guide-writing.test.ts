@@ -142,6 +142,13 @@ describe("guide suggestions", () => {
 });
 
 describe("guide copy validation", () => {
+  it("accepts one wrapped object without accepting prose, extra keys or multiple competing objects", () => {
+    const words = { title: "为游戏封面选配色" };
+    const json = JSON.stringify({ ...words, published: true });
+    expect(parseGuideWords("结果如下：\n" + json + "\n结束", ["title"]).accepted).toEqual(words);
+    expect(parseGuideWords(json + json, ["title"]).accepted).toEqual({});
+    expect(parseGuideWords("[" + json + "]", ["title"]).accepted).toEqual({});
+  });
   it("accepts a three-sentence introduction and a two-step reason that would not fit a site card", () => {
     const words = {
       title: "怎样排版印刷手册？",

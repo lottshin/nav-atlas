@@ -55,3 +55,60 @@
   .compare[open] .panel { animation:expand .25s ease-out; }
   @keyframes expand { from { opacity:.3; transform:translateY(-4px); } }
 }
+
+.summary,.numbers,.auto,.pager,.pager a,.report header,.report button,.check,.recent summary,.report summary {
+  display:flex; align-items:center;
+}
+.summary { border:1px solid var(--studio-line); background:var(--studio-surface); border-radius:14px; padding:22px 24px; gap:24px; flex-wrap:wrap; }
+.numbers { flex:1 1 310px; gap:12px; }
+.numbers > div { flex:1; }
+.numbers span,.auto p,.tip,.recent time,.report p { font-size:13px; color:var(--studio-muted); line-height:1.6; }
+.numbers strong { display:block; font-size:27px; font-weight:630; margin-top:4px; line-height:1.25; font-variant-numeric:tabular-nums; }
+.numbers small { font-size:14px; color:var(--studio-muted); font-weight:450; }
+.auto { flex:1 1 310px; justify-content:space-between; gap:12px; padding:14px 16px; background:var(--studio-bg); border-radius:10px; }
+.auto p { margin:3px 0 0; }
+.auto strong { font-size:15px; font-weight:610; }
+.toggle,.check,.pager a,.report button { min-height:36px; display:inline-flex; align-items:center; justify-content:center; gap:6px; border-radius:7px; font-size:13px; font-weight:570; color:var(--studio-accent); border:0; background:none; padding:0 10px; white-space:nowrap; }
+.toggle { background:var(--studio-surface); border:1px solid var(--studio-line); }
+.toggle:enabled:hover,.check:enabled:hover,.pager a:hover,.report button:hover { background:var(--studio-tint); }
+.check:disabled,.toggle:disabled { opacity:.55; }
+.check span,.spin { display:flex; }
+.tip { margin:12px 0 0; }
+.result span[data-reached=true]::before { background:var(--studio-accent); }
+.rowActions { gap:10px; }
+.pager { justify-content:flex-end; margin-top:18px; gap:12px; color:var(--studio-muted); font:13px var(--font-mono); }
+.pager a { border:1px solid var(--studio-line); color:var(--studio-ink); }
+.recent { margin-top:24px; font-size:14px; }
+.recent summary,.report summary { list-style:none; cursor:pointer; min-height:40px; gap:10px; font-weight:600; }
+.recent summary::-webkit-details-marker,.report summary::-webkit-details-marker { display:none; }
+.recent[open] summary svg { transform:rotate(180deg); }
+.recent > div { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto; gap:12px; border-top:1px solid var(--studio-line); padding:13px 0; overflow-wrap:anywhere; }
+.report { position:fixed; bottom:max(22px,env(safe-area-inset-bottom)); right:24px; width:min(390px,calc(100vw - 32px)); z-index:24; background:var(--studio-surface); border:1px solid var(--studio-line); box-shadow:0 8px 40px #080b171f; padding:12px 18px; border-radius:14px; font-size:14px; }
+.report header { justify-content:space-between; gap:8px; font-variant-numeric:tabular-nums; }
+.report button { margin-right:-10px; }
+.report p { margin:4px 0 0; }
+.report summary { font-size:13px; color:var(--studio-accent); }
+.report summary::after { content:""; width:6px; height:6px; border:solid currentColor; border-width:0 1px 1px 0; transform:rotate(45deg); }
+.report details[open] summary::after { transform:rotate(225deg); }
+.report details > div { overflow:auto; max-height:28dvh; scrollbar-width:thin; }
+.report details > div > div { display:flex; justify-content:space-between; gap:12px; padding:9px 0; border-top:1px solid var(--studio-line); font-size:13px; }
+.report b { font-weight:560; flex:none; }
+.report span { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.track { height:4px; border-radius:4px; background:var(--studio-line); overflow:hidden; margin:8px 0; }
+.track i { display:block; height:100%; background:var(--studio-accent); min-width:4px; }
+@media(prefers-reduced-motion:no-preference) {
+ .spin { animation:rotate .9s linear infinite; }
+ .track i { transition:width .25s ease; }
+ @keyframes rotate { to { transform:rotate(360deg); } }
+}
+@media(max-width:720px){
+ .summary { padding:16px; gap:14px; }
+ .auto { padding:10px; }
+ .report { right:16px; }
+ .recent > div { grid-template-columns:minmax(0,1fr) minmax(0,1.3fr); gap:6px; }
+ .recent time { grid-column:1/-1; }
+ .numbers strong { font-size:23px; }
+ .numbers span { font-size:12px; }
+ .rowActions { gap:5px; }
+ .rowActions button { font-size:13px; padding-inline:6px; }
+}

@@ -58,6 +58,39 @@ function computeRelevance(link: PublicDirectoryLink, keyword: string) {
   return score;
 }
 
+export function hasPublicMatch(links: PublicDirectoryLink[], term: string) {
+  const keyword = term.trim().toLowerCase();
+  return links.some(link => computeRelevance(link, keyword) >= 0);
+}
+
+const segmenter = new Intl.Segmenter("zh", { granularity: "word" });
+
+// Suggest a narrower search only when the current filters really return a hit.
+// Names come from this catalog, never the private analytics report.
+function alternatives(catalog: PublicDirectoryLink[], params: SearchDirectoryParams) {
+  const scope = filterPublicLinks(catalog, { ...params, q: "" }, new Map());
+  const q = params.q.trim().toLowerCase();
+  const options = new Set<string>();
+  for (const { segment, isWordLike } of segmenter.segment(q.slice(0, 80))) {
+    if (isWordLike && segment.length >= 2 && segment !== q && !/^(the|and|免费|在线|网站|工具)$/.test(segment)) options.add(segment);
+    if (options.size >= 6) break;
+  }
+  const matches = [...options].filter(s => hasPublicMatch(scope, s));
+  const compact = (value: string) => value.toLowerCase().replace(/[\s._-]/g, "");
+  const needle = compact(q);
+  if (needle.length >= 3 && needle.length <= 36) {
+    for (const site of scope) {
+      for (const title of [site.displayTitle, site.titleEn]) {
+        if (!title || title.length > 48) continue;
+        const name = compact(title);
+        if (name.includes(needle) || (needle.length > 4 && name.startsWith(needle.slice(0,-1)))) matches.push(title);
+      }
+      if (matches.length >= 3) break;
+    }
+  }
+  return [...new Set(matches)].slice(0, 3);
+}
+
 function toFacetOptions(items: Array<{ value: string; label: string }>) {
   const counts = new Map<string, FacetOption>();
 
@@ -95,6 +128,7 @@ function sortPublicLinks(links: PublicDirectoryLink[], sort: SearchSort, scores:
       return Number(right.featured) - Number(left.featured) || left.sortOrder - right.sortOrder;
     }
 
+    if (!scores.size) return left.sortOrder - right.sortOrder || left.title.localeCompare(right.title, "en");
     const relevanceDelta = (scores.get(right.id) ?? 0) - (scores.get(left.id) ?? 0);
     if (relevanceDelta !== 0) {
       return relevanceDelta;
@@ -150,6 +184,7 @@ export function matchDirectory(catalog: PublicDirectoryLink[], params: SearchDir
     params,
     total: results.length,
     results,
+    ...(!results.length && params.q && { suggestions: alternatives(catalog, params) }),
     facets: {
       categories: toFacetOptions(results.map((link) => ({ value: link.categorySlug, label: link.categoryName }))),
       tags: toFacetOptions(results.flatMap((link) => link.tags.map((tag) => ({ value: tag.slug, label: tag.name })))),

@@ -32,6 +32,15 @@ vi.mocked(getPublicDirectoryCatalog).mockResolvedValue(catalog);
 const query = (params: string) => GET(new Request("https://nav.example/api/directory?" + params));
 
 describe("public directory windows", () => {
+  it("only suggests searches with a result in the current category", async () => {
+    const word = encodeURIComponent("blue garden xyz");
+    const page = await (await query("q=" + word + "&category=art")).json();
+    expect(page.total).toBe(0);
+    expect(page.suggestions).toContain("garden");
+    const other = await (await query("q=" + word + "&category=other")).json();
+    expect(other.suggestions).toBeUndefined();
+  });
+
   it("bounds payloads, respects global ordering, and does not expose internal link records", async () => {
     const response = await query("size=9&offset=27");
     const page: DirectoryWindow = await response.json();

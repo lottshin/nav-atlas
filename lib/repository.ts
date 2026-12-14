@@ -4,11 +4,14 @@ import { createHash, randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 
+import { checkScope, checkSiteEdit, orderSheet, planOrder, type OrderEdit, type OrderRow, type OrderScope, type SiteEdit } from "./directory-order";
 import type { Prisma } from "@prisma/client";
 import type { ImportPreviewItem } from "@/lib/import-utils";
 import { isIllustrationId } from "@/lib/illustrations";
 import { normalizeCoverUrl, normalizeWebsiteUrl } from "@/lib/link-editor";
 import { writeFileAtomic } from "@/lib/atomic-fs";
+import { archive, archiveInfo, forgetArchive, readArchive, trashRecords, type BackupKind } from "./recovery-files";
+import { recoveryPlan } from "./recovery-plan";
 import { getGuideArchive, withGuideWrite } from "@/lib/guide-archive";
 import { toSafeHttpUrl } from "@/lib/url-safety";
 import { resolveCategoryIcon } from "@/lib/category-icons";
@@ -331,7 +334,7 @@ type CheckedSite = { id: string; url: string; result: HealthCheckResult };
 
 // A URL may have been edited or deleted during the network round trip.
 // Apply one atomic write per batch, preserving editorial timestamps.
-export async function storeLinkChecks(checks: CheckedSite[]) {
+export async function storeLinkChecks(checks: CheckedSite[], accepted?: Set<string>) {
   if (!checks.length) return 0;
   if (readStorageMode() === "database") {
     return prisma.$transaction(async tx => {
@@ -348,6 +351,7 @@ export async function storeLinkChecks(checks: CheckedSite[]) {
         });
         if (!changed.count) continue;
         await tx.linkCheck.create({ data: { linkId: id, checkedAt, httpStatus, faviconStatus, titleStatus, note } });
+        accepted?.add(id);
         count++;
       }
       return count;
@@ -363,6 +367,7 @@ export async function storeLinkChecks(checks: CheckedSite[]) {
       const { checkedAt, httpStatus, faviconStatus, titleStatus, note, status, faviconUrl } = result;
       Object.assign(site, { status, lastCheckedAt: checkedAt, httpStatus, faviconStatus, titleStatus, faviconUrl: faviconUrl ?? site.faviconUrl });
       store.linkChecks.unshift({ id: randomUUID(), linkId: id, checkedAt, httpStatus, faviconStatus, titleStatus, note });
+      accepted?.add(id);
       count++;
     }
     return count;
@@ -463,14 +468,17 @@ export async function deleteCategory(id: string) {
     await prisma.$transaction(async tx => {
       await tx.$queryRaw`SELECT id FROM "Category" WHERE id = ${id} FOR UPDATE`;
       if (await tx.link.count({ where: { categoryId: id } })) throw new Error("Category is not empty");
+      const category = await tx.category.findUniqueOrThrow({ where: { id } });
+      await trashRecords({ categories: [category], links: [], linkChecks: [], linkMetadata: [] });
       await tx.category.delete({ where: { id } });
     });
     return;
   }
 
-  await mutateLocalStore((store) => {
+  await mutateLocalStore(async (store) => {
     if (store.links.some(link => link.categoryId === id)) throw new Error("Category is not empty");
     if (!store.categories.some(category => category.id === id)) throw new Error("Category not found");
+    await trashRecords({ categories: store.categories.filter(c => c.id === id), links: [], linkChecks: [], linkMetadata: [] });
     store.categories = store.categories.filter(category => category.id !== id);
   });
 }
@@ -592,48 +600,86 @@ export async function updateLink(input: UpdateLinkInput) {
   });
 }
 
-export async function bulkUpdateLinkCategory(ids: string[], categoryId: string) {
-  const uniqueIds = [...new Set(ids)];
-  const storageMode = readStorageMode();
+type CategoryRank = { id: string; name: string; slug: string; sortOrder: number };
+type SiteRank = { id: string; title: string; normalizedDomain: string; sortOrder: number; categoryId: string; featured: boolean };
 
-  if (storageMode === "database") {
-    await prisma.link.updateMany({
-      where: { id: { in: uniqueIds } },
-      data: { categoryId }
-    });
-    return;
+function categoryRow(c: CategoryRank): OrderRow {
+  return { id: c.id, label: c.name, detail: c.slug, sortOrder: c.sortOrder };
+}
+function siteRow(s: SiteRank): OrderRow {
+  return { id: s.id, label: s.title, detail: s.normalizedDomain, sortOrder: s.sortOrder, categoryId: s.categoryId, featured: s.featured };
+}
+
+function fileOrder(store: DirectoryStore, scope: OrderScope) {
+  return scope.kind === "categories" ? store.categories.map(categoryRow) : store.links.map(siteRow);
+}
+
+async function databaseOrder(tx: Prisma.TransactionClient, scope: OrderScope) {
+  if (scope.kind === "categories") {
+    return (await tx.category.findMany({ select: { id: true, name: true, slug: true, sortOrder: true } })).map(categoryRow);
   }
+  return (await tx.link.findMany({ select: {
+    id: true, title: true, normalizedDomain: true, sortOrder: true, categoryId: true, featured: true
+  } })).map(siteRow);
+}
 
-  await mutateLocalStore((store) => {
-    if (!store.categories.some(category => category.id === categoryId)) throw new Error("Missing category");
-    const selected = new Set(uniqueIds);
-    const updatedAt = nowIso();
+export async function getOrderSheet(scope: OrderScope) {
+  checkScope(scope);
+  return orderSheet(scope, readStorageMode() === "database"
+    ? await databaseOrder(prisma, scope) : fileOrder(await readLocalStore(), scope));
+}
 
-    store.links = sortLinks(
-      store.links.map((link) => (selected.has(link.id) ? { ...link, categoryId, updatedAt } : link))
-    );
+export async function reorderDirectory(edit: OrderEdit) {
+  checkScope(edit.scope);
+  if (readStorageMode() === "database") {
+    return prisma.$transaction(async tx => {
+      const { changes, undo } = planOrder(edit, await databaseOrder(tx, edit.scope));
+      // Keep editorial timestamps intact. Reordering is not a content edit.
+      const json = JSON.stringify(changes);
+      const count = edit.scope.kind === "categories"
+        ? await tx.$executeRaw`UPDATE "Category" AS c SET "sortOrder" = r."sortOrder"
+            FROM jsonb_to_recordset(${json}::jsonb) AS r(id text, "sortOrder" int) WHERE c.id = r.id`
+        : await tx.$executeRaw`UPDATE "Link" AS l SET "sortOrder" = r."sortOrder"
+            FROM jsonb_to_recordset(${json}::jsonb) AS r(id text, "sortOrder" int) WHERE l.id = r.id`;
+      if (count !== changes.length) throw new Error("Order changed");
+      return undo;
+    }, { isolationLevel: "Serializable" });
+  }
+  return mutateLocalStore(store => {
+    const { changes, undo } = planOrder(edit, fileOrder(store, edit.scope));
+    const ranks = new Map(changes.map(row => [row.id, row.sortOrder]));
+    for (const item of edit.scope.kind === "categories" ? store.categories : store.links) {
+      item.sortOrder = ranks.get(item.id) ?? item.sortOrder;
+    }
+    return undo;
   });
 }
 
-export async function bulkSetLinksFeatured(ids: string[], featured: boolean) {
-  const uniqueIds = [...new Set(ids)];
-  const storageMode = readStorageMode();
-
-  if (storageMode === "database") {
-    await prisma.link.updateMany({
-      where: { id: { in: uniqueIds } },
-      data: { featured }
+// Both the forward and inverse actions compare only the field being changed.
+// Edits to titles or illustrations are never lost in an undo.
+export async function applySiteEdit(edit: SiteEdit) {
+  checkSiteEdit(edit);
+  const { field, changes } = edit;
+  if (readStorageMode() === "database") {
+    return prisma.$transaction(async tx => {
+      for (const { id, before, after } of [...changes].sort((a, b) => a.id.localeCompare(b.id))) {
+        const updated = field === "featured"
+          ? await tx.link.updateMany({ where: { id, featured: Boolean(before) }, data: { featured: Boolean(after) } })
+          : await tx.link.updateMany({ where: { id, categoryId: String(before) }, data: { categoryId: String(after) } });
+        if (updated.count !== 1) throw new Error("Site changed");
+      }
     });
-    return;
   }
-
-  await mutateLocalStore((store) => {
-    const selected = new Set(uniqueIds);
+  return mutateLocalStore(store => {
+    const items = new Map(store.links.map(link => [link.id, link]));
+    const categories = new Set(store.categories.map(category => category.id));
     const updatedAt = nowIso();
-
-    store.links = sortLinks(
-      store.links.map((link) => (selected.has(link.id) ? { ...link, featured, updatedAt } : link))
-    );
+    for (const { id, before, after } of changes) {
+      if (field === "categoryId" && !categories.has(String(after))) throw new Error("Missing category");
+      const site = items.get(id);
+      if (!site || site[field] !== before) throw new Error("Site changed");
+      Object.assign(site, { [field]: after, updatedAt });
+    }
   });
 }
 
@@ -664,9 +710,24 @@ export async function bulkDeleteLinks(ids: string[], revision: string) {
         review.affected.some(guide => !guide.remaining)) return review;
 
     if (readStorageMode() === "database") {
-      await prisma.link.deleteMany({ where: { id: { in: [...selected] } } });
+      await prisma.$transaction(async tx => {
+        const where = { id: { in: ids } };
+        const related = { linkId: { in: ids } };
+        const links = await tx.link.findMany({ where });
+        if (links.length !== selected.size) throw new Error("Selection changed");
+        const data = serializePrismaStore({
+          links, categories: await tx.category.findMany({ where: { links: { some: where } } }),
+          linkChecks: await tx.linkCheck.findMany({ where: related }),
+          linkMetadata: await tx.linkMetadata.findMany({ where: related }), importBatches: [], settings: null
+        });
+        await trashRecords({ ...data, ...await readRelations(tx, ids) });
+        await tx.link.deleteMany({ where });
+      }, { isolationLevel: "Serializable" });
     } else {
-      await mutateLocalStore((store) => {
+      await mutateLocalStore(async (store) => {
+        const links = store.links.filter(link => selected.has(link.id));
+        if (links.length !== selected.size) throw new Error("Selection changed");
+        await trashRecords({ ...store, links });
         store.links = store.links.filter((link) => !selected.has(link.id));
         store.linkChecks = store.linkChecks.filter((check) => !selected.has(check.linkId));
         store.linkMetadata = store.linkMetadata.filter((record) => !selected.has(record.linkId));
@@ -984,5 +1045,90 @@ export async function updateSettings(input: UpdateSettingsInput) {
 
   await mutateLocalStore((store) => {
     store.settings = ensureSettings(settings);
+  });
+}
+
+// Archives contain directory content only. Provider credentials and auth
+// settings are stored separately and are never part of the export.
+export async function captureBackup(kind: BackupKind) {
+  return withGuideWrite(async () => {
+    const store = await getStore();
+    const guides = await getGuideArchive();
+    const relations = readStorageMode() === "database" ? await readRelations(prisma) : {};
+    const key = await archive(kind, { ...store, guides, ...relations });
+    return key;
+  });
+}
+
+async function readRelations(tx: Prisma.TransactionClient, ids?: string[]) {
+  const where = ids ? { linkId: { in: ids } } : undefined;
+  const [tags, collections] = await Promise.all([
+    tx.linkTag.findMany({ where, select: { linkId: true, tagId: true } }),
+    tx.collectionLink.findMany({ where, select: { linkId: true, collectionId: true, sortOrder: true } })
+  ]);
+  return { tags, collections };
+}
+
+async function activeDirectory(tx: Prisma.TransactionClient) {
+  return {
+    categories: await tx.category.findMany(),
+    links: await tx.link.findMany({ select: { id: true, url: true } })
+  };
+}
+
+export async function previewRecovery(key: string) {
+  const info = archiveInfo(key);
+  const data = await readArchive(key);
+  const live = readStorageMode() === "database" ? await activeDirectory(prisma) : await readLocalStore();
+  return recoveryPlan(data, live, info.kind === "site").preview;
+}
+
+export async function restoreArchive(key: string, revision: string) {
+  return withGuideWrite(async () => {
+    const info = archiveInfo(key);
+    const data = await readArchive(key);
+    function prepared(live: Parameters<typeof recoveryPlan>[1]) {
+      const plan = recoveryPlan(data, live, info.kind === "site");
+      const { categories, links, preview } = plan;
+      if (revision !== preview.revision || !(categories.length || links.length)) throw new Error("Recovery changed");
+      const ids = new Set(links.map(r => r.id));
+      const belongs = (r: { linkId: string }) => ids.has(r.linkId);
+      return {
+        categories, links, checks: data.linkChecks.filter(belongs),
+        metadata: data.linkMetadata.filter(belongs).map(m => m.fetchStatus === "queued" ? { ...m, fetchStatus: "idle" as const } : m),
+        tags: data.tags?.filter(belongs) ?? [], collections: data.collections?.filter(belongs) ?? []
+      };
+    }
+
+    if (readStorageMode() === "database") {
+      await prisma.$transaction(async tx => {
+        const { categories, links, checks, metadata, tags, collections } = prepared(await activeDirectory(tx));
+        for (const url of links.map(s => normalizeWebsiteUrl(s.url)).sort()) await checkDatabaseUrl(tx, url);
+        if (categories.length) await tx.category.createMany({ data: categories });
+        if (links.length) await tx.link.createMany({ data: links });
+        if (checks.length) await tx.linkCheck.createMany({ data: checks });
+        if (metadata.length) await tx.linkMetadata.createMany({ data: metadata });
+        if (tags.length) {
+          const valid = new Set((await tx.tag.findMany({ select: { id: true } })).map(t => t.id));
+          const rows = tags.filter(t => valid.has(t.tagId));
+          if (rows.length) await tx.linkTag.createMany({ data: rows });
+        }
+        if (collections.length) {
+          const valid = new Set((await tx.collection.findMany({ select: { id: true } })).map(c => c.id));
+          const rows = collections.filter(c => valid.has(c.collectionId));
+          if (rows.length) await tx.collectionLink.createMany({ data: rows });
+        }
+      }, { isolationLevel: "Serializable", timeout: 30000 });
+    } else {
+      await mutateLocalStore(store => {
+        const { categories, links, checks, metadata } = prepared(store);
+        store.categories.push(...categories);
+        store.links.push(...links);
+        store.linkChecks.push(...checks);
+        store.linkMetadata.push(...metadata);
+      });
+    }
+    // Never report a committed restore as failed because cleanup was interrupted.
+    if (info.expires) await forgetArchive(key).catch(() => undefined);
   });
 }

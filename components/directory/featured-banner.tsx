@@ -62,7 +62,7 @@ export function FeaturedBanner({ sites, guides, english, label, count: siteCount
           turn(event.key === "ArrowRight" ? 1 : -1);
         }
       }}>
-      <a className={styles.link} href={target}
+      <a className={styles.link} href={target} data-visit={site?.id} data-source="featured"
         target={guide ? undefined : "_blank"} rel={guide ? undefined : "noopener noreferrer"}
         aria-label={guide ? (english ? "Read guide: " : "阅读专题：") + name : (english ? "Visit " : "访问 ") + name}
         onPointerDown={event => {

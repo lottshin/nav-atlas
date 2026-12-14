@@ -71,9 +71,9 @@ export function DeleteSites({ ids, locale, disabled, onRemoved, children }: {
         {stale ? t("部分站点已被删除，请刷新列表。", "Some sites are no longer available. Refresh the list.")
           : !review ? message || t("正在核对已发布专题…", "Checking published guides…")
           : blocked ? t("删除后有专题将失去最后一个站点。请先替换站点并更新发布，或撤下专题。", "Some guides would lose their last site. Replace it and republish, or unpublish these guides first.")
-          : t("站点将从导航和相关专题中移除，删除后无法恢复。", "This permanently removes the sites from the directory and related guides.")}
+          : t("站点将从导航和相关专题中移除。30 天内可在「回收站与备份」恢复。", "Sites will leave the directory and guides. Restore them from Trash & backups within 30 days.")}
       </span>}
-      cancelLabel={t("取消", "Cancel")} confirmLabel={busy ? t("删除中…", "Deleting…") : t("确认删除", "Confirm deletion")}
+      cancelLabel={t("取消", "Cancel")} confirmLabel={busy ? t("移入中…", "Moving…") : t("移入回收站", "Move to trash")}
       onCancel={close} onConfirm={() => { if (review) void submit(review.revision); }}>
       {review && !stale && <div className={css.removal}>
         {message && <p role="status">{message}</p>}

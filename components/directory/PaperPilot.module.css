@@ -78,3 +78,19 @@
   28% { transform: rotate(6deg); }
   65% { transform: rotate(-5deg); }
 }
+
+.pilot { touch-action:pan-y pinch-zoom; }
+.pilot[aria-busy=true] { cursor:progress; }
+@media(prefers-reduced-motion:no-preference) {
+ .aircraft:not([data-flight]) {
+   translate:var(--pull-x,0) 0;
+   rotate:var(--pull-roll,0deg);
+   transition:translate .38s cubic-bezier(.18,.92,.2,1.35),rotate .38s cubic-bezier(.18,.92,.2,1.35),transform .26s;
+ }
+ .pilot .aircraft[data-pull] { transition:none; cursor:grabbing; }
+ .pilot:has([data-pull=ready]) .trail,.pilot[aria-busy=true] .trail {
+   color:var(--atlas-action); opacity:1; stroke-width:3; animation:stream .34s linear infinite;
+ }
+ .pilot .aircraft[data-pull=ready] { scale:1.055; }
+ .pilot:active .aircraft:not([data-flight],[data-pull]) { transform:scale(.92) rotate(-6deg); }
+}

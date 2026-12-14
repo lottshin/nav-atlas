@@ -1,16 +1,22 @@
 import Link from "next/link";
+import type { Metadata } from "next";
+import { publicTitle } from "@/lib/site-brand";
+import { PublicTraffic } from "@/components/directory/public-traffic";
 import { notFound } from "next/navigation";
 import { GuideArticle } from "@/components/guides/guide-article";
-import { Language } from "@/components/guides/language";
+import { GuideControls } from "@/components/guides/language";
+import { ShareGuide } from "@/components/guides/share-guide";
 import s from "@/components/guides/guides.module.css";
 import { readGuides } from "@/lib/guides-public";
 import { absolute, siteMeta, structuredData } from "@/lib/site-meta";
 
-type Props = { params: Promise<{ slug: string }> };
+type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ lang?: string }> };
 
-async function detail({ params }: Props) {
+async function detail({ params, searchParams }: Props) {
   const { slug } = await params;
-  const { guides, en, sites } = await readGuides();
+  const { guides, en: preferred, sites } = await readGuides();
+  const lang = (await searchParams).lang;
+  const en = lang === "en" || (lang !== "zh" && preferred);
   const guide = guides.find(item => item.slug === slug);
   if (!guide) notFound();
   const title = en && guide.titleEn || guide.title;
@@ -18,9 +24,16 @@ async function detail({ params }: Props) {
   return { guide, en, sites, title, summary };
 }
 
-export async function generateMetadata(props: Props) {
-  const { guide, title, summary } = await detail(props);
-  return siteMeta("/guides/" + guide.slug, title, summary.slice(0, 200));
+export async function generateMetadata(props: Props): Promise<Metadata> {
+  const { guide, title, summary, en } = await detail(props);
+  const path = "/guides/" + guide.slug;
+  const meta = await siteMeta(path, title, summary.slice(0, 200));
+  const url = path + "/print?lang=" + (en ? "en" : "zh") + "&v=" + Date.parse(guide.updatedAt);
+  const images = [{ url: absolute(url) ?? url, width: 1200, height: 630, alt: title }];
+  return { ...meta, title: { absolute: title + " · " + publicTitle(en) },
+    openGraph: { ...meta.openGraph, type: "article", title, images, modifiedTime: guide.updatedAt,
+      locale: en ? "en_US" : "zh_CN", url: absolute(path + (en ? "?lang=en" : "")) },
+    twitter: { ...meta.twitter, card: "summary_large_image" as const, title, images } };
 }
 
 export default async function GuidePage(props: Props) {
@@ -31,8 +44,11 @@ export default async function GuidePage(props: Props) {
     articleBody: guide.items.map(item => en && item.reasonEn || item.reason).join("\n")
   };
   return <main lang={en ? "en" : "zh-CN"} className={s.page}>
+    <PublicTraffic />
     <script type="application/ld+json" dangerouslySetInnerHTML={structuredData(schema)} />
-    <nav><Link href="/guides">←　{en ? "All guides" : "全部专题"}</Link><Language en={en}/></nav>
+    <nav><Link href="/guides">←　{en ? "All guides" : "全部专题"}</Link>
+      <GuideControls en={en}><ShareGuide slug={guide.slug} en={en} title={title} version={Date.parse(guide.updatedAt)}/></GuideControls>
+    </nav>
     <GuideArticle guide={guide} sites={sites} en={en} />
   </main>;
 }

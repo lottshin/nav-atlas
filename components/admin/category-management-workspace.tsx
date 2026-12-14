@@ -14,6 +14,7 @@ import { SiteEditor } from "@/components/admin/site-editor";
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { useEditorialSuggestion } from "./editorial-suggestion";
 import editorial from "./editorial-suggestion.module.css";
+import { OrderControl } from "./order-control";
 import { StudioNotice } from "./studio-notice";
 import type { AdminLocale } from "@/lib/admin-locale";
 import { CategoryIconPicker } from "./category-icon-picker";
@@ -230,8 +231,8 @@ export function CategoryEditor({ category, locale, nextOrder, onClose }: EditorP
       onConfirm={() => onClose()} onCancel={() => setConfirm(null)} />}
     {confirm === "remove" && category && <ConfirmDialog destructive busy={removing}
       title={t("删除这个分类？", "Delete this category?")}
-      description={t("空分类「" + category.name + "」将被永久删除。", "The empty category “" + category.name + "” will be permanently deleted.")}
-      confirmLabel={removing ? t("删除中…", "Deleting…") : t("确认删除", "Delete category")} cancelLabel={t("取消", "Cancel")}
+      description={t("空分类「" + category.name + "」将移入回收站，30 天内可以恢复。", "Restore the empty category “" + category.name + "” from Trash within 30 days.")}
+      confirmLabel={removing ? t("移入中…", "Moving…") : t("移入回收站", "Move to trash")} cancelLabel={t("取消", "Cancel")}
       onConfirm={() => void remove()} onCancel={() => setConfirm(null)} confirmDisabled={hasSites}>
       {removeError && <p role="alert" className={css.removeError}>{removeError}</p>}
     </ConfirmDialog>}
@@ -246,7 +247,7 @@ export function CategoryManagementWorkspace({ categories, locale }: Props) {
   const editId = params.get("editCategory");
   const [editor, setEditor] = useState<CategorySummary | "new" | null>(null);
   const [addTo, setAddTo] = useState<string | null>(null);
-  const [notice, setNotice] = useState<CategoryActionState | null>(null);
+  const [notice, setNotice] = useState<(CategoryActionState & { undo?: () => Promise<void> }) | null>(null);
   const [query, setQuery] = useState("");
   const keyword = query.trim().toLowerCase();
   const searchable = categories.length > 8;
@@ -299,6 +300,8 @@ export function CategoryManagementWorkspace({ categories, locale }: Props) {
 
       <div className={css.controls}>
         <SiteViews categories={categories} locale={locale} view="categories" />
+        {!keyword && categories.length > 1 && <OrderControl scope={{ kind: "categories" }} locale={locale}
+          onNotice={(message, undo) => setNotice(message ? { status: "success", message, undo } : null)} />}
         {searchable && <label className={css.search}>
           <SearchIcon width={18} />
           <input type="search" placeholder={t("搜索分类", "Find a category")} aria-label={t("搜索分类", "Find a category")}
@@ -306,7 +309,7 @@ export function CategoryManagementWorkspace({ categories, locale }: Props) {
           <span role="status">{keyword && matches.length + " / " + categories.length}</span>
         </label>}
       </div>
-      {notice && <StudioNotice locale={locale} message={notice.message} onDismiss={() => setNotice(null)}>
+      {notice && <StudioNotice locale={locale} message={notice.message} undo={notice.undo} onDismiss={() => setNotice(null)}>
         {savedId && <button type="button" onClick={() => addSite(savedId)}>{t("添加站点", "Add site")} →</button>}
       </StudioNotice>}
 

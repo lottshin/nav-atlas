@@ -1,6 +1,7 @@
 import "server-only";
 
-import { failureKind } from "./link-evidence";
+import { failureKind, pageReceived } from "./link-evidence";
+import { extractBestIconHref } from "./metadata";
 import { fetchSafeRemote, readResponseTextWithLimit } from "@/lib/ssrf-guard";
 import type { LinkCheckState, LinkRecord, LinkStatus } from "@/lib/types";
 import { getFaviconFallback, nowIso } from "@/lib/utils";
@@ -40,7 +41,7 @@ function extractTitle(html: string) {
 function resolveLinkStatus(httpStatus: number | null, faviconStatus: LinkCheckState, titleStatus: LinkCheckState): LinkStatus {
   // Access restrictions, rate limiting and temporary outages are not dead links.
   if (httpStatus === 404 || httpStatus === 410) return "broken";
-  if (httpStatus === null || httpStatus >= 400) return "warning";
+  if (!pageReceived(httpStatus)) return "warning";
 
   if (faviconStatus === "error" || titleStatus === "error") {
     return "warning";
@@ -49,28 +50,29 @@ function resolveLinkStatus(httpStatus: number | null, faviconStatus: LinkCheckSt
   return "healthy";
 }
 
-async function fetchWithTimeout(url: string, init?: RequestInit) {
-  const { response } = await fetchSafeRemote(url, {
+async function fetchWithTimeout(url: string, signal: AbortSignal, init?: RequestInit) {
+  return fetchSafeRemote(url, {
     ...init,
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    signal,
+    // Same bounded resolver and public-IP pinning as website intake.
+    intake: true,
     cache: "no-store",
     headers: {
       Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
       ...init?.headers
     }
   });
-  return response;
 }
 
-async function checkMainPage(url: string) {
-  const response = await fetchWithTimeout(url);
+async function checkMainPage(url: string, signal: AbortSignal) {
+  const { response, finalUrl } = await fetchWithTimeout(url, signal);
   const contentType = response.headers.get("content-type") ?? "";
 
-  if (!response.ok) {
+  if (!pageReceived(response.status)) {
     await response.body?.cancel().catch(() => undefined);
     return {
       httpStatus: response.status,
-      titleStatus: "error" as const,
+      titleStatus: "idle" as const,
       note: `Main request returned HTTP ${response.status}`
     };
   }
@@ -90,12 +92,13 @@ async function checkMainPage(url: string) {
 
   return {
     httpStatus: response.status,
+    icon: extractBestIconHref(html, finalUrl),
     titleStatus: title ? ("ok" as const) : ("error" as const),
     note: title ? null : "Title tag missing from response"
   };
 }
 
-async function checkFavicon(url: string, preferredFaviconUrl: string | null) {
+async function checkFavicon(url: string, preferredFaviconUrl: string | null, signal: AbortSignal) {
   const faviconUrl = preferredFaviconUrl || getFaviconFallback(url);
   if (!faviconUrl) {
     return {
@@ -106,7 +109,7 @@ async function checkFavicon(url: string, preferredFaviconUrl: string | null) {
   }
 
   try {
-    const response = await fetchWithTimeout(faviconUrl, {
+    const { response } = await fetchWithTimeout(faviconUrl, signal, {
       method: "HEAD",
       headers: {
         Accept: "image/*,*/*;q=0.8"
@@ -114,7 +117,7 @@ async function checkFavicon(url: string, preferredFaviconUrl: string | null) {
     });
     await response.body?.cancel().catch(() => undefined);
 
-    if (response.ok) {
+    if (response.ok && response.headers.get("content-type")?.startsWith("image/")) {
       return {
         faviconUrl,
         faviconStatus: "ok" as const,
@@ -126,7 +129,7 @@ async function checkFavicon(url: string, preferredFaviconUrl: string | null) {
   }
 
   try {
-    const response = await fetchWithTimeout(faviconUrl, {
+    const { response } = await fetchWithTimeout(faviconUrl, signal, {
       method: "GET",
       headers: {
         Accept: "image/*,*/*;q=0.8"
@@ -134,42 +137,45 @@ async function checkFavicon(url: string, preferredFaviconUrl: string | null) {
     });
     await response.body?.cancel().catch(() => undefined);
 
+    const valid = pageReceived(response.status) && /^(image\/|application\/octet-stream)/i.test(response.headers.get("content-type") ?? "");
     return {
       faviconUrl,
-      faviconStatus: response.ok ? ("ok" as const) : ("error" as const),
-      note: response.ok ? null : `Favicon request returned HTTP ${response.status}`
+      faviconStatus: valid ? ("ok" as const) : ("error" as const),
+      note: valid ? null : `Favicon unavailable (HTTP ${response.status})`
     };
   } catch (error) {
     return {
       faviconUrl,
       faviconStatus: "error" as const,
-      note: error instanceof Error ? error.message : "Favicon request failed"
+      note: "favicon:" + failureKind(error)
     };
   }
 }
 
 export async function runLinkHealthCheck(link: Pick<LinkRecord, "url" | "faviconUrl">): Promise<HealthCheckResult> {
-  const checkedAt = nowIso();
-
+  const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
   try {
-    const [mainResult, faviconResult] = await Promise.all([checkMainPage(link.url), checkFavicon(link.url, link.faviconUrl)]);
+    const mainResult = await checkMainPage(link.url, signal);
+    const faviconResult = pageReceived(mainResult.httpStatus)
+      ? await checkFavicon(link.url, mainResult.icon || link.faviconUrl, signal)
+      : { faviconStatus: "idle" as const, faviconUrl: null, note: null };
     const notes = [mainResult.note, faviconResult.note].filter(Boolean);
 
     return {
-      checkedAt,
+      checkedAt: nowIso(),
       httpStatus: mainResult.httpStatus,
       faviconStatus: faviconResult.faviconStatus,
       titleStatus: mainResult.titleStatus,
       status: resolveLinkStatus(mainResult.httpStatus, faviconResult.faviconStatus, mainResult.titleStatus),
       note: notes.length ? notes.join(" | ") : null,
-      faviconUrl: faviconResult.faviconUrl ?? link.faviconUrl ?? getFaviconFallback(link.url)
+      faviconUrl: faviconResult.faviconStatus === "ok" ? faviconResult.faviconUrl : link.faviconUrl
     };
   } catch (error) {
     return {
-      checkedAt,
+      checkedAt: nowIso(),
       httpStatus: null,
-      faviconStatus: "error",
-      titleStatus: "error",
+      faviconStatus: "idle",
+      titleStatus: "idle",
       status: "warning",
       note: "network:" + failureKind(error),
       faviconUrl: link.faviconUrl ?? getFaviconFallback(link.url)

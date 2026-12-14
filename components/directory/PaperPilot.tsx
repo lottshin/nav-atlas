@@ -31,6 +31,15 @@ export function PaperPilot({ count, getGift, english, patrol, scope }: {
   const [delivery, setDelivery] = useState<Letter | null>(null);
   const [season, setSeason] = useState<Holiday>(null);
   const plane = useRef<HTMLSpanElement>(null);
+  const pull = useRef<{ pointer: number; x: number } | null>(null);
+  const skipTap = useRef(0);
+  function release() {
+    pull.current = null;
+    if (!plane.current) return;
+    delete plane.current.dataset.pull;
+    plane.current.style.removeProperty("--pull-x");
+    plane.current.style.removeProperty("--pull-roll");
+  }
   const bag = useRef<number[]>([]);
   const sequence = useRef(0);
   const [busy, setBusy] = useState(false);
@@ -113,8 +122,33 @@ export function PaperPilot({ count, getGift, english, patrol, scope }: {
 
   return (
     <>
-      <button className={styles.pilot} type="button" aria-label={label} title={label}
+      <button className={styles.pilot} type="button" aria-label={label}
+        title={english ? "Tap or pull and release to send" : "点击，或拉动后松手派送"}
+        onPointerDown={e => {
+          if (busy || !e.isPrimary || e.button !== 0 || plane.current?.dataset.flight || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+          pull.current = { pointer: e.pointerId, x: e.clientX };
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }}
+        onPointerMove={e => {
+          if (!plane.current || e.pointerId !== pull.current?.pointer) return;
+          const dx = e.clientX - pull.current.x;
+          if (Math.abs(dx) < 4) return;
+          const distance = Math.tanh(dx / 70);
+          plane.current.dataset.pull = Math.abs(dx) >= 28 ? "ready" : "start";
+          plane.current.style.setProperty("--pull-x", distance * 38 + "px");
+          plane.current.style.setProperty("--pull-roll", distance * 13 + "deg");
+        }}
+        onPointerCancel={release} onLostPointerCapture={release}
+        onPointerUp={e => {
+          if (pull.current?.pointer !== e.pointerId) return;
+          if (Math.abs(e.clientX - pull.current.x) >= 28) {
+            skipTap.current = performance.now() + 450;
+            void send();
+          }
+          release();
+        }}
         disabled={!count} aria-busy={busy} aria-haspopup="dialog" onClick={event => {
+          if (event.detail && performance.now() < skipTap.current) return;
           void send(plane.current?.contains(event.target as Node) ? stop.current : null);
         }} data-away={!!delivery}>
         <svg className={styles.trail} viewBox="0 0 60 38" fill="none" stroke="currentColor" aria-hidden="true">

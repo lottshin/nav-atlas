@@ -73,6 +73,7 @@ export default async function Overview() {
           {t(`${drafts} 篇专题待发布`, `${drafts} pending guides`)}
         </Link>}
         <Link href="/admin/health">{enabled ? t("自动巡检中", "Auto-checks on") : t("设置巡检", "Set up checks")}<ArrowUpRightIcon width={16}/></Link>
+        <Link href="/admin/traffic">{t("访问统计", "Analytics")}<ArrowUpRightIcon width={16}/></Link>
         <Link href="/admin/seo">{t("搜索表现", "Search performance")}<ArrowUpRightIcon width={16}/></Link>
       </div>
 

@@ -29,7 +29,7 @@ export function GuideArticle({ guide, sites, en }: {
       <ol>
         {sitesInOrder.map(({ site, url, reason }, index) => <li key={site.id}>
           <span>{String(index + 1).padStart(2, "0")}</span>
-          <a href={url} target="_blank" rel="noopener noreferrer">
+          <a data-visit={site.id} data-source="guide" href={url} target="_blank" rel="noopener noreferrer">
             <strong>{(en ? site.titleEn || englishTitle(site.title) : site.title) || getDomain(url)} <ArrowUpRightIcon width={21}/></strong>
             <small>{getDomain(url)}</small>
           </a>

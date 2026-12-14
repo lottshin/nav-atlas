@@ -39,7 +39,9 @@ export function AdminShell({ branding, locale, theme, storageMode, children }: P
   ];
   const maintenance = [
     ["/admin/health", t("链接巡检", "Link checks"), "check"],
-    ["/admin/seo", t("搜索与曝光", "SEO & traffic"), "search"],
+    ["/admin/recovery", t("回收站与备份", "Trash & backups"), "archive"],
+    ["/admin/traffic", t("访问统计", "Analytics"), "chart"],
+    ["/admin/seo", t("搜索与曝光", "Search & SEO"), "search"],
     ["/admin/settings", t("网站设置", "Settings"), "palette"]
   ];
   const more = [

@@ -48,11 +48,17 @@ export function patrolQueue(sites: LinkRecord[], scope: "due" | "all" | "review"
 export type PatrolScope = "due" | "all" | "review" | "details" | "single";
 
 export async function runPatrol(scope: PatrolScope, id?: string) {
+  return (await patrolBatch(scope, id ? [id] : undefined))?.count ?? null;
+}
+
+export async function patrolBatch(scope: PatrolScope, ids?: string[]) {
   if (runtime.atlasPatrolRunning) return null;
   runtime.atlasPatrolRunning = true;
   try {
     const links = await getLinkRecords();
-    const queue = scope === "single" ? links.filter(site => site.id === id) : patrolQueue(links, scope);
+    const targets = new Set(ids);
+    const candidates = ids ? links.filter(site => targets.has(site.id)) : links;
+    const queue = scope === "single" ? candidates.slice(0, 1) : patrolQueue(candidates, scope);
     const batch = queue.slice(0, HEALTH_CHECK_REQUEST_LIMIT);
     const checks = [];
     for (let i = 0; i < batch.length; i += HEALTH_CHECK_CONCURRENCY) {
@@ -61,7 +67,14 @@ export async function runPatrol(scope: PatrolScope, id?: string) {
         id: site.id, url: site.url, result: await runLinkHealthCheck(site)
       }))));
     }
-    return await storeLinkChecks(checks);
+    const accepted = new Set<string>();
+    const count = await storeLinkChecks(checks, accepted);
+    const names = new Map(batch.map(site => [site.id, site.title]));
+    const results = checks.filter(check => accepted.has(check.id)).map(({ id, result }) => ({
+      id, title: names.get(id)!, http: result.httpStatus, status: result.status,
+      failure: result.note?.startsWith("network:") ? result.note.slice(8) : null
+    }));
+    return { count, results };
   } finally {
     runtime.atlasPatrolRunning = false;
   }

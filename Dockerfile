@@ -20,6 +20,8 @@ RUN mkdir -p public
 RUN npm run build
 
 FROM base AS runner
+RUN apt-get update && apt-get install -y --no-install-recommends fonts-noto-cjk fonts-liberation \
+    && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production \
     PORT=3000 \
     HOSTNAME=0.0.0.0

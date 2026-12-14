@@ -15,6 +15,7 @@ import {
   SunIcon
 } from "@/components/icons";
 import type { CommandItemRecord } from "@/lib/types";
+import { trackVisit } from "./public-traffic";
 import { toSafeHttpUrl } from "@/lib/url-safety";
 
 type CommandPaletteProps = {
@@ -90,7 +91,10 @@ export function CommandPalette({ open, items, theme, english, onClose, onToggleT
       router.push(item.href);
     } else if (item.kind === "link" && item.href) {
       const safeUrl = toSafeHttpUrl(item.href);
-      if (safeUrl) window.open(safeUrl, "_blank", "noopener,noreferrer");
+      if (safeUrl) {
+        trackVisit(item.id.replace(/^link-/, ""), "palette");
+        window.open(safeUrl, "_blank", "noopener,noreferrer");
+      }
     }
     onClose();
   }

@@ -11,5 +11,7 @@ export async function register() {
     }
     const { startPatrol } = await import("./lib/patrol");
     startPatrol();
+    const { startBackups } = await import("./lib/recovery");
+    startBackups();
   }
 }

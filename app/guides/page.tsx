@@ -1,7 +1,8 @@
 import Link from "next/link";
+import { PublicTraffic } from "@/components/directory/public-traffic";
 import { AtlasArt } from "@/components/directory/AtlasArt";
 import { ArrowUpRightIcon } from "@/components/icons";
-import { Language } from "@/components/guides/language";
+import { GuideControls } from "@/components/guides/language";
 import s from "@/components/guides/guides.module.css";
 import { readGuides } from "@/lib/guides-public";
 import { absolute, readSettings, siteMeta, structuredData } from "@/lib/site-meta";
@@ -23,8 +24,9 @@ export default async function Guides() {
     })) }
   };
   return <main lang={en ? "en" : "zh-CN"} className={s.page}>
+    <PublicTraffic />
     <script type="application/ld+json" dangerouslySetInnerHTML={structuredData(schema)} />
-    <nav><Link href="/">←　{brand.title}</Link><Language en={en}/></nav>
+    <nav><Link href="/">←　{brand.title}</Link><GuideControls en={en}/></nav>
     <header><h1>{title}</h1><span>{guides.length} {en ? (guides.length === 1 ? "GUIDE" : "GUIDES") : "篇"}</span></header>
     {!guides.length && <p>{en ? "No guides have been published yet." : "还没有发布专题。"}</p>}
     {guides.map(guide => {

@@ -122,7 +122,7 @@ export function Delivery({ site, english, x, y, width, more, onAgain, onDismiss,
             </div>
             <footer>
               {more && <button type="button" onClick={onAgain} disabled={busy}>{busy ? t("派送中…", "Sending…") : t("再拆一份", "Another gift")}</button>}
-              <a href={toSafeHref(site.url)} target="_blank" rel="noopener noreferrer">
+              <a data-visit={site.id} data-source="mail" href={toSafeHref(site.url)} target="_blank" rel="noopener noreferrer">
                 {t("访问网站", "Visit site")}<ArrowUpRightIcon width={20} />
               </a>
             </footer>

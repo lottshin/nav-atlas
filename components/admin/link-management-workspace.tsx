@@ -5,17 +5,17 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
-  bulkAssignCategoryAction,
-  bulkFeatureLinksAction,
+  changeSitesAction,
   bulkRefreshFaviconAction,
   bulkRefreshMetadataAction,
-  bulkUnfeatureLinksAction,
   refreshLinkMetadataAction,
   type CategoryActionState
 } from "@/app/admin/actions";
 import { allSites, categorySites, CategoryEditor, SiteViews, type CategorySummary } from "./category-management-workspace";
 import { SiteEditor } from "@/components/admin/site-editor";
 import { SelectionBar, type BulkAction } from "./selection-bar";
+import { OrderControl } from "./order-control";
+import type { SiteEdit } from "@/lib/directory-order";
 import { StudioNotice } from "./studio-notice";
 import { SubmitButton } from "@/components/admin/submit-button";
 import { WebsiteIcon } from "@/components/directory/website-icon";
@@ -58,7 +58,8 @@ export function LinkManagementWorkspace({
   const [selected, setSelected] = useState<string[]>([]);
   const [editor, setEditor] = useState<{ site: LinkRecord | null } | null>(null);
   const [categoryEditor, setCategoryEditor] = useState<CategorySummary | null>(null);
-  const [notice, setNotice] = useState("");
+  const [notice, showNotice] = useState<{ message: string; undo?: () => Promise<void> }>({ message: "" });
+  const setNotice = useCallback((message: string, undo?: () => Promise<void>) => showNotice({ message, undo }), []);
   const [expanded, setExpanded] = useState(false);
   const [searching, startSearch] = useTransition();
   const [applying, setApplying] = useState(false);
@@ -123,31 +124,45 @@ export function LinkManagementWorkspace({
     startSearch(() => router.push("/admin/links?" + next, { scroll: false }));
   }
 
-  const changes = {
-    move: [bulkAssignCategoryAction, t("已移动", "Moved")],
-    feature: [bulkFeatureLinksAction, t("已设为精选", "Featured")],
-    unfeature: [bulkUnfeatureLinksAction, t("已取消精选", "Unfeatured")],
-    icons: [bulkRefreshFaviconAction, t("已开始更新图标", "Icon refresh started")],
-    metadata: [bulkRefreshMetadataAction, t("已安排更新网页信息", "Metadata refresh queued")]
-  } as const;
+  const messages = {
+    move: t("已移动", "Moved"),
+    feature: t("已设为精选", "Featured"),
+    unfeature: t("已取消精选", "Unfeatured"),
+    icons: t("已开始更新图标", "Icon refresh started"),
+    metadata: t("已安排更新网页信息", "Metadata refresh queued")
+  };
 
-  function finishSelection(message: string) {
+  function finishSelection(message: string, count = visibleSelection.length, undo?: () => Promise<void>) {
     setSelected([]);
-    setNotice(message + " · " + visibleSelection.length + t(" 个站点", visibleSelection.length === 1 ? " site" : " sites"));
+    setNotice(message + " · " + count + t(" 个站点", count === 1 ? " site" : " sites"), undo);
   }
 
   async function applySelection(operation: BulkAction, categoryId?: string) {
     if (applying || !visibleSelection.length) return;
-    const [action, message] = changes[operation];
-    const data = new FormData();
-    data.set("ids", payload);
-    if (categoryId) data.set("categoryId", categoryId);
     setApplying(true);
     setNotice("");
     setFailed(false);
     try {
-      await action(data);
-      finishSelection(message);
+      if (operation === "icons" || operation === "metadata") {
+        const data = new FormData();
+        data.set("ids", payload);
+        await (operation === "icons" ? bulkRefreshFaviconAction : bulkRefreshMetadataAction)(data);
+        finishSelection(messages[operation]);
+        return;
+      }
+      const field: SiteEdit["field"] = operation === "move" ? "categoryId" : "featured";
+      const target = operation === "move" ? categoryId || "" : operation === "feature";
+      const changes = links.filter(site => visibleSelection.includes(site.id) && site[field] !== target)
+        .map(site => ({ id: site.id, before: site[field], after: target }));
+      if (!changes.length) {
+        setSelected([]);
+        setNotice(t("所选站点无需修改。", "No changes needed."));
+        return;
+      }
+      await changeSitesAction({ field, changes });
+      finishSelection(messages[operation], changes.length, () => changeSitesAction({
+        field, changes: changes.map(({ id, before, after }) => ({ id, before: after, after: before }))
+      }));
     } catch {
       setFailed(true);
     } finally {
@@ -165,7 +180,7 @@ export function LinkManagementWorkspace({
       else setNotice(locale === "zh" ? "未找到这个站点，请检查链接。" : "This site could not be found.");
     } else if (isNew) setEditor({ site: null });
     else setEditor(null);
-  }, [deepLink, openedDeepLink, editing, editId, isNew, locale]);
+  }, [deepLink, openedDeepLink, editing, editId, isNew, locale, setNotice]);
 
   const closeEditor = useCallback((message?: string) => {
     setEditor(null);
@@ -177,7 +192,7 @@ export function LinkManagementWorkspace({
       next.delete("url");
       router.replace(next.size ? "/admin/links?" + next : allSites, { scroll: false });
     } else if (message) router.refresh();
-  }, [deepLink, params, router]);
+  }, [deepLink, params, router, setNotice]);
 
   const closeCategory = useCallback((feedback?: CategoryActionState) => {
     setCategoryEditor(null);
@@ -185,7 +200,7 @@ export function LinkManagementWorkspace({
     if (!feedback.id) return router.replace("/admin/links");
     setNotice(feedback.message);
     router.refresh();
-  }, [router]);
+  }, [router, setNotice]);
 
   useEffect(() => {
     setSelected(ids => ids.filter(id => links.some(link => link.id === id)));
@@ -242,7 +257,7 @@ export function LinkManagementWorkspace({
         </div>
       </div>
       {!featuredView && <SiteViews categories={categories} locale={locale} view={scope ? "category" : "all"} />}
-      {notice && <StudioNotice locale={locale} message={notice} onDismiss={() => setNotice("")} />}
+      {notice.message && <StudioNotice locale={locale} message={notice.message} undo={notice.undo} onDismiss={() => setNotice("")} />}
       <form key={JSON.stringify(filters)} action="/admin/links" method="get" className={css.filters}
         onSubmit={event => { event.preventDefault(); filter(event.currentTarget); }}
         onChange={event => { if (event.target instanceof HTMLSelectElement) filter(event.currentTarget); }}>
@@ -321,6 +336,9 @@ export function LinkManagementWorkspace({
           </svg>
           {t("复查访问异常", "Review flagged links")}
         </Link>
+        {!hasFilters && !visibleSelection.length && resultCount > 1 && <OrderControl locale={locale}
+          scope={scope ? { kind: "category", id: scope.id } : featuredView ? { kind: "featured" } : { kind: "sites" }}
+          title={scope?.name} anchor={links[0]?.id} onNotice={setNotice} />}
         {pager}
       </div>
       <div className={css.records} aria-busy={searching}>
@@ -396,7 +414,7 @@ export function LinkManagementWorkspace({
         selected={links.filter(site => visibleSelection.includes(site.id))} advanced={advancedEnabled}
         busy={applying} failed={failed} onRun={applySelection}
         onClear={() => { setSelected([]); pageSelection.current?.focus({ preventScroll: true }); }}
-        onRemoved={() => finishSelection(t("已删除", "Deleted"))} />}
+        onRemoved={() => finishSelection(t("已移入回收站", "Moved to trash"))} />}
       {categoryEditor && <CategoryEditor category={categoryEditor} locale={locale}
         nextOrder={categoryEditor.sortOrder} onClose={closeCategory} />}
       {editor && <SiteEditor key={deepLink || editor.site?.id || "new"} site={editor.site} prefillUrl={prefillUrl} locale={locale} categories={categories} categoryId={categoryId}

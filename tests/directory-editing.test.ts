@@ -3,9 +3,12 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { bulkDeleteLinksAction, saveCategoryFeedbackAction, saveLinkAction, saveSettingsAction } from "@/app/admin/actions";
 import { getPublishedGuides, saveGuide } from "@/lib/guides";
+import { captureBackup, previewRecovery, restoreArchive } from "@/lib/repository";
+import { maintainBackups, recoveryIndex } from "@/lib/recovery";
+import { archiveInfo, day, forgetArchive, listArchives, readArchive, trimArchives } from "@/lib/recovery-files";
 import { parseJsonImportText } from "@/lib/import-utils";
 import { normalizeCoverUrl, normalizeWebsiteUrl } from "@/lib/link-editor";
-import { storeLinkChecks, bulkUpdateLinkCategory, createCategory, deleteCategory, getStore, importLinksBatch, upsertLocalLinkMetadataRecord } from "@/lib/repository";
+import { storeLinkChecks, applySiteEdit, getOrderSheet, reorderDirectory, createCategory, deleteCategory, getStore, importLinksBatch, upsertLocalLinkMetadataRecord } from "@/lib/repository";
 import { searchDirectory } from "@/lib/search";
 import { ensureLinkMetadataRecord } from "@/lib/utils";
 
@@ -59,7 +62,120 @@ function save(fields: Record<string, string>) {
 
 const category = { name: "工具", description: "", icon: "grid", sortOrder: 1 };
 
+async function trash(id: string) {
+  const ids = JSON.stringify([id]);
+  const review = await bulkDeleteLinksAction(form({ ids }));
+  expect(await bulkDeleteLinksAction(form({ ids, revision: review!.revision }))).toBeNull();
+}
+
+describe("recovery", () => {
+  it("does not resurrect an older trash copy after restoring a backup and deleting again", async () => {
+    const { id: categoryId } = await createCategory(category);
+    await save({ categoryId, url: "twice.test" });
+    const id = (await getStore()).links[0].id;
+    const key = await captureBackup("manual");
+    await trash(id);
+    await restoreArchive(key, (await previewRecovery(key)).revision);
+    await trash(id);
+    const index = await recoveryIndex();
+    await forgetArchive(index.trash[0].key);
+    expect((await recoveryIndex()).trash).toHaveLength(0);
+    expect(await previewRecovery(key)).toMatchObject({ sites: [{ title: "twice.test" }] });
+  });
+
+  it("restores the original ID, category, illustration and metadata without duplicating a live site", async () => {
+    const { id: categoryId } = await createCategory(category);
+    await save({ categoryId, url: "palette.test", title: "色卡", titleEn: "Palette", illustration: "swatches", featured: "on", sortOrder: "17" });
+    const [site] = (await getStore()).links;
+    await upsertLocalLinkMetadataRecord(ensureLinkMetadataRecord({ linkId: site.id, resolvedTitle: "Color" }), site.url);
+    await trash(site.id);
+    await deleteCategory(categoryId);
+    const entries = (await recoveryIndex()).trash;
+    expect(entries).toHaveLength(2);
+    const key = entries.find(e => e.kind === "site")!.key;
+    const preview = await previewRecovery(key);
+    expect(preview.categories).toEqual(["工具"]);
+    await restoreArchive(key, preview.revision);
+    const store = await getStore();
+    expect(store.links).toEqual([site]);
+    expect(store.linkMetadata[0].resolvedTitle).toBe("Color");
+    expect((await recoveryIndex()).trash).toHaveLength(0);
+    await expect(restoreArchive(key, preview.revision)).rejects.toThrow();
+  });
+
+  it("never overwrites a re-added URL or applies a stale restore preview", async () => {
+    const { id: categoryId } = await createCategory(category);
+    await save({ categoryId, url: "same.test", title: "Before" });
+    const key = await captureBackup("manual");
+    await trash((await getStore()).links[0].id);
+    const plan = await previewRecovery(key);
+    await save({ categoryId, url: "same.test", title: "After" });
+    await expect(restoreArchive(key, plan.revision)).rejects.toThrow("Recovery changed");
+    expect((await previewRecovery(key)).conflicts).toEqual(["Before"]);
+    expect((await getStore()).links.map(r => r.title)).toEqual(["After"]);
+    expect(() => archiveInfo("../../other.json")).toThrow();
+  });
+
+  it("coalesces scheduled ticks, expires trash, and rotates only automatic archives", async () => {
+    const { id } = await createCategory(category);
+    await deleteCategory(id);
+    const [item] = await listArchives();
+    const manual = await captureBackup("manual");
+    const clock = vi.spyOn(Date, "now");
+    try {
+      for (let i = 0; i < 16; i++) {
+        clock.mockReturnValue(item.created + i * day);
+        await Promise.all([maintainBackups(), maintainBackups()]);
+      }
+      expect((await listArchives()).filter(r => r.kind === "daily")).toHaveLength(14);
+      clock.mockReturnValue(item.created + 31 * day);
+      await expect(readArchive(item.key)).rejects.toThrow("Expired");
+      await trimArchives();
+      expect((await listArchives()).some(r => r.key === item.key)).toBe(false);
+      expect((await readArchive(manual)).links).toEqual([]);
+    } finally { clock.mockRestore(); }
+  });
+});
+
 describe("directory editor", () => {
+  it("exchanges only category slots, honors manual order in public results, and restores tied ranks exactly", async () => {
+    const a = await createCategory(category);
+    const b = await createCategory({ ...category, name: "设计" });
+    await save({ categoryId: a.id, title: "Alpha", url: "a.test", featured: "on" });
+    await save({ categoryId: b.id, title: "Beta", url: "b.test" });
+    await save({ categoryId: a.id, title: "Gamma", url: "c.test" });
+    const original = (await getStore()).links;
+    const scope = { kind: "category" as const, id: a.id };
+    const sheet = await getOrderSheet(scope);
+    const ids = sheet.rows.map(r => r.id).reverse();
+    await expect(reorderDirectory({ scope, revision: sheet.revision, ids: [ids[0], ids[0]] })).rejects.toThrow("Invalid permutation");
+    const undo = await reorderDirectory({ scope, revision: sheet.revision, ids });
+    expect((await searchDirectory()).results.map(r => r.title)).toEqual(["Gamma", "Beta", "Alpha"]);
+    expect((await searchDirectory({ category: a.id })).results.map(r => r.title)).toEqual(["Gamma", "Alpha"]);
+    expect((await searchDirectory({ sort: "featured" })).results[0].title).toBe("Alpha");
+    await reorderDirectory(undo);
+    expect((await getStore()).links).toEqual(original);
+  });
+
+  it("rejects stale reorders and rolls back the entire undo if a single field has changed", async () => {
+    const a = await createCategory(category);
+    const b = await createCategory({ ...category, name: "艺术" });
+    const scope = { kind: "categories" as const };
+    const { rows, revision } = await getOrderSheet(scope);
+    const undo = await reorderDirectory({ scope, revision, ids: rows.map(row => row.id).reverse() });
+    expect((await getStore()).categories.map(r => r.id)).toEqual([rows[1].id, rows[0].id]);
+    const c = await createCategory({ ...category, name: "学习" });
+    await expect(reorderDirectory(undo)).rejects.toThrow("Order changed");
+    await save({ categoryId: a.id, url: "a.test" });
+    await save({ categoryId: b.id, url: "b.test" });
+    const changes = (await getStore()).links.map(link => ({ id: link.id, before: link.categoryId, after: c.id }));
+    await applySiteEdit({ field: "categoryId", changes });
+    await applySiteEdit({ field: "categoryId", changes: [{ id: changes[1].id, before: c.id, after: a.id }] });
+    await expect(applySiteEdit({ field: "categoryId", changes: changes.map(({ id, before, after }) =>
+      ({ id, before: after, after: before })) })).rejects.toThrow("Site changed");
+    expect((await getStore()).links.map(r => r.categoryId)).toEqual([c.id, a.id]);
+  });
+
   it("reviews single and bulk removals against the published guide, never the unpublished draft", async () => {
     const { id: categoryId } = await createCategory(category);
     await save({ categoryId, url: "first.test" });
@@ -130,7 +246,7 @@ describe("directory editor", () => {
     await expect(deleteCategory(categoryId)).rejects.toThrow("Category is not empty");
     const store = await getStore();
     expect(store.links).toHaveLength(2);
-    await expect(bulkUpdateLinkCategory([store.links[0].id], "deleted")).rejects.toThrow("Missing category");
+    await expect(applySiteEdit({ field: "categoryId", changes: [{ id: store.links[0].id, before: store.links[0].categoryId, after: "deleted" }] })).rejects.toThrow("Missing category");
   });
 
   it("retains bilingual fields on import and ignores stale metadata from the previous URL", async () => {

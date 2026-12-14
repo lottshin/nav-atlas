@@ -19,6 +19,7 @@ export function artworkFor(site: SiteCard) {
 }
 
 export type DirectoryWindow = {
+  suggestions?: string[];
   offset: number;
   total: number;
   rows: SiteCard[];
@@ -44,6 +45,7 @@ export function directoryWindow(
   const { tags, collections } = result.facets;
   return {
     offset,
+    ...(result.suggestions?.length && { suggestions: result.suggestions }),
     total: result.total,
     rows: result.results.slice(offset, offset + size).map(site => ({
       id: site.id,

@@ -1,13 +1,16 @@
 import type { LinkRecord, LinkStatus } from "./types";
 
 type Site = Pick<LinkRecord, "httpStatus" | "status">;
+export function pageReceived(http: number | null) {
+  return http !== null && http >= 200 && http < 300 && ![202, 204, 205].includes(http);
+}
 export function reviewStatus(site: Site): LinkStatus {
   if (site.httpStatus === 404 || site.httpStatus === 410) return "broken";
   return site.status === "broken" ? "warning" : site.status;
 }
 
 export function detailsOnly(site: Site) {
-  return reviewStatus(site) === "warning" && !!site.httpStatus && site.httpStatus >= 200 && site.httpStatus < 300;
+  return reviewStatus(site) === "warning" && pageReceived(site.httpStatus);
 }
 
 export function needsLinkReview(site: Site) {
@@ -31,7 +34,7 @@ export function compareChecks(site: Pick<LinkRecord,"lastCheckedAt"|"httpStatus"
   const manual = [notes.direct, notes.other].filter((check): check is Observation =>
     !!check && recent(check.at, now));
   const serverRecent = recent(site.lastCheckedAt, now);
-  const serverOk = serverRecent && !!site.httpStatus && site.httpStatus >= 200 && site.httpStatus < 300;
+  const serverOk = serverRecent && pageReceived(site.httpStatus);
   if (manual.some(item => item.result === "works")) {
     if (manual.length === 2 && manual.some(item => item.result !== "works")) return "different";
     if (serverRecent && !serverOk) return "browserOnly";
@@ -60,7 +63,7 @@ export function recordedFailure(note?: string | null): FailureKind {
 export function failureKind(error: unknown): FailureKind {
   const source = error as { name?: string; message?: string; code?: string; cause?: { code?: string } } | null;
   const text = [source?.name, source?.message, source?.code, source?.cause?.code].join(" ");
-  if (/ENOTFOUND|EAI_AGAIN|resolve remote hostname|no addresses/i.test(text)) return "dns";
+  if (/ENOTFOUND|EAI_AGAIN|resolve remote hostname|name resolution failed|no addresses/i.test(text)) return "dns";
   if (/TIMEOUT|TIMEDOUT|timed out|AbortError/i.test(text)) return "timeout";
   if (/CERT_|SSL_|TLS_|UNABLE_TO_VERIFY|certificate/i.test(text)) return "tls";
   if (/ECONNREFUSED|ECONNRESET|UND_ERR_SOCKET/i.test(text)) return "refused";

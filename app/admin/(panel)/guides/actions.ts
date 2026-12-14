@@ -4,8 +4,15 @@ import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
 import { discardGuideDraft, GuideError, guideSitePage, pickGuideSite, saveGuide, type Guide, type GuideIntent } from "@/lib/guides";
 import { getLinkRecords } from "@/lib/repository";
-import { generateGuideCopy, type GuideResult } from "@/lib/description-model";
+import { generateGuideCopy, planTopic, type GuideResult } from "@/lib/description-model";
+import { searchLabel } from "@/lib/traffic-events";
 import { validGuideRequest, type GuideSource } from "@/lib/guide-copy";
+
+export async function suggestTopic(topic: string, en: boolean) {
+  if (!(await auth())?.user) return { ok: false, reason: "disabled" } as const;
+  if (typeof topic !== "string" || topic.length > 48 || !searchLabel(topic)) return { ok: false, reason: "invalid" } as const;
+  return planTopic(topic.trim(), await getLinkRecords(), en);
+}
 
 export async function suggestGuide(draft: GuideSource, targets: string[]): Promise<GuideResult> {
   if (!(await auth())?.user) return { ok: false, reason: "disabled" };

@@ -383,3 +383,51 @@
 @media (forced-colors:active) {
   .studio :is(input,textarea,select):focus-visible { outline:2px solid Highlight; }
 }
+
+/* Keep real form controls, including keyboard and forced-color support. */
+.studio :is(input[type=search],input[type=number]) { appearance:textfield; }
+.studio input[type=search]::-webkit-search-cancel-button { appearance:none; }
+.studio input[type=number]::-webkit-inner-spin-button { appearance:none; }
+.studio :is(input,select,textarea) { caret-color:var(--studio-accent); }
+.studio :is(button,summary,a) { -webkit-tap-highlight-color:transparent; }
+.studio :is(button,a,summary):focus-visible { outline:2px solid var(--studio-accent); outline-offset:3px; }
+.studio :is(textarea,ul,ol,dialog) { scrollbar-width:thin; scrollbar-color:var(--studio-line) transparent; }
+@media (forced-colors:none) {
+ .studio input[type=checkbox]:not([role=switch]) {
+   appearance:none; display:inline-grid; place-content:center; position:relative; flex:none;
+   width:17px; height:17px; min-height:0; padding:0; border-radius:5px; cursor:pointer;
+   border:1.3px solid color-mix(in srgb,var(--studio-muted) 65%,var(--studio-line));
+   background:var(--studio-surface); vertical-align:middle;
+ }
+ .studio input[type=checkbox]:not([role=switch]):enabled:hover { border-color:var(--studio-accent); }
+ .studio input[type=checkbox]:not([role=switch]):is(:checked,:indeterminate) {
+   background:var(--studio-accent); border-color:transparent;
+ }
+ .studio input[type=checkbox]:not([role=switch]):checked::after {
+   content:""; width:8px; height:4px; margin-top:-2px;
+   border:solid var(--studio-surface); border-width:0 0 2px 2px; transform:rotate(-45deg);
+ }
+ .studio input[type=checkbox]:not([role=switch]):indeterminate::after { content:""; width:9px; height:2px; background:var(--studio-surface); }
+ .studio input[type=checkbox]:disabled { opacity:.46; cursor:default; }
+ .studio input[type=checkbox]:focus-visible { outline:2px solid var(--studio-accent); outline-offset:3px; }
+}
+@supports (appearance:base-select) {
+ @media (forced-colors:none) and (pointer:fine) {
+  .studio select:not([multiple]),.studio select:not([multiple])::picker(select) { appearance:base-select; }
+  .studio select:not([multiple]) { align-items:center; }
+  .studio select:not([multiple])::picker-icon { display:none; }
+  .studio select:not([multiple])::picker(select) {
+    margin-block:5px; padding:5px; border-radius:11px; border:1px solid var(--studio-line);
+    color:var(--studio-ink); background:var(--studio-surface); font-size:14px;
+    box-shadow:0 10px 40px #0c11201c,0 2px 5px #0c112009; max-height:min(340px,50dvh);
+    scrollbar-width:thin; scrollbar-color:var(--studio-line) transparent;
+  }
+  .studio select:not([multiple]) option {
+    padding:9px 11px; border-radius:6px; min-height:36px; font-weight:480;
+    display:flex; justify-content:space-between; gap:12px;
+  }
+  .studio select:not([multiple]) option::checkmark { order:1; color:var(--studio-accent); }
+  .studio select:not([multiple]) option:checked { color:var(--studio-accent); background:var(--studio-tint); }
+  .studio select:not([multiple]) option:is(:hover,:focus-visible):not(:checked) { background:var(--studio-bg); }
+ }
+}

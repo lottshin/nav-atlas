@@ -131,7 +131,7 @@ function resolveIconUrl(value: string | null, baseUrl: string) {
   }
 }
 
-function extractBestIconHref(html: string, baseUrl: string) {
+export function extractBestIconHref(html: string, baseUrl: string) {
   const linkTagPattern = /<link\b[^>]*>/gi;
   let match: RegExpExecArray | null;
   let best: { score: number; href: string } | undefined;

@@ -3,13 +3,16 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { ArrowUpRightIcon, MoonIcon, SearchIcon, SunIcon } from "@/components/icons";
+import { ArrowUpRightIcon, SearchIcon } from "@/components/icons";
+import { usePublicTheme } from "@/components/theme/theme-sync";
+import { PublicThemeButton } from "@/components/theme/public-theme-button";
 import { englishCategory, englishChip, englishDescription, englishTitle } from "@/lib/directory-english";
 import type { GuideSpotlight } from "./guide-banner";
 import { FeaturedBanner } from "./featured-banner";
 import { publicTitle } from "@/lib/site-brand";
 import { categoryHref, compactPageSize, defaultPageSize, listingStart, searchHref, type ListingStart } from "@/lib/category-pages";
 import { artworkFor, maxPageSize, pageQuery, type DirectoryWindow, type SiteCard } from "@/lib/directory-window";
+import { PublicTraffic, useSearchTraffic } from "./public-traffic";
 import { fetchWindow, useWindow } from "./use-window";
 import type { CategoryRecord, CommandItemRecord, SearchDirectoryParams, ThemeMode } from "@/lib/types";
 import { toSafeHref } from "@/lib/url-safety";
@@ -52,7 +55,7 @@ function Highlight({ text, term }: { text: string; term: string }) {
 function Poster({ site, number, term, english }: { site: SiteCard; number: number; term: string; english: boolean }) {
   const title = site.displayTitle;
   return (
-    <a className={styles.poster} href={toSafeHref(site.url)} aria-label={(english ? "Visit " : "访问 ") + title}
+    <a data-visit={site.id} data-source={term ? "search" : "list"} className={styles.poster} href={toSafeHref(site.url)} aria-label={(english ? "Visit " : "访问 ") + title}
       target="_blank" rel="noopener noreferrer" title={site.displayDescription}>
       <span className={styles.meta}>
         <span>NA / {String(number).padStart(2, "0")}</span>
@@ -89,7 +92,6 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
   const t = (zh: string, en: string) => english ? en : zh;
   const [zhBrand, enBrand] = brand.split("/").map(text => text.trim());
   const switchLabel = t("Switch to English", "切换到中文");
-  const themeLabel = t("切换主题", "Toggle theme");
   const commands = useMemo(() => {
     return commandItems.map(item => ({
       ...item,
@@ -117,11 +119,15 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
   const search = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [theme, setTheme] = useState(defaultTheme);
+  const { theme, toggleTheme } = usePublicTheme(defaultTheme);
   // The router can restore an earlier server seed after a shallow history
   // replacement. Prefer the actual address when returning from a guide.
   const address = useSearchParams();
   const [query, setQuery] = useState(() => address.get("q") ?? (title ? initial.q : ""));
+  const [composition, setComposition] = useState<string | null>(null);
+  const swiping = useRef<{ x: number; y: number } | null>(null);
+  const suppressClick = useRef(0);
+  const lastPage = useRef(0);
   const [layout, setLayout] = useState<"phone" | "tablet" | "desktop">(initial.category ? "tablet" : "phone");
   const focusNext = useRef(false);
   const openWhenReady = useRef(false);
@@ -154,6 +160,8 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
   const offset = page * perPage;
   const { page: windowData, failed, retry } = useWindow(initial, seed, params, offset, perPage);
   const total = windowData?.total ?? 0;
+  const tracking = useSearchTraffic(term, windowData?.total, !!initial.category || scoped);
+  const trackInput = tracking.type;
   const pageCount = Math.ceil(total / perPage);
   const facets = windowData?.facets;
   const visible = useMemo(() => {
@@ -161,6 +169,17 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
     return english ? items.map(localizeSite) : items;
   }, [windowData, perPage, english]);
   const active = visible[selected - offset] ?? visible[0];
+  useLayoutEffect(() => {
+    const previous = lastPage.current;
+    if (!windowData || previous === offset) return;
+    lastPage.current = offset;
+    if (!list.current?.animate || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const animation = list.current.animate([
+      { opacity: .4, transform: "translateX(" + (offset > previous ? 14 : -14) + "px)" },
+      { opacity: 1, transform: "none" }
+    ], { duration: 245, easing: "cubic-bezier(.2,.7,.2,1)" });
+    return () => animation.cancel();
+  }, [offset, windowData]);
   const giftCount = windowData ? total || siteCount : 0;
   async function gift(index: number) {
     if (total && index >= offset && index < offset + visible.length) return visible[index - offset];
@@ -177,19 +196,9 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
     (scoped ? t("筛选结果", "Filtered sites") : t("全部站点", "All sites"));
   const placeholder = scopeName ? t("在「" + scopeName + "」中搜索", "Search " + scopeName)
     : t("搜网站，也可以搜「观影记录」", "Try “film diary”");
-  useEffect(() => {
-    setTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
-  }, []);
 
   const activeSlug = section?.slug ?? "";
   const { tabs, line, leave } = useCategorySlide(activeSlug, english);
-
-  function toggleTheme() {
-    const next = theme === "dark" ? "light" : "dark";
-    document.documentElement.dataset.theme = next;
-    setTheme(next);
-    try { localStorage.setItem("nav-theme", next); } catch { /* Keep the tab's theme. */ }
-  }
 
   function resetSelection() {
     openWhenReady.current = false;
@@ -199,13 +208,15 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
   }
 
   const changeQuery = useCallback((value: string) => {
+    setComposition(null);
+    trackInput(value);
     setQuery(value);
     resetSelection();
     const q = value.trim();
     const href = !q && section && !scoped ? categoryHref(section.slug) : searchHref({ ...params, q });
     // Keep typing in the same field without a route request per keystroke.
     window.history.replaceState(null, "", href);
-  }, [params, section, scoped]);
+  }, [params, section, scoped, trackInput]);
 
   const rememberPage = useCallback((next: number) => {
     const href = categoryPage && section ? categoryHref(section.slug, next + 1, perPage)
@@ -331,6 +342,7 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
   return (
     <div className={styles.page}>
       <ScrollRail />
+      <PublicTraffic />
       <a href="#main-content" className="skip-link">{t("跳到站点列表", "Skip to directory")}</a>
       <div className={styles.frame}>
         <header className={styles.header}>
@@ -353,9 +365,7 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
                 <path d="M12 21.5 17 10l5 11.5M13.7 18h6.6" />
               </svg>
             </button>
-            <button type="button" onClick={toggleTheme} aria-label={themeLabel} title={themeLabel} aria-pressed={theme === "dark"}>
-              <SunIcon className={styles.sun} /><MoonIcon className={styles.moon} />
-            </button>
+            <PublicThemeButton en={english} theme={theme} toggleTheme={toggleTheme} />
           </div>
         </header>
         <section className={styles.mast} aria-label={t("网站导航", "Directory")}>
@@ -366,8 +376,14 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
           </div>
           <form action="/search" role="search" className={styles.search} onSubmit={event => event.preventDefault()}>
             <SearchIcon />
-            <input ref={search} value={query} name="q" aria-label={placeholder} placeholder={placeholder}
-              autoComplete="off" maxLength={512} enterKeyHint="go" onChange={event => changeQuery(event.target.value)} />
+            <input ref={search} value={composition ?? query} name="q" aria-label={placeholder} placeholder={placeholder}
+              autoComplete="off" maxLength={512} enterKeyHint="go" autoCapitalize="off" spellCheck={false}
+              onCompositionStart={() => { tracking.start(); setComposition(query); }}
+              onCompositionEnd={e => { tracking.end(); changeQuery(e.currentTarget.value); }}
+              onChange={event => {
+                if ((event.nativeEvent as InputEvent).isComposing) setComposition(event.target.value);
+                else changeQuery(event.target.value);
+              }} />
             {query ? <button type="button" aria-label={t("清空搜索", "Clear search")} onClick={() => {
               changeQuery("");
               search.current?.focus();
@@ -390,7 +406,10 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
         </nav>
         <main id="main-content" className={home ? styles.home : styles.workspace} data-category={categoryPage}>
           {home ? <FeaturedBanner guides={guides} sites={picks} count={pickCount} localize={english ? localizeSite : site => site} english={english} label={featuredLabel} />
-            : active && <Poster site={active} number={active.serial} term={term} english={english} />}
+            : active ? <Poster site={active} number={active.serial} term={term} english={english} />
+            : <div aria-hidden="true" className={styles.standby} data-loading={!windowData && !failed}>
+                <AtlasArt title="" url="" category="" illustration={windowData ? "magnifier" : "orbit"} motion={!!windowData}/>
+              </div>}
           <section className={styles.directory}>
             <div className={styles.bar} ref={bar}>
               <h2 aria-live="polite">{heading} <span>{windowData ? String(total).padStart(2,"0") : "…"}</span></h2>
@@ -413,11 +432,30 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
                 }))}
               </div>}
 
-            <div className={styles.list} ref={list} data-browse={!term} aria-busy={!windowData && !failed}>
+            <div className={styles.list} ref={list} data-browse={!term} aria-busy={!windowData && !failed}
+              onTouchStart={e => {
+                const p = e.touches[0];
+                swiping.current = pageCount > 1 && e.touches.length === 1 && p.clientX > 26 && p.clientX < innerWidth - 26
+                  ? { x:p.clientX, y:p.clientY } : null;
+              }}
+              onTouchCancel={() => { swiping.current = null; }}
+              onTouchEnd={e => {
+                const start = swiping.current;
+                swiping.current = null;
+                if (!start || e.touches.length || !e.changedTouches.length) return;
+                const p = e.changedTouches[0];
+                const dx = p.clientX - start.x;
+                if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(p.clientY - start.y) * 1.7) return;
+                suppressClick.current = performance.now() + 420;
+                changePage(dx < 0 ? 1 : -1);
+              }}
+              onClickCapture={e => {
+                if (e.detail && performance.now() < suppressClick.current) { e.preventDefault(); e.stopPropagation(); }
+              }}>
               {visible.map((site, slot) => {
                 const index = offset + slot;
                 return (
-                <a className={styles.row} key={site.id} href={toSafeHref(site.url)} rel="noopener noreferrer" target="_blank"
+                <a data-visit={site.id} data-source={term ? "search" : "list"} className={styles.row} key={site.id} href={toSafeHref(site.url)} rel="noopener noreferrer" target="_blank"
                   style={{ "--slot": slot } as CSSProperties}
                   data-index={index} data-selected={!home && selected === index} title={site.displayDescription || site.displayTitle}
                   onPointerMove={event => {
@@ -446,6 +484,13 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
               {windowData && !active && <div className={styles.empty}>
                 <SearchIcon />
                 <strong>{term ? t("没有找到匹配的网站", "No matching sites") : t("这里还没有网站", "No sites here yet")}</strong>
+                {!!windowData.suggestions?.length && <div className={styles.suggestions}>
+                  <span>{t("试试", "Try")}</span>
+                  {windowData.suggestions.map(word => <button key={word} onClick={() => {
+                    changeQuery(word);
+                    search.current?.focus({ preventScroll:true });
+                  }}>{word}</button>)}
+                </div>}
                 {term && section && <Link href={searchHref({ ...params, category: "" })}>{t("搜索全部分类", "Search all categories")}</Link>}
                 <Link href="/" onClick={() => { setQuery(""); resetSelection(); }}>{t("查看全部站点", "See all sites")}</Link>
               </div>}
