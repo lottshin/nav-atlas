@@ -14,7 +14,9 @@ Can’t remember the name of that film site? Press <kbd>/</kbd> and search for *
 
 ## Air mail
 
-Tap the cat on the paper plane, then unwrap the parcel to discover a random site. Choose **Another gift** for a fresh pick.
+Tap the cat for your daily delivery. Unwrap a site, bookmark it or choose **Another gift**. Look out for a starlight parcel and seasonal decorations.
+
+Leave the desktop homepage idle for a little while and the pilot may land beside a site. Click the cat there to unwrap that very site. **Saved sites** lives inside the gift window. Bookmarks stay in this browser as site IDs.
 
 <p align="center">
   <img src="docs/images/air-mail-en.gif" width="800" alt="The cat flies in, drops a parcel and reveals Letterboxd in a burst of confetti." />
@@ -26,7 +28,7 @@ Tap the cat on the paper plane, then unwrap the parcel to discover a random site
 
 ![Nav Atlas Studio: add a URL, write a guide and preview the homepage lineup](docs/images/studio-en.webp)
 
-- **Collect.** Paste a URL or import browser bookmarks. Review suggested titles, descriptions and categories. Add your own cover or let Nav Atlas draw one.
+- **Collect.** Paste a URL or import browser bookmarks. Review suggested titles, descriptions and categories. Choose artwork or let Nav Atlas match it. Optionally connect a model in Settings for bilingual copy and category suggestions.
 - **Publish.** Arrange sites in a guide, explain your picks and preview both languages. Edit the next draft while the current edition stays live.
 - **Maintain.** Review missing pages separately from network timeouts. Compare manual checks across networks before removing a link. Check your sitemap and read Search Console CSV reports locally in your browser.
 
@@ -43,7 +45,7 @@ npm ci
 
 In PowerShell, use `Copy-Item .env.example .env.local` for the copy step.
 
-Edit `.env.local` using the [template](.env.example) as a reference. Set `ADMIN_USERNAME` and `ADMIN_PASSWORD`. Generate separate random values for `AUTH_SECRET` and `JOB_RUNNER_SECRET` (run `openssl rand -hex 32` twice). Keep `NAV_STORAGE_MODE=file`.
+Before starting, edit [the values](.env.example) in `.env.local`. Set `ADMIN_USERNAME` and a unique `ADMIN_PASSWORD` (12+ characters). Use `openssl rand -hex 32` to generate `AUTH_SECRET`. Keep `NAV_STORAGE_MODE=file` and leave `JOB_RUNNER_SECRET` empty unless you use the internal job endpoints. Scheduled link checks work without it.
 
 ```sh
 npm run dev

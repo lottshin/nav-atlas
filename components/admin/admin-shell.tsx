@@ -7,10 +7,12 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { logoutAction } from "@/app/admin/actions";
 import { AdminLocaleSwitcher } from "./admin-locale-switcher";
 import { AdminThemeToggle } from "./admin-theme-toggle";
+import { StudioSearch } from "./studio-search";
 import { SubmitButton } from "./submit-button";
+import { clearGuideRecovery } from "./guide-recovery";
 import { ArrowUpRightIcon, SiteIcon } from "@/components/icons";
 import type { AdminLocale } from "@/lib/admin-locale";
-import type { StorageMode, ThemeMode } from "@/lib/types";
+import { ADMIN_FEATURED_CATEGORY_FILTER, type StorageMode, type ThemeMode } from "@/lib/types";
 import s from "./studio.module.css";
 
 type Props = {
@@ -26,13 +28,13 @@ export function AdminShell({ branding, locale, theme, storageMode, children }: P
   const params = useSearchParams();
   const [open, setOpen] = useState(false);
   const menu = useRef<HTMLButtonElement>(null);
+  const sidebar = useRef<HTMLElement>(null);
   const t = (zh:string, en:string) => locale === "zh" ? zh : en;
   const here = path + (params.size ? "?" + params : "");
   const pages = [
     ["/admin", t("工作台", "Overview"), "grid"],
     ["/admin/links", t("网站管理", "Sites"), "compass"],
     ["/admin/links?featured=true", t("首页精选", "Featured"), "spark"],
-    ["/admin/categories", t("分类", "Categories"), "layers"],
     ["/admin/guides", t("专题策展", "Guides"), "book"],
   ];
   const maintenance = [
@@ -51,13 +53,26 @@ export function AdminShell({ branding, locale, theme, storageMode, children }: P
       ["/admin/tasks", t("后台任务", "Jobs"), "terminal"]
     ] : [])
   ];
-  const active = path === "/admin/links" && params.get("featured") === "true" ? "/admin/links?featured=true" : path.startsWith("/admin/guides/") ? "/admin/guides" : path;
+  const featured = path === "/admin/links" && !params.has("view") &&
+    (params.get("featured") === "true" || params.get("category") === ADMIN_FEATURED_CATEGORY_FILTER);
+  const active = featured ? "/admin/links?featured=true" : path.startsWith("/admin/guides/") ? "/admin/guides" : path;
 
   useEffect(() => { setOpen(false); }, [here]);
 
   useEffect(() => {
     if (!open) return;
+    const panel = sidebar.current;
+    (panel?.querySelector<HTMLElement>("[aria-current=page]") ?? panel?.querySelector("a"))?.focus();
     function escape(event: KeyboardEvent) {
+      if (event.defaultPrevented || document.querySelector("dialog[open]")) return;
+      if (event.key === "Tab") {
+        const items = [menu.current, ...(panel?.querySelectorAll<HTMLElement>("a, summary, button") ?? [])]
+          .filter((el): el is HTMLElement => !!el?.getClientRects().length);
+        const index = items.findIndex(item => item === document.activeElement);
+        event.preventDefault();
+        items[(index + (event.shiftKey ? -1 : 1) + items.length) % items.length]?.focus();
+        return;
+      }
       if (event.key !== "Escape") return;
       setOpen(false);
       menu.current?.focus();
@@ -86,7 +101,7 @@ export function AdminShell({ branding, locale, theme, storageMode, children }: P
           onClick={() => setOpen(!open)} aria-label={t("导航菜单", "Navigation")}>
           <svg width="22" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path d={open ? "M5 5l14 14M5 19 19 5" : "M3 6h18M3 12h18M3 18h18"}/></svg>
         </button>
-        <Link className={s.brand} href="/admin">
+        <Link className={s.brand} href="/admin" aria-label={branding}>
           <svg viewBox="0 0 38 32" width="31" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round">
             <path d="M2 7 13 2 25 7 36 2V25L25 30 13 25 2 30Z M13 2V25M25 7V30" />
             <path d="M5 15 10 12M16 12 22 15M28 15 33 12" strokeWidth="4" />
@@ -94,6 +109,7 @@ export function AdminShell({ branding, locale, theme, storageMode, children }: P
           <span>{branding}</span>
         </Link>
         <div className={s.tools}>
+          <StudioSearch pages={[...pages, ...maintenance, ...more]} en={locale === "en"} onOpen={() => setOpen(false)}/>
           <AdminLocaleSwitcher locale={locale} returnTo={here} compact />
           <AdminThemeToggle initialTheme={theme} locale={locale} compact />
           <Link href="/" target="_blank" rel="noopener" className={s.visit} aria-label={t("查看网站", "View site")}>
@@ -101,8 +117,8 @@ export function AdminShell({ branding, locale, theme, storageMode, children }: P
           </Link>
         </div>
       </header>
-      {open && <button type="button" className={s.veil} onClick={() => setOpen(false)} aria-label={t("关闭菜单","Close menu")}/>}
-      <nav id="studio-menu" data-open={open} className={s.side} aria-label={t("后台导航", "Admin")}>
+      {open && <button type="button" tabIndex={-1} className={s.veil} onClick={() => { setOpen(false); menu.current?.focus(); }} aria-label={t("关闭菜单","Close menu")}/>}
+      <nav ref={sidebar} id="studio-menu" data-open={open} className={s.side} aria-label={t("后台导航", "Admin")}>
         {pages.map(nav)}
         <div className={s.divider} />
         {maintenance.map(nav)}
@@ -121,7 +137,7 @@ export function AdminShell({ branding, locale, theme, storageMode, children }: P
             <SiteIcon name="code" width={19} />{t("导出备份", "Export data")}
           </a>
         </details>
-        <form action={logoutAction}>
+        <form action={logoutAction} onSubmit={clearGuideRecovery}>
           <SubmitButton className={s.logout} pendingLabel={t("退出中…", "Signing out…")}>
             <svg viewBox="0 0 24 24" width="19" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" aria-hidden="true">
               <path d="M11 4H4v16h7m-1-8h11m-4-4 4 4-4 4"/>

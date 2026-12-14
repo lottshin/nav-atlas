@@ -1,0 +1,45 @@
+@media (prefers-reduced-motion: no-preference) {
+  :global([data-live]) .blink {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: blink 1.1s ease-in-out both;
+  }
+  :global([data-live]) .sway { transform-origin: 180px 174px; animation: sway 1.2s var(--ease) both; }
+  :global([data-live]) .slide { animation: slide 1.28s var(--ease) both; }
+  :global([data-live]) .flap { animation: flap .34s ease-in-out 3 both; }
+  :global([data-live]) .bob { animation: bob 1.3s ease-in-out both; }
+  :global([data-live]) .ripple path { animation: ripple .84s ease-in-out both; }
+  :global([data-live]) .ripple path:nth-child(even) { animation-delay: .16s; }
+  :global([data-live]) .waddle { transform-origin: 180px 192px; animation: waddle 1s ease-in-out both; }
+  :global([data-live]) .grow {
+    transform-box: fill-box;
+    transform-origin: center bottom;
+    animation: grow 1.12s var(--ease) both;
+  }
+  :global([data-live]) .bloom > g { animation: bloom .83s var(--ease) both; }
+  :global([data-live]) .bloom > g:nth-child(even) { animation-delay: .15s; }
+  :global([data-live]) .phase { animation: phase 1.26s var(--ease) both; }
+  :global([data-live]) .fly { animation: fly 1.06s var(--ease) both; }
+  :global([data-live]) .spin { animation: spin 1.4s var(--ease) both; }
+  :global([data-live]) .turn { animation: turn 1.42s var(--ease) both; }
+  :global([data-live]) .flare { transform-origin: 180px 116px; animation: flare .65s ease-in-out 2 both; }
+  :global([data-live]) .cascade { stroke-dasharray: 125 40; animation: flow .77s linear 2 both; }
+  :global([data-live]) .ride { animation: ride 1.4s var(--ease) both; }
+}
+
+@keyframes blink { 22%, 38%, 65%, 77% { scale: 1; } 30%, 71% { scale: 1 .05; } }
+@keyframes sway { 35% { rotate: 3deg; } 67% { rotate: -2deg; } }
+@keyframes slide { from { translate: -20px; } 60% { translate: 3px; } }
+@keyframes flap { 46% { scale: 1 .48; } }
+@keyframes bob { 42% { translate: 4px -6px; } 74% { translate: -1px 4px; } }
+@keyframes ripple { 44% { translate: 12px -6px; } 72% { translate: -5px; } }
+@keyframes waddle { 28% { rotate: -3deg; } 62% { rotate: 3deg; } }
+@keyframes grow { from { scale: .62; } 59% { scale: 1.06; } }
+@keyframes bloom { 43% { translate: 0 -5px; } }
+@keyframes phase { 42% { scale: .84 1; } }
+@keyframes fly { from { translate: 26px -14px; } 62% { translate: -4px 2px; } }
+@keyframes spin { to { rotate: 180deg; } }
+@keyframes turn { 48% { rotate: 46deg; } }
+@keyframes flare { 46% { scale: .92 .85; rotate: -4deg; } }
+@keyframes flow { to { stroke-dashoffset: -165; } }
+@keyframes ride { from { translate: -44px 8.6px; } }

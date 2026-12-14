@@ -1,3 +1,4 @@
+import { extraIconPaths } from "./category-paths";
 import type { SVGProps } from "react";
 
 type IconProps = SVGProps<SVGSVGElement>;
@@ -262,6 +263,9 @@ export function SiteIcon({ name, ...props }: IconProps & { name: string }) {
     case "compass":
       return <CompassIcon {...props} />;
     default:
+      if (Object.hasOwn(extraIconPaths, name)) {
+        return <Svg {...props}><path d={extraIconPaths[name as keyof typeof extraIconPaths]} /></Svg>;
+      }
       return <GlobeIcon {...props} />;
   }
 }

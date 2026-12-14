@@ -303,8 +303,7 @@
   .page { --atlas-spacing: 8px; }
   .frame { width: 91%; }
   .header { height: 57px; }
-  .identity { display: flex; align-items: center; min-width: 0; }
-.brand { min-width: 0; font-size: 15px; gap: 8px; }
+  .brand { font-size: 15px; gap: 8px; }
   .brand svg { width: 26px; }
   .tools { gap: 0; margin-right: -8px; }
   .tools > * { width: 42px; }
@@ -356,6 +355,10 @@
   .colophon { line-height: 1.6; }
 }
 @media (max-width: 360px) {
+  .brand { gap: 6px; letter-spacing: .01em; }
+  .guides { margin-inline: 8px 2px; font-size: 13px; }
+  .guides::before { margin-right: 5px; }
+  .guides svg { display: none; }
   .row[data-selected="true"] { padding: 14px 12px; gap: 7px; }
   .row[data-selected="true"] .info strong { font-size: 19px; }
 }
@@ -509,7 +512,20 @@
 }
 .rail:hover span::after, .rail:active span::after { width: 5px; background: var(--atlas-action); }
 .rail:active span { cursor: grabbing; }
-.page:has(dialog[open]) .rail, .page:has(:global(.palette-overlay)) .rail { visibility: hidden; }
+.page:has(dialog[open]) .rail { visibility: hidden; }
+.page :global(dialog.palette-overlay) {
+  margin: 0;
+  width: 100%; height: 100dvh;
+  max-width: none; max-height: none;
+  color: inherit;
+  border: none;
+  background: transparent;
+  backdrop-filter: none;
+}
+.page :global(dialog.palette-overlay)::backdrop {
+  background: #0003;
+  backdrop-filter: blur(2px);
+}
 @media (pointer: coarse) {
   .rail { pointer-events: none; }
   .rail span::after { width: 2px; right: 2px; }

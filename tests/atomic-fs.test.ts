@@ -22,6 +22,7 @@ describe("atomic-fs", () => {
 
     const content = JSON.parse(await fs.readFile(target, "utf8")) as { step: number };
     expect(content.step).toBe(2);
+    if (process.platform !== "win32") expect((await fs.stat(target)).mode & 0o077).toBe(0);
 
     const entries = await fs.readdir(path.dirname(target));
     expect(entries).toEqual(["store.json"]);

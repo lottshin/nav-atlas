@@ -959,7 +959,6 @@ select.field-input {
   height: 18px;
   object-fit: contain;
   opacity: 0;
-  transition: opacity 0.14s ease;
 }
 
 .listing-favicon.is-ready {

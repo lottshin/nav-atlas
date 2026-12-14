@@ -25,14 +25,14 @@ export default async function Guides() {
   return <main lang={en ? "en" : "zh-CN"} className={s.page}>
     <script type="application/ld+json" dangerouslySetInnerHTML={structuredData(schema)} />
     <nav><Link href="/">←　{brand.title}</Link><Language en={en}/></nav>
-    <header><h1>{title}</h1><span>{guides.length} {en ? "GUIDES" : "篇"}</span></header>
+    <header><h1>{title}</h1><span>{guides.length} {en ? (guides.length === 1 ? "GUIDE" : "GUIDES") : "篇"}</span></header>
     {!guides.length && <p>{en ? "No guides have been published yet." : "还没有发布专题。"}</p>}
     {guides.map(guide => {
       const first = sites.get(guide.items[0].linkId)!;
       return <Link key={guide.id} className={s.card} href={"/guides/" + guide.slug} prefetch={false}>
-        <div className={s.tile}><AtlasArt title={first.title} category="" url={first.url} coverUrl={first.coverUrl}/></div>
+        <div className={s.tile}><AtlasArt title={first.title} category="" url={first.url} description={first.description} illustration={first.illustration} coverUrl={first.coverUrl}/></div>
         <div>
-          <small>{guide.items.length} {en ? "SITES" : "个网站"}</small>
+          <small>{guide.items.length} {en ? (guide.items.length === 1 ? "SITE" : "SITES") : "个网站"}</small>
           <h2>{en && guide.titleEn || guide.title}</h2>
           <p>{en && guide.introEn || guide.intro}</p>
         </div>

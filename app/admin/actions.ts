@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
@@ -9,24 +10,22 @@ import { ADMIN_LOCALE_COOKIE, resolveAdminLocale } from "@/lib/admin-locale";
 import { resolveBuiltinIcon } from "@/lib/category-icons";
 import { getStorageMode, getTaskRunnerBatchLimit } from "@/lib/env";
 import { cleanupFaviconCache } from "@/lib/favicon-cache";
-import { hasAnyCachedFaviconSource } from "@/lib/favicon-cache";
 import { warmCachedFavicon } from "@/lib/favicon-cache";
+import { prepareFavicon } from "@/lib/favicon-delivery";
 import { runPendingJobs } from "@/lib/job-runner";
 import { configurePatrol, runPatrol } from "@/lib/patrol";
-import { parseBookmarksHtmlText, parseJsonImportText } from "@/lib/import-utils";
+import { parseSiteFile } from "@/components/admin/import-preview";
 import { getMetadataMapForLinks, getMetadataRetryCandidateIds, queueMetadataRefresh, refreshLinkMetadata } from "@/lib/metadata";
-import { buildFaviconSources, isImageLikeFavicon } from "@/lib/favicon-sources";
+import { isImageLikeFavicon } from "@/lib/favicon-sources";
 import { isRemoteFaviconSource } from "@/lib/favicon-sources";
 import {
   bulkDeleteLinks,
-  bulkRefreshLinksFavicon,
   bulkSetLinksFeatured,
   bulkUpdateLinkCategory,
   createCategory,
   createLink,
   deleteCategory,
-  deleteLink,
-  getLinkRecords,
+  reviewLinkRemoval,
   getSettings,
   importLinksBatch,
   updateCategory,
@@ -165,6 +164,9 @@ export async function setAdminLocaleAction(formData: FormData) {
     maxAge: 60 * 60 * 24 * 365
   });
 
+  // Updating the cookie already re-renders this route. A redirect would discard
+  // the active settings panel (a client-side hash) and any unsaved form fields.
+  if (returnTo.split("?")[0] === "/admin/settings") return;
   redirect(returnTo.startsWith("/admin") ? returnTo : "/admin");
 }
 
@@ -395,6 +397,8 @@ function formatSaveLinkError(error: unknown, locale: "zh" | "en") {
       return message("请检查图标地址，或留空使用自动图标。", "Check the icon address or leave it blank for automatic selection.");
     case "Invalid cover":
       return message("请用 HTTPS 图片链接或站内图片路径，留空则自动配图。", "Use an HTTPS image URL or a local image path. Leave blank for automatic art.");
+    case "Invalid illustration":
+      return message("请选择现有插画，或切回自动配图。", "Choose a listed illustration or use automatic artwork.");
     case "Duplicate URL":
       return message("这个网址已经收录了。请搜索已有站点进行编辑。", "This URL is already listed. Search for it to edit the existing site.");
     case "Link not found":
@@ -424,6 +428,7 @@ export async function saveLinkAction(_previousState: SaveLinkActionState, formDa
       titleEn: optional("titleEn"),
       descriptionEn: optional("descriptionEn"),
       coverUrl: optional("coverUrl"),
+      illustration: optional("illustration"),
       title: safeTrim(formData.get("title")),
       url: safeTrim(formData.get("url")),
       description: safeTrim(formData.get("description")),
@@ -440,6 +445,9 @@ export async function saveLinkAction(_previousState: SaveLinkActionState, formDa
     const saved = id
       ? await updateLink({ id, ...baseInput })
       : await createLink(baseInput);
+    if (!isImageLikeFavicon(baseInput.icon) || isRemoteFaviconSource(baseInput.icon)) {
+      after(() => prepareFavicon(saved.id));
+    }
     let queueFailed = false;
     if (getStorageMode() === "database") {
       // The write is committed. Never report it as lost if a follow-up job fails.
@@ -467,20 +475,6 @@ export async function saveLinkAction(_previousState: SaveLinkActionState, formDa
       editorSessionKey
     };
   }
-}
-
-export async function removeLinkAction(formData: FormData) {
-  await requireAdmin();
-  const id = safeTrim(formData.get("id"));
-  if (!id) {
-    throw new Error("Link id is required");
-  }
-
-  await deleteLink(id);
-  if (getStorageMode() === "database") {
-    await deleteSearchDocuments([id]);
-  }
-  revalidateAdminSurfaces();
 }
 
 export async function bulkAssignCategoryAction(formData: FormData) {
@@ -523,30 +517,30 @@ export async function bulkUnfeatureLinksAction(formData: FormData) {
   revalidateAdminSurfaces();
 }
 
+// Single and multiple selections use the same review and confirmation path.
 export async function bulkDeleteLinksAction(formData: FormData) {
   await requireAdmin();
   const ids = parseSelectedIds(formData.get("ids"));
 
-  if (!ids.length) {
-    throw new Error("No links selected");
-  }
-
-  await bulkDeleteLinks(ids);
+  if (!ids.length || ids.length > 25) throw new Error("Invalid site selection");
+  const revision = safeTrim(formData.get("revision"));
+  if (!revision) return reviewLinkRemoval(ids);
+  const changed = await bulkDeleteLinks(ids, revision);
+  if (changed) return changed;
   if (getStorageMode() === "database") {
     await deleteSearchDocuments(ids);
   }
   revalidateAdminSurfaces();
+  return null;
 }
 
 export async function bulkRefreshFaviconAction(formData: FormData) {
   await requireAdmin();
   const ids = parseSelectedIds(formData.get("ids"));
 
-  if (!ids.length) {
-    throw new Error("No links selected");
-  }
-
-  await bulkRefreshLinksFavicon(ids);
+  if (!ids.length || ids.length > 25) throw new Error("Invalid site selection");
+  // Keep known-good URLs and files until a replacement is available.
+  after(() => Promise.all(ids.map(id => prepareFavicon(id, undefined, true))));
   revalidateAdminSurfaces();
 }
 
@@ -611,56 +605,42 @@ export async function checkLinksAction(form: FormData) {
 }
 
 export async function applyImportBatchAction(formData: FormData) {
-  await requireAdmin();
+  if (!(await auth())?.user) return { status: "unauthorized" as const };
 
-  const sourceType = safeTrim(formData.get("sourceType")) === "bookmarks-html" ? "bookmarks-html" : "json";
-  const filename = safeTrim(formData.get("filename")) || null;
   const conflictModeValue = safeTrim(formData.get("conflictMode"));
   const conflictMode = conflictModeValue === "overwrite" || conflictModeValue === "duplicate" ? conflictModeValue : "skip";
   const importFile = formData.get("importFile");
-  const mappings = parseJsonField<Record<string, string>>(formData.get("mappings"));
   if (!(importFile instanceof File) || importFile.size === 0) {
-    throw new Error("Import file is required");
+    return { status: "invalid" as const };
   }
 
-  const fileText = await importFile.text();
-  const items = sourceType === "bookmarks-html" ? parseBookmarksHtmlText(fileText) : parseJsonImportText(fileText);
-
-  const normalizedItems = items
-    .map((item) => ({
-      ...item,
-      title: item.title.trim(),
-      url: item.url.trim(),
-      description: item.description.trim(),
-      icon: item.icon.trim(),
-      sourceCategory: item.sourceCategory.trim() || "Imported",
-      sortOrder: Number.isFinite(Number(item.sortOrder)) ? Number(item.sortOrder) : 0
-    }))
-    .filter((item) => item.title && item.url);
-
-  if (!normalizedItems.length) {
-    throw new Error("No valid import items provided");
+  let parsed: ReturnType<typeof parseSiteFile>;
+  let mappings: Record<string, string>;
+  try {
+    parsed = parseSiteFile(importFile.name, await importFile.text());
+    mappings = parseJsonField<Record<string, string>>(formData.get("mappings"));
+    if (!parsed.items.length || !mappings || typeof mappings !== "object" || Array.isArray(mappings) ||
+        Object.values(mappings).some(value => typeof value !== "string")) return { status: "invalid" as const };
+    parsed.items.forEach(item => {
+      assertUrl(item.url);
+      assertSafeIcon(item.icon);
+    });
+  } catch {
+    return { status: "invalid" as const };
   }
 
-  normalizedItems.forEach((item) => {
-    assertUrl(item.url);
-    assertSafeIcon(item.icon);
-  });
-
-  const importResult = await importLinksBatch({
-    items: normalizedItems,
-    mappings,
-    sourceType,
-    filename,
-    conflictMode
-  });
-
-  if (getStorageMode() === "database" && importResult.importedLinkIds.length) {
-    await queueMetadataRefresh(importResult.importedLinkIds);
-    await enqueueSearchReindex({ scope: "links", linkIds: importResult.importedLinkIds }, 3);
+  const { batch, importedLinkIds } = await importLinksBatch({ ...parsed, mappings, filename: importFile.name, conflictMode });
+  let queueFailed = false;
+  if (getStorageMode() === "database" && importedLinkIds.length) {
+    const results = await Promise.allSettled([
+      queueMetadataRefresh(importedLinkIds),
+      enqueueSearchReindex({ scope: "links", linkIds: importedLinkIds }, 3)
+    ]);
+    queueFailed = results.some(result => result.status === "rejected");
   }
 
   revalidateAdminSurfaces();
+  return { status: "ok" as const, imported: batch.importedCount, skipped: batch.skippedCount, queueFailed };
 }
 
 export async function saveSettingsAction(formData: FormData) {
@@ -762,77 +742,33 @@ export async function cleanupFaviconCacheAction(_formData: FormData) {
   redirect(`/admin/tasks?${params.toString()}`);
 }
 
-export async function retryMetadataFailuresAction(_formData: FormData) {
+// A batch only retries visible failures. Recheck their status at click time.
+export async function refreshPageDetailsAction(ids: string[], onlyFailed: boolean) {
   await requireAdmin();
-
-  if (getStorageMode() !== "database") {
-    throw new Error("Metadata retry requires database mode");
+  if (!Array.isArray(ids) || !ids.length || ids.length > 10 || !ids.every(id => typeof id === "string" && id.length <= 180)) {
+    throw new Error("Invalid selection");
   }
-
-  const ids = await getMetadataRetryCandidateIds(getTaskRunnerBatchLimit());
-  if (ids.length) {
-    await queueMetadataRefresh(ids);
-  }
-
-  revalidateAdminSurfaces();
-  redirect(`/admin/metadata?queued=${ids.length}`);
-}
-
-export async function retryFailedMetadataAction(_formData: FormData) {
-  await requireAdmin();
-
+  const selected = [...new Set(ids)];
+  const metadata = onlyFailed ? await getMetadataMapForLinks(selected) : null;
+  const targets = selected.filter(id => !metadata || metadata.get(id)?.fetchStatus === "error");
+  if (!targets.length) return { total: 0, failed: 0 };
+  let failed = 0;
   if (getStorageMode() === "database") {
-    const ids = await getMetadataRetryCandidateIds(getTaskRunnerBatchLimit());
-    if (ids.length) {
-      await queueMetadataRefresh(ids);
+    await queueMetadataRefresh(targets);
+  } else {
+    const queue = targets.slice();
+    async function next() {
+      let id: string | undefined;
+      while ((id = queue.shift())) {
+        const record = await refreshLinkMetadata(id).catch(() => null);
+        if (record?.fetchStatus !== "ok") failed++;
+      }
     }
-
-    revalidateAdminSurfaces();
-    redirect(`/admin/metadata?queued=${ids.length}`);
+    await Promise.all([next(), next(), next()]);
+    after(() => Promise.all(targets.map(id => prepareFavicon(id))));
   }
-
-  const links = await getLinkRecords();
-  const metadataMap = await getMetadataMapForLinks(links.map((link) => link.id));
-  const failedIds: string[] = [];
-
-  for (const link of links) {
-    if (link.iconMode === "builtin" && link.icon && !isImageLikeFavicon(link.icon)) {
-      continue;
-    }
-
-    if (link.iconUrl && (link.iconUrl.startsWith("/") || link.iconUrl.startsWith("data:image/"))) {
-      continue;
-    }
-
-    const metadata = metadataMap.get(link.id) ?? null;
-    const remoteSources = buildFaviconSources({
-      url: link.url,
-      icon: link.icon,
-      iconUrl: link.iconUrl,
-      faviconUrl: metadata?.faviconUrl ?? link.faviconUrl
-    }).filter((source) => /^https?:\/\//i.test(source));
-
-    if (!remoteSources.length) {
-      continue;
-    }
-
-    const hasCache = await hasAnyCachedFaviconSource(remoteSources);
-    if (!hasCache) {
-      failedIds.push(link.id);
-    }
-  }
-
-  let retried = 0;
-  for (const linkId of failedIds) {
-    const record = await refreshLinkMetadata(linkId);
-    if (record.faviconUrl && isRemoteFaviconSource(record.faviconUrl)) {
-      await warmCachedFavicon(record.faviconUrl);
-    }
-    retried += 1;
-  }
-
   revalidateAdminSurfaces();
-  redirect(`/admin/metadata?retried=${retried}`);
+  return { total: targets.length, failed };
 }
 
 export async function retryTaskAction(formData: FormData) {

@@ -1,15 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowUpRightIcon, MoonIcon, SearchIcon, SunIcon } from "@/components/icons";
 import { englishCategory, englishChip, englishDescription, englishTitle } from "@/lib/directory-english";
 import type { GuideSpotlight } from "./guide-banner";
 import { FeaturedBanner } from "./featured-banner";
 import { publicTitle } from "@/lib/site-brand";
-import { summaryFor } from "@/lib/directory-summary";
-import { categoryHref, compactPageSize, defaultPageSize } from "@/lib/category-pages";
-import { pageQuery, type DirectoryWindow, type SiteCard } from "@/lib/directory-window";
+import { categoryHref, compactPageSize, defaultPageSize, listingStart, searchHref, type ListingStart } from "@/lib/category-pages";
+import { artworkFor, maxPageSize, pageQuery, type DirectoryWindow, type SiteCard } from "@/lib/directory-window";
 import { fetchWindow, useWindow } from "./use-window";
 import type { CategoryRecord, CommandItemRecord, SearchDirectoryParams, ThemeMode } from "@/lib/types";
 import { toSafeHref } from "@/lib/url-safety";
@@ -36,19 +36,10 @@ type DeskProps = {
   initialEnglish: boolean;
   defaultTheme: ThemeMode;
   initial: SearchDirectoryParams;
-  categoryStart?: { page: number; size: number };
+  start?: ListingStart;
   title?: string;
   children: ReactNode;
 };
-
-function searchHref(params: SearchDirectoryParams) {
-  const values = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (!value || ((key === "featured" || key === "status") && value === "all") || (key === "sort" && value === "relevance")) continue;
-    values.set(key, value);
-  }
-  return values.size ? "/search?" + values : "/";
-}
 
 function Highlight({ text, term }: { text: string; term: string }) {
   if (!term) return text;
@@ -69,7 +60,7 @@ function Poster({ site, number, term, english }: { site: SiteCard; number: numbe
         <ArrowUpRightIcon />
       </span>
       <span className={styles.art} key={"art-" + site.id}>
-        <AtlasArt title={title} url={site.url} category={site.categoryName} coverUrl={site.coverUrl} motion />
+        <AtlasArt {...artworkFor(site)} coverUrl={site.coverUrl} motion />
       </span>
       <span className={styles.caption} key={site.id}>
         <strong data-size={title.length > 16 ? "long" : title.length > 10 ? "medium" : "short"}>{title}</strong>
@@ -79,15 +70,10 @@ function Poster({ site, number, term, english }: { site: SiteCard; number: numbe
   );
 }
 
-function chineseSite(site: SiteCard) {
-  const summary = summaryFor(site.displayDescription);
-  if (summary === site.displayDescription) return site;
-  return { ...site, displayTitle: site.displayTitle === "yandex" ? "Yandex" : site.displayTitle, displayDescription: summary };
-}
-
 function localizeSite(site: SiteCard) {
   return {
     ...site,
+    artSource: artworkFor(site),
     categoryName: englishCategory(site.categoryName),
     displayTitle: site.titleEn?.trim() || englishTitle(site.displayTitle),
     displayDescription: site.descriptionEn?.trim() || englishDescription(site.displayDescription),
@@ -98,7 +84,7 @@ function localizeSite(site: SiteCard) {
 
 const hints: Record<string, string> = { category: "分类", tag: "标签", collection: "集合", view: "视图" };
 
-export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, hasGuides, guides, brand, siteTitle = "Nav Atlas", featuredLabel, commandItems, initial, defaultTheme, title, children, initialEnglish, categoryStart }: DeskProps) {
+export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, hasGuides, guides, brand, siteTitle = "Nav Atlas", featuredLabel, commandItems, initial, defaultTheme, title, children, initialEnglish, start }: DeskProps) {
   const [english, setEnglish] = useState(initialEnglish);
   const t = (zh: string, en: string) => english ? en : zh;
   const [zhBrand, enBrand] = brand.split("/").map(text => text.trim());
@@ -132,8 +118,11 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
   const list = useRef<HTMLDivElement>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [theme, setTheme] = useState(defaultTheme);
-  const [query, setQuery] = useState(initial.q);
-  const [layout, setLayout] = useState<"phone" | "tablet" | "desktop">(categoryStart ? "tablet" : "phone");
+  // The router can restore an earlier server seed after a shallow history
+  // replacement. Prefer the actual address when returning from a guide.
+  const address = useSearchParams();
+  const [query, setQuery] = useState(() => address.get("q") ?? (title ? initial.q : ""));
+  const [layout, setLayout] = useState<"phone" | "tablet" | "desktop">(initial.category ? "tablet" : "phone");
   const focusNext = useRef(false);
   const openWhenReady = useRef(false);
   const bar = useRef<HTMLDivElement>(null);
@@ -149,16 +138,18 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
       tablet.removeEventListener("change", update);
     };
   }, []);
-  const [selected, setSelected] = useState(categoryStart ? (categoryStart.page - 1) * categoryStart.size : 0);
   const term = query.trim();
   const params = useMemo(() => ({ ...initial, q: term }), [initial, term]);
   const section = categories.find(c => c.slug === initial.category || c.id === initial.category);
-  const scoped = Boolean(initial.collection || initial.tag || initial.featured !== "all" || initial.status !== "all" || title);
+  const scoped = Boolean(initial.collection || initial.tag || initial.featured !== "all" || title);
   const home = !initial.category && !scoped && !term;
   const categoryPage = Boolean(section && !scoped && !term);
-  const categorySize = categoryStart && categoryStart.page > 1
-    ? categoryStart.size : layout === "phone" ? compactPageSize : defaultPageSize;
-  const perPage = categoryPage ? categorySize : home && layout === "desktop" ? 9 : compactPageSize;
+  const standard = home ? maxPageSize : categoryPage ? defaultPageSize : compactPageSize;
+  const position = listingStart({ page: address.get("page"), size: address.get("size") }, standard);
+  const [selected, setSelected] = useState(() => start?.page === position.page && start.size === position.size
+    ? seed.offset : (position.page - 1) * position.size);
+  const perPage = position.pinned ? position.size :
+    categoryPage && layout !== "phone" ? defaultPageSize : home && layout === "desktop" ? maxPageSize : compactPageSize;
   const page = Math.floor(selected / perPage);
   const offset = page * perPage;
   const { page: windowData, failed, retry } = useWindow(initial, seed, params, offset, perPage);
@@ -167,10 +158,8 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
   const facets = windowData?.facets;
   const visible = useMemo(() => {
     const items = windowData?.rows.slice(0, perPage) ?? [];
-    return english ? items.map(localizeSite) : items.map(site =>
-      term && site.displayDescription.includes(term) && !summaryFor(site.displayDescription).includes(term) ? site : chineseSite(site)
-    );
-  }, [windowData, perPage, english, term]);
+    return english ? items.map(localizeSite) : items;
+  }, [windowData, perPage, english]);
   const active = visible[selected - offset] ?? visible[0];
   const giftCount = windowData ? total || siteCount : 0;
   async function gift(index: number) {
@@ -178,7 +167,7 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
     const key = total ? pageQuery(params, index, 1) : "offset=" + index + "&size=1";
     const item = (await fetchWindow(key)).rows[0];
     if (!item) return undefined;
-    return english ? localizeSite(item) : chineseSite(item);
+    return english ? localizeSite(item) : item;
   }
   useLayoutEffect(() => {
     if (windowData && windowData.offset !== offset) setSelected(windowData.offset);
@@ -209,9 +198,25 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
     if (list.current) list.current.scrollTop = 0;
   }
 
+  const changeQuery = useCallback((value: string) => {
+    setQuery(value);
+    resetSelection();
+    const q = value.trim();
+    const href = !q && section && !scoped ? categoryHref(section.slug) : searchHref({ ...params, q });
+    // Keep typing in the same field without a route request per keystroke.
+    window.history.replaceState(null, "", href);
+  }, [params, section, scoped]);
+
+  const rememberPage = useCallback((next: number) => {
+    const href = categoryPage && section ? categoryHref(section.slug, next + 1, perPage)
+      : searchHref(params, next + 1, perPage);
+    window.history.replaceState(null, "", href);
+  }, [categoryPage, section, params, perPage]);
+
   function changePage(delta: number) {
     const next = page + delta;
     if (next < 0 || next >= pageCount) return;
+    rememberPage(next);
     setSelected(next * perPage);
     if (list.current) list.current.scrollTop = 0;
     if (bar.current && bar.current.getBoundingClientRect().top < 0)
@@ -244,10 +249,7 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
         setPaletteOpen(current => !current);
         return;
       }
-      if (paletteOpen) {
-        if (e.key === "Escape") setPaletteOpen(false);
-        return;
-      }
+      if (paletteOpen) return;
       if (e.altKey || e.ctrlKey || e.metaKey) return;
       if (e.key === "/" && e.target !== search.current) {
         e.preventDefault();
@@ -256,8 +258,7 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
       }
       if (e.key === "Escape") {
         if (query) {
-          setQuery("");
-          resetSelection();
+          changeQuery("");
         } else search.current?.blur();
         return;
       }
@@ -285,6 +286,7 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
         } else if (next < offset || next >= offset + items.length) {
           list.current.scrollTop = 0;
         } else items[next - offset]?.scrollIntoView({ block: "nearest", behavior: "instant" });
+        if (Math.floor(next / perPage) !== page) rememberPage(Math.floor(next / perPage));
         setSelected(next);
       }
       if (e.key === "Enter" && !inResults && !home) {
@@ -294,18 +296,15 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
     }
     window.addEventListener("keydown", keydown);
     return () => window.removeEventListener("keydown", keydown);
-  }, [home, paletteOpen, query, total, selected, offset, windowData, failed, term]);
+  }, [home, paletteOpen, query, total, selected, offset, windowData, failed, term, changeQuery, rememberPage, page, perPage]);
 
   function categoryPath(slug: string) {
     if (term || scoped) return searchHref({ ...params, category: slug });
     return slug ? "/category/" + encodeURIComponent(slug) : "/";
   }
   const facetsByType = facets ? [
-    ["tag", facets.tags], ["collection", facets.collections], ["status", facets.statuses]
+    ["tag", facets.tags], ["collection", facets.collections]
   ] as const : [];
-  const statusNames: Record<string, string> = english
-    ? { healthy: "Healthy", warning: "Check needed", unknown: "Unchecked", broken: "Broken" }
-    : { healthy: "正常", warning: "待复查", unknown: "未检测", broken: "失效" };
   function pageControl(delta: number) {
     const next = page + delta;
     const disabled = next < 0 || next >= pageCount;
@@ -313,7 +312,7 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
     const arrow = <svg viewBox="0 0 20 20" aria-hidden="true">
       <path d={delta < 0 ? "m12 5-5 5 5 5" : "m8 5 5 5-5 5"}/>
     </svg>;
-    if (!disabled && categoryStart && categoryPage && section) {
+    if (!disabled && categoryPage && section) {
       return <Link prefetch={false} href={categoryHref(section.slug, next + 1, perPage)}
         aria-label={label} rel={delta < 0 ? "prev" : "next"} scroll={false}>
         {arrow}
@@ -362,18 +361,15 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
         <section className={styles.mast} aria-label={t("网站导航", "Directory")}>
           <div className={styles.word}>
             <h1 title={siteTitle} data-long={siteTitle.length > 10}>{siteTitle || "Nav Atlas"}</h1>
-            <PaperPilot count={giftCount} getGift={gift} english={english} />
+            <PaperPilot count={giftCount} getGift={gift} english={english}
+              patrol={home && !paletteOpen && !!visible.length} scope={JSON.stringify(params)} />
           </div>
           <form action="/search" role="search" className={styles.search} onSubmit={event => event.preventDefault()}>
             <SearchIcon />
             <input ref={search} value={query} name="q" aria-label={placeholder} placeholder={placeholder}
-              autoComplete="off" maxLength={512} enterKeyHint="go" onChange={event => {
-                setQuery(event.target.value);
-                resetSelection();
-              }} />
+              autoComplete="off" maxLength={512} enterKeyHint="go" onChange={event => changeQuery(event.target.value)} />
             {query ? <button type="button" aria-label={t("清空搜索", "Clear search")} onClick={() => {
-              setQuery("");
-              resetSelection();
+              changeQuery("");
               search.current?.focus();
             }}>×</button> : <kbd>/</kbd>}
           </form>
@@ -393,14 +389,14 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
           ))}
         </nav>
         <main id="main-content" className={home ? styles.home : styles.workspace} data-category={categoryPage}>
-          {home ? <FeaturedBanner guides={guides} sites={picks} count={pickCount} localize={english ? localizeSite : chineseSite} english={english} label={featuredLabel} />
+          {home ? <FeaturedBanner guides={guides} sites={picks} count={pickCount} localize={english ? localizeSite : site => site} english={english} label={featuredLabel} />
             : active && <Poster site={active} number={active.serial} term={term} english={english} />}
           <section className={styles.directory}>
             <div className={styles.bar} ref={bar}>
               <h2 aria-live="polite">{heading} <span>{windowData ? String(total).padStart(2,"0") : "…"}</span></h2>
               <div className={styles.options}>
                 {(term || scoped) && <>
-                  <Link href={searchHref(params)} prefetch={false}>{t("结果链接", "Permalink")}</Link>
+                  <Link href={searchHref(params, page + 1)} prefetch={false}>{t("结果链接", "Permalink")}</Link>
                   <Link href="/" onClick={() => { setQuery(""); resetSelection(); }}>{t("重置", "Reset")}</Link>
                 </>}
                 {pager}
@@ -411,8 +407,8 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
                 {facetsByType.map(([key, items]) => items.map(item => {
                   const chosen = params[key] === item.value;
                   return <Link key={key + item.value} aria-current={chosen || undefined} prefetch={false}
-                    href={searchHref({ ...params, [key]: chosen ? (key === "status" ? "all" : "") : item.value })}>
-                    {key === "status" ? statusNames[item.value] : item.label} {item.count}{chosen ? " ×" : ""}
+                    href={searchHref({ ...params, [key]: chosen ? "" : item.value })}>
+                    {item.label} {item.count}{chosen ? " ×" : ""}
                   </Link>;
                 }))}
               </div>}
@@ -428,8 +424,8 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
                     if (!home && event.pointerType === "mouse" && (event.movementX || event.movementY) && selected !== index) setSelected(index);
                   }}
                   onFocus={() => setSelected(index)}>
-                  <WebsiteIcon linkId={site.id} url={site.url} title={site.displayTitle} icon={site.icon}
-                    fallback={<span className={styles.glyph}><AtlasArt title={site.displayTitle} url={site.url} category={site.categoryName} /></span>}
+                  <WebsiteIcon eager linkId={site.id} url={site.url} title={site.displayTitle} icon={site.icon}
+                    fallback={<span className={styles.glyph}><AtlasArt {...artworkFor(site)} /></span>}
                     iconUrl={site.iconUrl} faviconUrl={site.faviconUrl}
                     preferredSource={site.preferredFaviconSource} />
                   <span className={styles.info}>
@@ -438,7 +434,7 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
                       <Highlight text={site.displayDescription || site.normalizedDomain} term={term} />
                     </span>
                   </span>
-                  {!home && selected === index && <span className={styles.miniArt}><AtlasArt title={site.displayTitle} url={site.url} category={site.categoryName} coverUrl={site.coverUrl} motion /></span>}
+                  {!home && selected === index && <span className={styles.miniArt}><AtlasArt {...artworkFor(site)} coverUrl={site.coverUrl} motion /></span>}
                   <span className={styles.domain}><Highlight text={site.displayChipSecondary || site.normalizedDomain} term={term} /></span>
                   <ArrowUpRightIcon />
                 </a>

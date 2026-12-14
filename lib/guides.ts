@@ -1,8 +1,7 @@
 import "server-only";
 
 import { randomUUID } from "node:crypto";
-import { promises as fs } from "node:fs";
-import path from "node:path";
+import { getGuideArchive, guideFile, withGuideWrite } from "./guide-archive";
 
 import { writeFileAtomic } from "./atomic-fs";
 import { getLinkRecords } from "./repository";
@@ -24,25 +23,10 @@ export type Guide = {
   updatedAt: string;
 };
 export type GuideEntry = { draft: Guide; live: Guide | null };
-export type GuideSite = Pick<LinkRecord, "id" | "title" | "titleEn" | "url" | "categoryId" | "coverUrl">;
+export type GuideSite = Pick<LinkRecord, "id" | "title" | "titleEn" | "url" | "categoryId" | "coverUrl" | "illustration" | "description">;
 export type GuideIntent = "draft" | "publish" | "withdraw";
 
-const file = path.join(process.cwd(), "data", "guides.json");
-const state = globalThis as typeof globalThis & { navGuideWriteQueue?: Promise<void> };
-
-// Editing a published guide does not change its public snapshot until republished.
-export async function getGuideArchive(): Promise<GuideEntry[]> {
-  try {
-    const entries: GuideEntry[] = JSON.parse(await fs.readFile(file, "utf8"));
-    if (!Array.isArray(entries) || !entries.every(entry => entry.draft?.id && Array.isArray(entry.draft.items))) {
-      throw new Error("Invalid guide archive");
-    }
-    return entries;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
-    throw error;
-  }
-}
+export { getGuideArchive };
 
 export async function getGuides() {
   return (await getGuideArchive()).map(entry => entry.draft);
@@ -58,8 +42,19 @@ export async function getPublishedGuides(links?: readonly { id: string }[]): Pro
 }
 
 export function pickGuideSite(link: LinkRecord): GuideSite {
-  const { id, title, titleEn, url, categoryId, coverUrl } = link;
-  return { id, title, titleEn, url, categoryId, coverUrl };
+  const { id, title, titleEn, url, categoryId, coverUrl, illustration, description } = link;
+  return { id, title, titleEn, url, categoryId, coverUrl, illustration, description };
+}
+
+export function guideSitePage(links: LinkRecord[], query: string, exclude: string[], page = 1) {
+  const used = new Set(exclude);
+  const term = query.toLowerCase().trim();
+  const hits = links.filter(site => !used.has(site.id) && (!term ||
+    [site.title, site.url, site.titleEn, site.description, site.descriptionEn].some(field => field?.toLowerCase().includes(term))));
+  const size = 25;
+  const pages = Math.max(1, Math.ceil(hits.length / size));
+  const current = Math.min(pages, page);
+  return { page: current, pages, total: hits.length, rows: hits.slice((current - 1) * size, current * size).map(pickGuideSite) };
 }
 
 export class GuideError extends Error {}
@@ -70,7 +65,7 @@ function text(value: unknown, max: number) {
 }
 
 export async function saveGuide(input: Guide, intent: GuideIntent): Promise<GuideEntry> {
-  const operation = (state.navGuideWriteQueue ?? Promise.resolve()).then(async () => {
+  return withGuideWrite(async () => {
     const entries = await getGuideArchive();
     const previous = entries.find(entry => entry.draft.id === input.id);
     if ((input.id && !previous) || previous && previous.draft.updatedAt !== input.updatedAt) {
@@ -113,20 +108,16 @@ export async function saveGuide(input: Guide, intent: GuideIntent): Promise<Guid
     const live = intent === "publish" ? draft : intent === "withdraw" ? null : previous?.live ?? null;
     const entry = { draft, live };
     const changes = [entry, ...entries.filter(other => other.draft.id !== id)];
-    await writeFileAtomic(file, JSON.stringify(changes, null, 2), "utf8");
+    await writeFileAtomic(guideFile, JSON.stringify(changes, null, 2), "utf8");
     return entry;
   });
-  state.navGuideWriteQueue = operation.then(() => undefined, () => undefined);
-  return operation;
 }
 
 export async function discardGuideDraft(id: string, updatedAt: string) {
-  const operation = (state.navGuideWriteQueue ?? Promise.resolve()).then(async () => {
+  return withGuideWrite(async () => {
     const entries = await getGuideArchive();
     const existing = entries.find(entry => entry.draft.id === id);
     if (!existing || existing.live || existing.draft.updatedAt !== updatedAt) throw new GuideError("stale");
-    await writeFileAtomic(file, JSON.stringify(entries.filter(entry => entry !== existing), null, 2), "utf8");
+    await writeFileAtomic(guideFile, JSON.stringify(entries.filter(entry => entry !== existing), null, 2), "utf8");
   });
-  state.navGuideWriteQueue = operation.catch(() => undefined);
-  return operation;
 }

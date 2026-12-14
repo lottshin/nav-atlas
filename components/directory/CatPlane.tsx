@@ -1,12 +1,14 @@
 import type { Ref } from "react";
+import type { Holiday } from "./air-mail";
 import styles from "./PaperPilot.module.css";
 
 type CabinProps = {
+  season?: Holiday;
   eyes?: Ref<SVGGElement>;
   pupils?: Ref<SVGGElement>;
 };
 
-export function CatPlane({ eyes, pupils }: CabinProps) {
+export function CatPlane({ eyes, pupils, season }: CabinProps) {
   return (
     <svg viewBox="0 0 154 112" fill="none" stroke="#13161a" strokeWidth="2.6"
       strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -31,6 +33,17 @@ export function CatPlane({ eyes, pupils }: CabinProps) {
         <path d="M35 41 20 38M35 47 21 50M91 40 104 35M91 46 105 46" strokeWidth="1.9"/>
         <path d="M39 45h6M85 45h4" stroke="#ffab91" strokeWidth="4"/>
       </g>
+      {season && <g strokeWidth="2.2" transform="rotate(8 61 17)">
+        {season === "pumpkin" ? <>
+          <path fill="#323048" d="M43 19 57 0l19 5-12 3 8 11Z"/>
+          <path fill="#fc993f" d="M44 16h26l3 5H42Z"/>
+          <path d="M34 21q25-2 47 1" />
+        </> : <>
+          <path fill="#f2544e" d="M44 18Q49-8 79 9L70 12 74 19Z"/>
+          <path fill="#fffef9" d="M42 17Q53 12 75 17L76 23Q60 19 42 23Z"/>
+          <circle fill={season === "winter" ? "#fffef9" : "#ffcf50"} cx="80" cy="10" r="5"/>
+        </>}
+      </g>}
       {/* The folded wing and both paws share a single sloping edge. */}
       <path d="M5 78 150 43 93 106 65 89 42 103 44 86Z" fill="var(--atlas-poster)"/>
       <path d="M42 103 44 86 150 43 56 84Z" fill="#fffef9" strokeWidth="2"/>

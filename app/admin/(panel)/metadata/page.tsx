@@ -2,28 +2,16 @@ import { MetadataManagementWorkspace } from "@/components/admin/metadata-managem
 import { getAdminLocale } from "@/lib/admin-locale-server";
 import { getAdminMetadataPageData } from "@/lib/queries";
 
-type AdminMetadataPageProps = {
-  searchParams?: Promise<Record<string, string | string[] | undefined>>;
-};
+type Params = Record<string, string | string[] | undefined>;
 
-export default async function AdminMetadataPage({ searchParams }: AdminMetadataPageProps) {
-  const locale = await getAdminLocale();
-  const resolvedSearchParams = searchParams ? await searchParams : {};
-  const { advancedEnabled, filters, rows, summary } = await getAdminMetadataPageData(resolvedSearchParams);
-  const queuedValue = resolvedSearchParams.queued;
-  const queuedCount = typeof queuedValue === "string" && queuedValue.trim() ? Number(queuedValue) : Array.isArray(queuedValue) ? Number(queuedValue[0] ?? "") : null;
-  const retriedValue = resolvedSearchParams.retried;
-  const retriedCount = typeof retriedValue === "string" && retriedValue.trim() ? Number(retriedValue) : Array.isArray(retriedValue) ? Number(retriedValue[0] ?? "") : null;
-
-  return (
-    <MetadataManagementWorkspace
-      advancedEnabled={advancedEnabled}
-      filters={filters}
-      locale={locale}
-      queuedCount={Number.isFinite(queuedCount) ? queuedCount : null}
-      retriedCount={Number.isFinite(retriedCount) ? retriedCount : null}
-      rows={rows}
-      summary={summary}
-    />
-  );
+export default async function AdminMetadataPage({ searchParams }: { searchParams: Promise<Params> }) {
+  const params = await searchParams;
+  const [locale, { advancedEnabled, filters, rows, summary }] = await Promise.all([
+    getAdminLocale(), getAdminMetadataPageData(params)
+  ]);
+  const pages = Math.max(1, Math.ceil(rows.length / 10));
+  const requested = Number(params.page);
+  const page = Number.isSafeInteger(requested) ? Math.min(pages, Math.max(1, requested)) : 1;
+  return <MetadataManagementWorkspace locale={locale} advancedEnabled={advancedEnabled} summary={summary}
+    filters={filters} page={page} pages={pages} total={rows.length} rows={rows.slice((page - 1) * 10, page * 10)} />;
 }

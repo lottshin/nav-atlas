@@ -1,0 +1,40 @@
+@media (prefers-reduced-motion: no-preference) {
+  :global([data-live]) .blink {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: blink 1.2s var(--ease);
+  }
+  :global([data-live]) .look { animation: glance 1.3s var(--ease); }
+  :global([data-live]) .flash { animation: flash .6s ease-out 2; }
+  :global([data-live]) .upload { animation: rise .85s var(--ease); }
+  :global([data-live]) .signal path { animation: flash .55s calc(var(--i, 0) * 95ms) ease-out 2; }
+  :global([data-live]) .signal path:nth-child(2) { --i: 1; }
+  :global([data-live]) .signal path:nth-child(3) { --i: 2; }
+  :global([data-live]) .pair g { animation: link .8s var(--ease); }
+  :global([data-live]) .pair g:last-child { --pull: -13px; }
+  :global([data-live]) .line {
+    stroke-dasharray: 1;
+    animation: draw .85s var(--ease);
+  }
+  :global([data-live]) .erase { animation: erase .84s var(--ease); }
+  :global([data-live]) .bounce { animation: strike .49s var(--ease) 2; }
+  :global([data-live]) .roll { animation: roll .86s var(--ease); }
+  :global([data-live]) .stamp { animation: stamp .83s var(--ease); }
+  :global([data-live]) .print { animation: feed .87s var(--ease); }
+  :global([data-live]) .join { animation: join .83s var(--ease); }
+  :global([data-live]) .strum { animation: strum .24s ease-out 3; }
+}
+
+@keyframes blink { 22%, 40% { scale: 1; } 30% { scale: 1 .1; } 70%, 82% { translate: 9px; } }
+@keyframes glance { 26% { translate: -19px; } 66% { translate: 20px; } }
+@keyframes flash { 44% { opacity: .24; } }
+@keyframes rise { 48% { translate: 0 -11px; } }
+@keyframes link { 45% { translate: var(--pull, 13px); } }
+@keyframes draw { from { stroke-dashoffset: 1; } }
+@keyframes erase { 32% { translate: -22px; } 68% { translate: 22px; } }
+@keyframes strike { 43% { translate: 0 7px; } }
+@keyframes roll { to { rotate: 33deg; } }
+@keyframes stamp { 42% { translate: 0 23px; rotate: 12deg; } }
+@keyframes feed { from { scale: 1 .22; } 84% { scale: 1 1.05; } }
+@keyframes join { from { translate: 24px -5px; } 61% { translate: -6px; } }
+@keyframes strum { 29% { translate: 0 4px; } 67% { translate: 0 -4px; } }

@@ -1,20 +1,17 @@
-FROM node:20-bookworm-slim AS deps
+FROM node:22-bookworm-slim AS base
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
+RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
 
+FROM base AS deps
 COPY package.json package-lock.json ./
 COPY prisma ./prisma
 
-RUN npm ci
+RUN npm ci --no-audit --no-fund
 
-FROM node:20-bookworm-slim AS builder
-WORKDIR /app
-ENV NEXT_TELEMETRY_DISABLED=1 \
-    NODE_ENV=production \
-    NAV_STORAGE_MODE=file \
-    ADMIN_USERNAME=build-placeholder \
-    ADMIN_PASSWORD=build-placeholder \
-    AUTH_SECRET=build-placeholder
+FROM base AS builder
+ENV NODE_ENV=production NAV_STORAGE_MODE=file
 
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
@@ -22,18 +19,16 @@ COPY . .
 RUN mkdir -p public
 RUN npm run build
 
-FROM node:20-bookworm-slim AS runner
-WORKDIR /app
+FROM base AS runner
 ENV NODE_ENV=production \
-    NEXT_TELEMETRY_DISABLED=1 \
     PORT=3000 \
     HOSTNAME=0.0.0.0
 
-COPY --from=builder --chown=node:node /app/public ./public
-COPY --from=builder --chown=node:node /app/.next/standalone ./
-COPY --from=builder --chown=node:node /app/.next/static ./.next/static
+COPY --from=builder /app/public ./public
+COPY --from=builder /app/.next/standalone ./
+COPY --from=builder /app/.next/static ./.next/static
 
-RUN mkdir -p /app/data && chown -R node:node /app
+RUN install -d -m 700 -o node -g node /app/data /app/.next/cache
 
 USER node
 

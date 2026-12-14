@@ -45,6 +45,8 @@
 .quick:focus-within { border-color:var(--studio-accent); box-shadow:0 0 0 3px var(--studio-tint); }
 .quick:focus-within > svg { color:var(--studio-accent); }
 .quick button { flex:none; }
+.quick:has([aria-invalid=true]) { border-color:var(--admin-status-broken); box-shadow:none; }
+.quickError { margin:8px 0 0; color:var(--admin-status-broken); font-size:14px; }
 .inline { gap:4px 24px; margin:12px 0 0; flex-wrap:wrap; font-size:14px; color:var(--studio-muted); }
 .inline a { display:inline-flex; align-items:center; gap:6px; min-height:30px; }
 .inline a:hover { color:var(--studio-accent); }

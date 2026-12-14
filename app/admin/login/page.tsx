@@ -8,6 +8,7 @@ import { CatPlane } from "@/components/directory/CatPlane";
 import { getAdminLocale } from "@/lib/admin-locale-server";
 import { getAdminTheme } from "@/lib/admin-theme-server";
 import s from "@/components/admin/studio.module.css";
+import css from "@/components/admin/login.module.css";
 
 export default async function AdminLoginPage() {
   const session = await auth();
@@ -16,7 +17,7 @@ export default async function AdminLoginPage() {
   const zh = locale === "zh";
   return (
     <main className={s.studio + " " + s.signin} lang={zh ? "zh-CN" : "en"}>
-      <div className={s.login}>
+      <div className={s.login + " " + css.panel}>
         <div className={s.cover}><strong>Nav Atlas</strong><CatPlane /></div>
         <div className={s.credentials}>
           <div className={s.tools}>

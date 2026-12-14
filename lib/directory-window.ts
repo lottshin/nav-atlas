@@ -4,20 +4,33 @@ import type { PublicDirectoryLink, SearchDirectoryParams, SearchDirectoryResult,
 export type SiteCard = Pick<PublicDirectoryLink,
   "id" | "displayTitle" | "displayDescription" | "url" | "normalizedDomain" | "icon" | "iconUrl" |
   "faviconUrl" | "preferredFaviconSource" | "displayChipPrimary" | "displayChipSecondary" |
-  "categoryName" | "titleEn" | "descriptionEn" | "coverUrl" | "featured"
-> & { serial: number };
+  "categoryName" | "titleEn" | "descriptionEn" | "coverUrl" | "illustration" | "featured"
+> & {
+  serial: number;
+  artSource?: { title: string; category: string; description: string };
+};
+
+export function artworkFor(site: SiteCard) {
+  return {
+    ...site.artSource ?? { title: site.displayTitle, category: site.categoryName, description: site.displayDescription },
+    url: site.url,
+    illustration: site.illustration
+  };
+}
 
 export type DirectoryWindow = {
   offset: number;
   total: number;
   rows: SiteCard[];
-  facets: Omit<SearchFacetCounts, "categories">;
+  facets: Pick<SearchFacetCounts, "tags" | "collections">;
 };
 
 export const maxPageSize = 9;
 
 export function pageQuery(params: SearchDirectoryParams, offset: number, size: number) {
-  return new URLSearchParams({ ...params, offset: String(offset), size: String(size) }).toString();
+  const query = new URLSearchParams({ ...params, offset: String(offset), size: String(size) });
+  query.delete("status");
+  return query.toString();
 }
 
 export function directoryWindow(
@@ -28,7 +41,7 @@ export function directoryWindow(
 ): DirectoryWindow {
   const size = Math.min(maxPageSize, Math.max(1, requested));
   const offset = Math.min(Math.max(0, start), Math.max(0, Math.floor((result.total - 1) / size) * size));
-  const { tags, collections, statuses } = result.facets;
+  const { tags, collections } = result.facets;
   return {
     offset,
     total: result.total,
@@ -40,6 +53,7 @@ export function directoryWindow(
       titleEn: site.titleEn,
       descriptionEn: site.descriptionEn,
       coverUrl: site.coverUrl,
+      illustration: site.illustration,
       categoryName: site.categoryName,
       url: site.url,
       normalizedDomain: site.normalizedDomain,
@@ -53,8 +67,7 @@ export function directoryWindow(
     })),
     facets: {
       tags: tags.slice(0, 20),
-      collections: collections.slice(0, 20),
-      statuses
+      collections: collections.slice(0, 20)
     }
   };
 }

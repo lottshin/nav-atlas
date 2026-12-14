@@ -1,0 +1,10 @@
+.note, .compact, .note a, .compact a {
+  display: inline-flex; align-items: center; flex-wrap: wrap; gap: 2px 9px;
+  font-size: 13px; font-weight: 450; line-height: 1.55;
+}
+.note, .compact { color: var(--studio-muted); }
+.compact { margin-left: auto; }
+.note { width: 100%; justify-content: space-between; border-bottom: 1px solid var(--studio-line); padding-bottom: 13px; }
+.note a, .compact a { color: var(--studio-accent); font-weight: 580; gap: 3px; min-height: 32px; margin-block: -5px; white-space: nowrap; }
+.note a:hover, .compact a:hover { text-decoration: underline; text-underline-offset: 3px; }
+@media (pointer: coarse) { .note a, .compact a { min-height: 42px; } }

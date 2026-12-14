@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { QuickAdd } from "@/components/admin/quick-add";
+import { WebsiteIcon } from "@/components/directory/website-icon";
 import { ArrowUpRightIcon, SiteIcon } from "@/components/icons";
 import { AtlasArt } from "@/components/directory/AtlasArt";
 import { getAdminLocale } from "@/lib/admin-locale-server";
@@ -25,6 +27,7 @@ export default async function Overview() {
   const [data, guides, enabled] = await Promise.all([getAdminOverviewPageData(), getGuideArchive(), patrolEnabled()]);
   const { categories, linkCount, reviewCount, featuredLinks, recentLinks, links } = data;
   const drafts = guides.filter(entry => entry.draft.updatedAt !== entry.live?.updatedAt).length;
+  const date = new Intl.DateTimeFormat(en ? "en-US" : "zh-CN", { month: "short", day: "numeric" });
   const lookup = new Map(links.map(site => [site.id, site]));
   const guidePicks = guides.flatMap(({ live }) => {
     if (!live?.featured) return [];
@@ -58,19 +61,8 @@ export default async function Overview() {
         </Link>
       </div>
       {categories.length ? (
-        <form action="/admin/links" method="get" className={c.quick}>
-          <input type="hidden" name="new" value="1"/>
-          <svg width="21" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.9" fill="none" strokeLinecap="round" aria-hidden="true">
-            <path d="M9.5 14.5l5-5m-2.6-3.6 2.1-2.1a4.4 4.4 0 0 1 6.2 6.2l-4.4 4.4a4.4 4.4 0 0 1-5.6.5m1.9 3.2L10 20.2A4.4 4.4 0 0 1 3.8 14l4.4-4.4a4.4 4.4 0 0 1 5.6-.5"/>
-          </svg>
-          <input name="url" inputMode="url" autoComplete="off" spellCheck={false} autoCapitalize="off" enterKeyHint="next"
-            placeholder={t("粘贴网址，开始收录", "Paste a URL to start")} aria-label={t("要收录的网址", "Site URL")}/>
-          <button type="submit" className={s.primary}>
-            <svg width="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M10 3v14M3 10h14"/></svg>
-            {t("新增站点", "Add site")}
-          </button>
-        </form>
-      ) : <Link href="/admin/categories?new=1" className={s.primary}>{t("创建第一个分类", "Create your first category")}</Link>}
+        <QuickAdd categories={categories.map(({ id, name }) => ({ id, name }))} locale={locale} />
+      ) : <Link href="/admin/links?newCategory=1" className={s.primary}>{t("创建第一个分类", "Create your first category")}</Link>}
 
       <div className={c.inline}>
         {reviewCount > 0 && <Link className={s.notice} href="/admin/health?filter=review">
@@ -96,7 +88,7 @@ export default async function Overview() {
           {picks.map(({site, href, name, type, guide}, i) =>
             <Link className={s.pick} key={href} href={href} data-guide={guide} title={name}>
               <small><span>{String(i+1).padStart(2,"0")}　{type}</span><EditMark/></small>
-              <div><AtlasArt title={site.title} url={site.url} category={site.categoryName} coverUrl={guide ? undefined : site.coverUrl} motion/></div>
+              <div><AtlasArt title={site.title} url={site.url} category={site.categoryName} description={site.description} illustration={site.illustration} coverUrl={guide ? undefined : site.coverUrl} motion/></div>
               <strong>{name}</strong>
             </Link>
           )}
@@ -105,13 +97,16 @@ export default async function Overview() {
       <section className={s.group}>
         <div className={s.sectionHead}>
           <h2>{t("最近编辑", "Recently edited")}</h2>
-          <Link href="/admin/links">{t("全部网站", "All sites")} <ArrowUpRightIcon width={17}/></Link>
+          <Link href="/admin/links?view=all">{t("全部网站", "All sites")} <ArrowUpRightIcon width={17}/></Link>
         </div>
         {recentLinks.map(site =>
           <Link key={site.id} className={s.line} href={editSite(site.id)}>
-            <strong>{displayName(site)}</strong>
-            <span>{getDomain(site.url)}</span>
+            <div className={s.recentSite}>
+              <WebsiteIcon title={displayName(site)} url={site.url} icon={site.icon} linkId={site.id} iconUrl={site.iconUrl} faviconUrl={site.faviconUrl} eager/>
+              <div><strong>{displayName(site)}</strong><small>{getDomain(site.url)}</small></div>
+            </div>
             <span>{categoryName(site.categoryName)}</span>
+            <time dateTime={site.updatedAt}>{date.format(new Date(site.updatedAt))}</time>
             <EditMark />
           </Link>
         )}

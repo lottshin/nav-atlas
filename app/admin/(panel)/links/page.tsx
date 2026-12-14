@@ -1,16 +1,24 @@
+import { CategoryManagementWorkspace } from "@/components/admin/category-management-workspace";
 import { LinkManagementWorkspace } from "@/components/admin/link-management-workspace";
 import { getAdminLocale } from "@/lib/admin-locale-server";
-import { getAdminLinksPageData } from "@/lib/queries";
+import { getAdminLinksPageData, getAdminCategoriesPageData } from "@/lib/queries";
 
 type AdminLinksPageProps = {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
 };
 
 const pageSize = 25;
+// Keep existing links into the editor, search results and featured list working.
+const siteParams = ["new", "edit", "category", "page", "q", "tag", "collection", "featured", "status", "metadata", "sort"];
 
 export default async function AdminLinksPage({ searchParams }: AdminLinksPageProps) {
   const query = await searchParams ?? {};
   const locale = await getAdminLocale();
+  if (query.view !== "all" && !siteParams.some(key => query[key] !== undefined)) {
+    const { categories } = await getAdminCategoriesPageData();
+    return <CategoryManagementWorkspace categories={categories} locale={locale} />;
+  }
+
   const { advancedEnabled, categories, collections, filters, links, tags, totalLinkCount } = await getAdminLinksPageData(query);
   const requested = typeof query.page === "string" ? Number(query.page) : 1;
   const pages = Math.max(1, Math.ceil(links.length / pageSize));
@@ -29,7 +37,7 @@ export default async function AdminLinksPage({ searchParams }: AdminLinksPagePro
   return (
     <LinkManagementWorkspace
       advancedEnabled={advancedEnabled}
-      categories={categories.map(({ id, name }) => ({ id, name }))}
+      categories={categories.map(({ links, ...category }) => ({ ...category, count: links.length }))}
       tags={tags.map(({ id, name }) => ({ id, name }))}
       collections={collections.map(({ id, name }) => ({ id, name }))}
       links={links.slice(offset, offset + pageSize).map(({ metadata, ...site }) => ({

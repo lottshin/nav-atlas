@@ -1,23 +1,14 @@
 import { NextResponse } from "next/server";
 
-import { safeEqualSecret } from "@/lib/auth-env";
+import { isAuthorizedJob } from "@/lib/auth-env";
 import { getStorageMode, getTaskRunnerBatchLimit } from "@/lib/env";
 import { runPendingJobs } from "@/lib/job-runner";
 
-function isAuthorized(request: Request) {
-  const configuredSecret = process.env.JOB_RUNNER_SECRET?.trim();
-
-  if (!configuredSecret) {
-    return process.env.NODE_ENV !== "production";
+export async function POST(request: Request) {
+  if (!isAuthorizedJob(request)) {
+    return NextResponse.json({ ok: false, message: "Unauthorized runner invocation." }, { status: 401 });
   }
 
-  const headerValue = request.headers.get("x-job-runner-secret")?.trim();
-  const bearerValue = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim();
-
-  return safeEqualSecret(headerValue, configuredSecret) || safeEqualSecret(bearerValue, configuredSecret);
-}
-
-export async function POST(request: Request) {
   if (getStorageMode() !== "database") {
     return NextResponse.json(
       {
@@ -25,16 +16,6 @@ export async function POST(request: Request) {
         message: "Task runner is only available in database mode."
       },
       { status: 503 }
-    );
-  }
-
-  if (!isAuthorized(request)) {
-    return NextResponse.json(
-      {
-        ok: false,
-        message: "Unauthorized runner invocation."
-      },
-      { status: 401 }
     );
   }
 

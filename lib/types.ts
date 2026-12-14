@@ -98,6 +98,7 @@ export type LinkPresentation = {
   titleEn?: string | null;
   descriptionEn?: string | null;
   coverUrl?: string | null;
+  illustration?: string | null;
 };
 
 export type LinkRecord = LinkPresentation & {

@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   const query = new URL(request.url).searchParams;
-  const params = searchParamsFromRecord(Object.fromEntries(query));
+  const params = searchParamsFromRecord({ ...Object.fromEntries(query), status: undefined });
   const offset = Number(query.get("offset") ?? 0);
   const size = Number(query.get("size") ?? maxPageSize);
   if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isInteger(size) || size < 1 || size > maxPageSize ||
@@ -20,7 +20,9 @@ export async function GET(request: Request) {
   if (query.get("mode") === "commands") {
     const english = query.get("lang") === "en";
     const { results } = await searchDirectory(params, catalog);
-    const commands: CommandItemRecord[] = results.slice(0, 32).map(site => ({
+    const id = query.get("id");
+    const matches = id === null ? results.slice(0, 32) : results.filter(site => site.id === id).slice(0, 1);
+    const commands: CommandItemRecord[] = matches.map(site => ({
       id: "link-" + site.id,
       label: english ? site.titleEn || englishTitle(site.displayTitle) : site.displayTitle,
       hint: english ? englishCategory(site.categoryName) : site.categoryName,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
 
 import {
@@ -41,6 +41,8 @@ function isNavigationItem(item: CommandItemRecord) {
 
 export function CommandPalette({ open, items, theme, english, onClose, onToggleTheme }: CommandPaletteProps) {
   const router = useRouter();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
 
@@ -81,73 +83,57 @@ export function CommandPalette({ open, items, theme, english, onClose, onToggleT
     return matches?.query === key ? [...navigation, ...matches.rows] : navigation;
   }, [english, items, query, theme, matches, key]);
 
-  const activate = useCallback(
-    (item: CommandItemRecord) => {
-      if (item.action === "theme") {
-        onToggleTheme();
-        onClose();
-        return;
-      }
-
-      if (isNavigationItem(item) && item.href) {
-        router.push(item.href);
-        onClose();
-        return;
-      }
-
-      if (item.kind === "link" && item.href) {
-        const safeUrl = toSafeHttpUrl(item.href);
-        if (safeUrl) {
-          window.open(safeUrl, "_blank", "noopener,noreferrer");
-        }
-        onClose();
-      }
-    },
-    [onClose, onToggleTheme, router]
-  );
-
-  useEffect(() => {
-    if (!open) {
-      return;
+  function activate(item: CommandItemRecord) {
+    if (item.action === "theme") {
+      onToggleTheme();
+    } else if (isNavigationItem(item) && item.href) {
+      router.push(item.href);
+    } else if (item.kind === "link" && item.href) {
+      const safeUrl = toSafeHttpUrl(item.href);
+      if (safeUrl) window.open(safeUrl, "_blank", "noopener,noreferrer");
     }
+    onClose();
+  }
 
+  useLayoutEffect(() => {
+    if (!open || !dialog.current) return;
+    const node = dialog.current;
+    const trigger = document.activeElement;
     setQuery("");
     setSelectedIndex(0);
+    node.showModal();
+    return () => {
+      node.close();
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
+    };
   }, [open]);
 
-  useEffect(() => {
-    setSelectedIndex(0);
-  }, [query]);
-
-  useEffect(() => {
-    if (!open) {
-      return;
+  function handleKeyDown(event: KeyboardEvent<HTMLDialogElement>) {
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+    const buttons = event.currentTarget.querySelectorAll("button");
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+      event.preventDefault();
+      onClose();
+    } else if (event.key === "Tab") {
+      // Keep the input and all matching commands in one predictable tab cycle.
+      const cycle = [input.current, ...buttons];
+      const current = cycle.findIndex(item => item === document.activeElement);
+      event.preventDefault();
+      cycle[(current + (event.shiftKey ? -1 : 1) + cycle.length) % cycle.length]?.focus();
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const index = Math.max(0, Math.min(buttons.length - 1, selectedIndex + (event.key === "ArrowDown" ? 1 : -1)));
+      if (event.target === input.current) setSelectedIndex(index);
+      else buttons[index]?.focus();
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      if (event.target instanceof HTMLButtonElement) event.target.click();
+      else if (event.target === input.current && filteredItems[selectedIndex]) activate(filteredItems[selectedIndex]);
     }
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.isComposing || event.keyCode === 229) return;
-      if (event.key === "ArrowDown") {
-        event.preventDefault();
-        setSelectedIndex((current) => Math.min(current + 1, Math.max(filteredItems.length - 1, 0)));
-      }
-
-      if (event.key === "ArrowUp") {
-        event.preventDefault();
-        setSelectedIndex((current) => Math.max(current - 1, 0));
-      }
-
-      if (event.key === "Enter" && filteredItems[selectedIndex]) {
-        event.preventDefault();
-        activate(filteredItems[selectedIndex]);
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [activate, filteredItems, open, selectedIndex]);
+  }
 
   useEffect(() => {
-    if (open) document.querySelector(".palette-item.is-selected")?.scrollIntoView({ block: "nearest" });
+    if (open) dialog.current?.querySelector(".palette-item.is-selected")?.scrollIntoView({ block: "nearest" });
   }, [open, selectedIndex]);
 
   if (!open) {
@@ -155,14 +141,16 @@ export function CommandPalette({ open, items, theme, english, onClose, onToggleT
   }
 
   return (
-    <div className="palette-overlay" onClick={onClose} role="presentation">
-      <div className="palette-card" onClick={(event) => event.stopPropagation()} role="dialog" aria-modal="true" aria-label={english ? "Command palette" : "命令面板"}>
+    <dialog ref={dialog} className="palette-overlay" aria-label={english ? "Command palette" : "命令面板"}
+      onKeyDown={handleKeyDown} onCancel={event => { event.preventDefault(); onClose(); }}
+      onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
+      <div className="palette-card">
         <div className="palette-header">
           <SearchIcon className="palette-search-icon" />
           <input
-            autoFocus maxLength={512}
+            ref={input} maxLength={512}
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => { setQuery(event.target.value); setSelectedIndex(0); }}
             className="palette-input"
             aria-label={english ? "Search commands and sites" : "搜索命令和站点"}
             placeholder={english ? "Search sites, categories, tags, collections…" : "搜索站点、分类、标签、集合…"}
@@ -181,7 +169,12 @@ export function CommandPalette({ open, items, theme, english, onClose, onToggleT
               key={item.id}
               type="button"
               className={`palette-item ${index === selectedIndex ? "is-selected" : ""}`}
-              onMouseEnter={() => setSelectedIndex(index)}
+              onFocus={() => setSelectedIndex(index)}
+              onMouseMove={event => {
+                if (!event.movementX && !event.movementY) return;
+                if (document.activeElement === input.current) setSelectedIndex(index);
+                else event.currentTarget.focus({ preventScroll: true });
+              }}
               onClick={() => activate(item)}
             >
               {iconForItem(item, theme)}
@@ -192,6 +185,6 @@ export function CommandPalette({ open, items, theme, english, onClose, onToggleT
           ))}
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

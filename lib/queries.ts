@@ -467,12 +467,8 @@ export async function getAdminLinksPageData(searchParams?: Record<string, string
 }
 
 export async function getAdminCategoriesPageData() {
-  const [categories, stats] = await Promise.all([getGroupedCategories(), buildAugmentedOverviewStats()]);
-
-  return {
-    categories,
-    stats
-  };
+  const categories = await getGroupedCategories();
+  return { categories: categories.map(({ links, ...category }) => ({ ...category, count: links.length })) };
 }
 
 export async function getAdminTagsPageData() {
@@ -571,7 +567,6 @@ export async function getAdminTasksPageData() {
 
 export async function getAdminMetadataPageData(searchParams?: Record<string, string | string[] | undefined>) {
   const advancedEnabled = getStorageMode() === "database";
-  const stats = await buildAugmentedOverviewStats();
   const filters = adminMetadataParamsFromRecord(searchParams ?? {});
 
   if (!advancedEnabled) {
@@ -603,26 +598,7 @@ export async function getAdminMetadataPageData(searchParams?: Record<string, str
       };
     });
 
-    const summary = serializedRows.reduce(
-      (accumulator, row) => {
-        accumulator[row.fetchStatus] += 1;
-        return accumulator;
-      },
-      {
-        queued: 0,
-        ok: 0,
-        error: 0,
-        idle: 0
-      }
-    );
-
-    return {
-      advancedEnabled,
-      stats,
-      filters,
-      rows: filterAdminMetadataRows(serializedRows, filters),
-      summary
-    };
+    return metadataPage(serializedRows, filters, advancedEnabled);
   }
 
   const rows = await prisma.link.findMany({
@@ -655,26 +631,16 @@ export async function getAdminMetadataPageData(searchParams?: Record<string, str
     updatedAt: link.updatedAt.toISOString()
   }));
 
-  const summary = serializedRows.reduce(
-    (accumulator, row) => {
-      accumulator[row.fetchStatus] += 1;
-      return accumulator;
-    },
-    {
-      queued: 0,
-      ok: 0,
-      error: 0,
-      idle: 0
-    }
-  );
+  return metadataPage(serializedRows, filters, advancedEnabled);
+}
 
-  return {
-    advancedEnabled,
-    stats,
-    filters,
-    rows: filterAdminMetadataRows(serializedRows, filters),
-    summary
-  };
+// Tab counts refer to the current search, before narrowing to a status.
+function metadataPage(entries: AdminMetadataRow[], filters: AdminMetadataQueryState, advancedEnabled: boolean) {
+  const matching = filterAdminMetadataRows(entries, { ...filters, status: "all" });
+  const summary = { queued: 0, ok: 0, error: 0, idle: 0 };
+  for (const row of matching) summary[row.fetchStatus]++;
+  const rows = filters.status === "all" ? matching : matching.filter(row => row.fetchStatus === filters.status);
+  return { advancedEnabled, filters, rows, summary };
 }
 
 export async function getAdminPageData() {

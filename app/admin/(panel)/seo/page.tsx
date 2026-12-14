@@ -63,14 +63,14 @@ export default async function Seo() {
       </div>
     </div>
     <section className={s.group}>
-      <div className={s.sectionHead}><h2>{t("内容检查","Content review")}</h2><Link href="/admin/categories">{t("整理分类","Edit categories")} →</Link></div>
+      <div className={s.sectionHead}><h2>{t("内容检查","Content review")}</h2><Link href="/admin/links">{t("整理分类","Edit categories")} →</Link></div>
       {!guides && <Link className={c.advice} href="/admin/guides?new=1">
         <span>{t("还没有公开专题。挑几个常用网站，写一篇解决具体问题的指南。","Start your first guide with a few tools that solve one problem.")}</span>
         <b>{t("写专题","Write a guide")} →</b>
       </Link>}
       {issues.map(item => <div className={c.advice} key={item.id}>
         <span><strong>{item.name}</strong>　{item.problem}</span>
-        {categoryCount.has(item.id) ? <Link href="/admin/categories">{t("编辑分类","Edit category")} →</Link> :
+        {categoryCount.has(item.id) ? <Link href={"/admin/links?editCategory=" + encodeURIComponent(item.id)}>{t("编辑分类","Edit category")} →</Link> :
           <Link href={"/admin/links?new=1&category=" + encodeURIComponent(item.id)}>{t("添加站点","Add site")} →</Link>}
       </div>)}
       {!issues.length && guides > 0 && <p className={s.tip}>{t("分类介绍齐全，暂无待处理项。","Category descriptions are complete.")}</p>}

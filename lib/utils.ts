@@ -13,6 +13,7 @@ import type {
   ThemeMode
 } from "@/lib/types";
 import { normalizeCoverUrl } from "@/lib/link-editor";
+import { isIllustrationId } from "@/lib/illustrations";
 import { resolveBuiltinIcon, resolveCategoryIcon } from "@/lib/category-icons";
 
 export const DEFAULT_SETTINGS: SiteSettingsRecord = {
@@ -172,6 +173,7 @@ export function createNormalizedLink(input: CreateLinkInput, now = nowIso()): Li
     titleEn: input.titleEn?.trim() || null,
     descriptionEn: input.descriptionEn?.trim() || null,
     coverUrl: normalizeCoverUrl(input.coverUrl ?? ""),
+    illustration: input.illustration && isIllustrationId(input.illustration) ? input.illustration : null,
     url: input.url,
     description: input.description,
     icon,
@@ -212,6 +214,7 @@ export function ensureLinkRecord(
     titleEn: input.titleEn?.trim() || null,
     descriptionEn: input.descriptionEn?.trim() || null,
     coverUrl: normalizeCoverUrl(input.coverUrl ?? ""),
+    illustration: input.illustration && isIllustrationId(input.illustration) ? input.illustration : null,
     url: input.url,
     description: input.description,
     icon,

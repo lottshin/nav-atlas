@@ -1,246 +1,149 @@
 "use client";
 
 import Link from "next/link";
-
-import { refreshLinkMetadataAction, retryFailedMetadataAction, retryMetadataFailuresAction } from "@/app/admin/actions";
-import { SubmitButton } from "@/components/admin/submit-button";
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { refreshPageDetailsAction } from "@/app/admin/actions";
 import { WebsiteIcon } from "@/components/directory/website-icon";
-import type { AdminLocale } from "@/lib/admin-locale";
-import { getAdminIntlLocale } from "@/lib/admin-locale";
-import type { AdminMetadataQueryState, AdminMetadataRow } from "@/lib/types";
+import { ArrowUpRightIcon, SearchIcon } from "@/components/icons";
+import { englishCategory } from "@/lib/directory-english";
+import { getAdminIntlLocale, type AdminLocale } from "@/lib/admin-locale";
+import type { AdminMetadataQueryState, AdminMetadataRow, MetadataFetchStatus } from "@/lib/types";
 import { getDomain } from "@/lib/utils";
+import { toSafeHref } from "@/lib/url-safety";
+import s from "./studio.module.css";
+import c from "./operations.module.css";
+import css from "./metadata.module.css";
 
-type MetadataManagementWorkspaceProps = {
+type Props = {
   advancedEnabled: boolean;
   filters: AdminMetadataQueryState;
   locale: AdminLocale;
-  queuedCount: number | null;
-  retriedCount: number | null;
+  page: number;
+  pages: number;
+  total: number;
   rows: AdminMetadataRow[];
-  summary: {
-    queued: number;
-    ok: number;
-    error: number;
-    idle: number;
-  };
+  summary: Record<MetadataFetchStatus, number>;
 };
 
-function getMetadataStatusLabel(status: AdminMetadataRow["fetchStatus"], locale: AdminLocale) {
-  if (locale === "zh") {
-    switch (status) {
-      case "ok":
-        return "已就绪";
-      case "queued":
-        return "排队中";
-      case "error":
-        return "失败";
-      default:
-        return "空闲";
-    }
-  }
-
-  switch (status) {
-    case "ok":
-      return "Ready";
-    case "queued":
-      return "Queued";
-    case "error":
-      return "Error";
-    default:
-      return "Idle";
-  }
+function failureText(error: string | null, en: boolean) {
+  const t = (zh:string, english:string) => en ? english : zh;
+  if (/private|reserved|blocked|unsafe/i.test(error || "")) return t("服务器拦截了非公网地址，请检查 DNS。", "Non-public address blocked. Check DNS.");
+  if (/DNS|resolve|ENOTFOUND/i.test(error || "")) return t("服务器无法解析域名。", "DNS lookup failed.");
+  if (/timeout|timed out|abort/i.test(error || "")) return t("页面响应超时。", "Request timed out.");
+  if (/html|content.type/i.test(error || "")) return t("返回内容不是网页。", "No HTML page returned.");
+  return t("未能读取网页，可打开原站核对。", "Couldn’t read this page. Check the original site.");
 }
 
-export function MetadataManagementWorkspace({
-  advancedEnabled,
-  filters,
-  locale,
-  queuedCount,
-  retriedCount,
-  rows,
-  summary
-}: MetadataManagementWorkspaceProps) {
-  const filterFormKey = JSON.stringify(filters);
-  const isZh = locale === "zh";
-  const dateFormatter = new Intl.DateTimeFormat(getAdminIntlLocale(locale), {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit"
+export function MetadataManagementWorkspace({ advancedEnabled, filters, locale, page, pages, total, rows, summary }: Props) {
+  const router = useRouter();
+  const en = locale === "en";
+  const t = (zh:string, english:string) => en ? english : zh;
+  const [pending, start] = useTransition();
+  const [current, setCurrent] = useState("");
+  const [notice, setNotice] = useState("");
+  const failures = rows.filter(row => row.fetchStatus === "error").map(row => row.linkId);
+  const labels = { all:t("全部","All"), ok:t("已读取","Ready"), queued:t("排队中","Queued"), error:t("读取失败","Failed"), idle:t("未尝试","Not fetched") };
+  const date = new Intl.DateTimeFormat(getAdminIntlLocale(locale), {
+    month:"short", day:"numeric", hour:"2-digit", minute:"2-digit"
   });
+  function href(change: Partial<AdminMetadataQueryState>, target = 1) {
+    const params = new URLSearchParams({ ...filters, ...change });
+    if (!params.get("q")) params.delete("q");
+    if (target > 1) params.set("page", String(target));
+    return "/admin/metadata?" + params;
+  }
+  function refresh(id?: string) {
+    setNotice("");
+    setCurrent(id || "batch");
+    start(async () => {
+      try {
+        const result = await refreshPageDetailsAction(id ? [id] : failures, !id);
+        const { total: n, failed } = result;
+        setNotice(!n ? t("没有需要重试的项目。","Nothing left to retry.") :
+          advancedEnabled ? t(`已加入队列：${n} 项。`, `Queued: ${n}.`) :
+          t(`已读取 ${n - failed} 项` + (failed ? `，${failed} 项仍未成功。` : "。"),
+            `Updated: ${n - failed}.` + (failed ? ` Still unavailable: ${failed}.` : "")));
+      } catch { setNotice(t("刷新未完成，请重试。", "Refresh failed. Try again.")); }
+    });
+  }
+  function pager() {
+    return <div className={css.pager}>
+      <span>{t(`${total} 条记录`, `${total} ${total === 1 ? "record" : "records"}`)}</span>
+      {pages > 1 && <>
+        {page > 1 ? <Link href={href({}, page-1)}>{t("上一页", "Previous")}</Link> : <span>{t("上一页","Previous")}</span>}
+        <b>{page} / {pages}</b>
+        {page < pages ? <Link href={href({},page+1)}>{t("下一页", "Next")}</Link> : <span>{t("下一页","Next")}</span>}
+      </>}
+    </div>;
+  }
 
-  return (
-    <div className="admin-view-stack">
-      <section className="admin-page-header">
-        <div className="admin-page-copy">
-          <p className="section-kicker">{isZh ? "元数据" : "Metadata"}</p>
-          <h2 className="admin-page-title">{isZh ? "元数据运维" : "Metadata operations"}</h2>
-          <p className="admin-page-note">
-            {isZh
-              ? "集中查看解析出的标题、描述、canonical 与 favicon 抓取结果，并对失败站点重新抓取真实 metadata。"
-              : "Review resolved titles, descriptions, canonicals, and favicon fetch results, then retry failed sites when needed."}
-          </p>
-        </div>
-        <div className="admin-header-meta">
-          <span className="admin-data-chip">{summary.ok} {isZh ? "就绪" : "ready"}</span>
-          <span className="admin-data-chip">{summary.queued} {isZh ? "排队中" : "queued"}</span>
-          <span className="admin-data-chip">{summary.error} {isZh ? "失败" : "failed"}</span>
-          <span className="admin-data-chip">{summary.idle} {isZh ? "空闲" : "idle"}</span>
-        </div>
-      </section>
-
-      <article className="admin-card">
-        <div className="admin-toolbar-stack">
-          <form key={filterFormKey} method="get" action="/admin/metadata" className="admin-toolbar-row admin-toolbar-row--metadata">
-            <label className="field-stack">
-              <span className="field-label">{isZh ? "搜索" : "Search"}</span>
-              <input
-                name="q"
-                defaultValue={filters.q}
-                className="field-input"
-                placeholder={isZh ? "标题、URL、解析标题、canonical..." : "Title, URL, resolved title, canonical..."}
-              />
-            </label>
-
-            <label className="field-stack">
-              <span className="field-label">{isZh ? "抓取状态" : "Fetch state"}</span>
-              <select name="status" defaultValue={filters.status} className="field-input">
-                <option value="all">{isZh ? "全部状态" : "All states"}</option>
-                <option value="idle">{isZh ? "空闲" : "Idle"}</option>
-                <option value="queued">{isZh ? "排队中" : "Queued"}</option>
-                <option value="ok">{isZh ? "已就绪" : "Ready"}</option>
-                <option value="error">{isZh ? "失败" : "Error"}</option>
-              </select>
-            </label>
-
-            <label className="field-stack">
-              <span className="field-label">{isZh ? "排序" : "Sort"}</span>
-              <select name="sort" defaultValue={filters.sort} className="field-input">
-                <option value="recent">{isZh ? "最近抓取" : "Recently fetched"}</option>
-                <option value="oldest">{isZh ? "最早优先" : "Oldest first"}</option>
-                <option value="title">{isZh ? "标题" : "Title"}</option>
-                <option value="status">{isZh ? "状态" : "Status"}</option>
-              </select>
-            </label>
-
-            <div className="admin-toolbar-actions">
-              <SubmitButton className="secondary-button" pendingLabel={isZh ? "应用中..." : "Applying..."}>
-                {isZh ? "应用筛选" : "Apply filters"}
-              </SubmitButton>
-              <Link href="/admin/metadata" className="section-link">
-                {isZh ? "重置" : "Reset"}
-              </Link>
-            </div>
-          </form>
-
-          <div className="admin-inline-actions">
-            {advancedEnabled ? (
-              <form action={retryMetadataFailuresAction}>
-                <SubmitButton className="secondary-button" pendingLabel={isZh ? "入队中..." : "Queueing..."}>
-                  {isZh ? "重试失败批次" : "Retry failed batch"}
-                </SubmitButton>
-              </form>
-            ) : null}
-
-            <form action={retryFailedMetadataAction}>
-              <SubmitButton className="secondary-button" pendingLabel={isZh ? "重抓中..." : "Refreshing..."}>
-                {isZh ? "重抓失败站点" : "Retry failed sites"}
-              </SubmitButton>
-            </form>
+  return <div>
+    <header className={s.head}>
+      <div><h1>{t("网页信息", "Page details")}</h1>
+        <p>{t("核对网页标题、简介和图标。读取失败不代表网站已下线。", "Check titles, descriptions and icons. A failed fetch doesn’t mean the site is offline.")}</p>
+      </div>
+      {failures.length > 0 && <button type="button" className={s.primary} disabled={pending} onClick={() => refresh()}>
+        {pending && current === "batch" ? t("重试中…","Retrying…") : t("重试本页失败项","Retry failed on page") + " · " + failures.length}
+      </button>}
+    </header>
+    <form className={css.controls} key={JSON.stringify(filters)} onSubmit={e => {
+      e.preventDefault();
+      const data = new FormData(e.currentTarget);
+      setNotice("");
+      router.push(href({q: String(data.get("q") || "").trim(), sort: data.get("sort") as AdminMetadataQueryState["sort"]}));
+    }}>
+      <label><SearchIcon width={19}/><input type="search" name="q" aria-label={t("搜索网页","Search pages")} defaultValue={filters.q} placeholder={t("搜索站名、网址、网页标题","Name, URL or page title")}/></label>
+      <select name="sort" defaultValue={filters.sort} aria-label={t("排序","Sort")} onChange={e => e.target.form?.requestSubmit()}>
+        <option value="recent">{t("最近读取","Newest first")}</option>
+        <option value="oldest">{t("最早优先","Oldest first")}</option>
+        <option value="title">{t("按标题","By title")}</option>
+        <option value="status">{t("按状态","By status")}</option>
+      </select>
+      <button type="submit" className={s.secondary}>{t("查询","Search")}</button>
+      {(filters.q || filters.status !== "all" || filters.sort !== "recent") &&
+        <Link href="/admin/metadata" onClick={() => setNotice("")}>{t("重置","Reset")}</Link>}
+    </form>
+    <nav className={c.tabs} aria-label={t("读取状态","Fetch status")}>
+      {(["all","error","ok","idle","queued"] as const).map(status =>
+        (status !== "queued" || advancedEnabled || summary.queued || filters.status === status) ?
+          <Link key={status} href={href({ status })} aria-current={filters.status === status ? "page" : undefined}
+            scroll={false} onClick={() => setNotice("")}>
+            {labels[status]} <b>{status === "all" ? Object.values(summary).reduce((a,b) => a+b,0) : summary[status]}</b>
+          </Link> : null)}
+    </nav>
+    {notice && <p className={s.notice} role="status">{notice}</p>}
+    {pager()}
+    {rows.map((row,i) => <article className={css.entry} key={row.linkId}>
+      <details>
+        <summary>
+          <WebsiteIcon linkId={row.linkId} url={row.url} icon="" faviconUrl={row.faviconUrl}
+            preferredSource={row.preferredFaviconSource} title={row.title} eager={i<6}/>
+          <span className={css.name}><strong>{row.title}</strong><small>{getDomain(row.url)}</small></span>
+          <span className={css.state} data-status={row.fetchStatus}>{labels[row.fetchStatus]}</span>
+          <time>{row.lastFetchedAt ? date.format(new Date(row.lastFetchedAt)) : "—"}</time>
+        </summary>
+        <div className={css.details}>
+          {row.fetchStatus === "error" && <p>{failureText(row.lastError,en)}</p>}
+          <dl>
+            <dt>{t("分类","Category")}</dt><dd>{en ? englishCategory(row.categoryName) : row.categoryName}</dd>
+            <dt>{t("网页标题","Page title")}</dt><dd>{row.resolvedTitle || "—"}</dd>
+            <dt>{t("网页简介","Description")}</dt><dd>{row.resolvedDescription || "—"}</dd>
+            <dt>{t("规范网址","Canonical URL")}</dt><dd>{row.canonicalUrl || "—"}</dd>
+            {row.lastError && <><dt>{t("错误详情","Last error")}</dt><dd>{row.lastError}</dd></>}
+          </dl>
+          <div>
+            <Link href={"/admin/links?edit=" + encodeURIComponent(row.linkId)}>{t("编辑站点","Edit site")}</Link>
+            <a href={toSafeHref(row.url)} target="_blank" rel="noreferrer">{t("访问原站","Visit site")} <ArrowUpRightIcon width={15}/></a>
           </div>
-
-          {queuedCount !== null ? (
-            <p className="admin-card-note">
-              {isZh ? `已为 ${queuedCount} 个失败项加入元数据刷新队列。` : `Queued metadata refresh for ${queuedCount} failed item(s).`}
-            </p>
-          ) : null}
-
-          {retriedCount !== null ? (
-            <p className="admin-card-note">
-              {isZh ? `已立即重抓 ${retriedCount} 个失败站点的真实 metadata。` : `Retried real metadata fetch for ${retriedCount} failed site(s).`}
-            </p>
-          ) : null}
-
-          {!advancedEnabled ? (
-            <p className="admin-card-note">
-              {isZh
-                ? "当前是 file 模式：这里不会走数据库队列，但仍然可以直接重抓失败站点的真实 metadata 与 favicon。"
-                : "File mode skips the database queue, but you can still directly retry failed sites to resolve real metadata and favicons."}
-            </p>
-          ) : null}
         </div>
-      </article>
-
-      <article className="admin-card">
-        <div className="admin-card-header">
-          <div className="admin-card-copy">
-            <p className="section-kicker">{isZh ? "元数据账本" : "Metadata ledger"}</p>
-            <h3 className="admin-card-title">{isZh ? "解析内容快照" : "Resolved content snapshot"}</h3>
-          </div>
-          <span className="admin-record-count">{rows.length} {isZh ? "条记录" : "records"}</span>
-        </div>
-
-        <div className="admin-stack-list">
-          {rows.map((row) => (
-            <article key={row.linkId} className="admin-stack-item admin-ledger-item">
-              <div className="admin-stack-topline">
-                <div className="admin-table-site">
-                  <span className="admin-table-icon">
-                    <WebsiteIcon linkId={row.linkId} url={row.url} icon="" faviconUrl={row.faviconUrl} preferredSource={row.preferredFaviconSource} title={row.title} />
-                  </span>
-                  <div className="admin-table-site-copy">
-                    <strong>{row.title}</strong>
-                    <span>{getDomain(row.url)}</span>
-                    <small className="admin-domain-note">{row.categoryName}</small>
-                  </div>
-                </div>
-
-                <div className="admin-stack-list admin-stack-list--tight">
-                  <span
-                    className={`admin-status-pill is-${
-                      row.fetchStatus === "ok" ? "healthy" : row.fetchStatus === "error" ? "broken" : row.fetchStatus === "queued" ? "warning" : "neutral"
-                    }`}
-                  >
-                    {getMetadataStatusLabel(row.fetchStatus, locale)}
-                  </span>
-                  <small className="admin-domain-note">
-                    {row.lastFetchedAt ? dateFormatter.format(new Date(row.lastFetchedAt)) : isZh ? "尚未抓取" : "Never fetched"}
-                  </small>
-                </div>
-              </div>
-
-              <div className="admin-ledger-grid">
-                <div className="admin-stack-list admin-stack-list--tight">
-                  <small className="admin-domain-note">{isZh ? "解析标题" : "Resolved title"}</small>
-                  <strong>{row.resolvedTitle || (isZh ? "暂无解析标题" : "No resolved title")}</strong>
-                  <small className="admin-domain-note">{row.resolvedDescription || (isZh ? "还没有解析描述。" : "No resolved description yet.")}</small>
-                </div>
-
-                <div className="admin-stack-list admin-stack-list--tight">
-                  <small className="admin-domain-note">Canonical</small>
-                  <span className="admin-domain-note">{row.canonicalUrl || (isZh ? "没有 canonical URL" : "No canonical URL")}</span>
-                  <small className="admin-domain-note">{isZh ? "最近错误" : "Last error"}</small>
-                  <span className="admin-domain-note">{row.lastError || (isZh ? "无" : "None")}</span>
-                </div>
-              </div>
-
-              <div className="admin-row-actions">
-                <form action={refreshLinkMetadataAction}>
-                  <input type="hidden" name="id" value={row.linkId} />
-                  <SubmitButton className="secondary-button" pendingLabel={advancedEnabled ? (isZh ? "入队中..." : "Queueing...") : isZh ? "重抓中..." : "Refreshing..."}>
-                    {isZh ? "刷新" : "Refresh"}
-                  </SubmitButton>
-                </form>
-                <a href={row.url} target="_blank" rel="noreferrer" className="section-link">
-                  {isZh ? "访问" : "Visit"}
-                </a>
-              </div>
-            </article>
-          ))}
-
-          {!rows.length ? <div className="admin-empty">{isZh ? "当前筛选下没有匹配的元数据记录。" : "No metadata rows match the current filter set."}</div> : null}
-        </div>
-      </article>
-    </div>
-  );
+      </details>
+      <button className={c.textButton} type="button" disabled={pending || row.fetchStatus === "queued"}
+        aria-label={t("刷新 ","Refresh ") + row.title} onClick={() => refresh(row.linkId)}>
+        {pending && current === row.linkId ? t("刷新中…","Fetching…") : t("刷新","Refresh")}
+      </button>
+    </article>)}
+    {!rows.length && <div className={css.empty}>{t("没有符合条件的网页。","No pages match these filters.")}</div>}
+    {pages > 1 && pager()}
+  </div>;
 }

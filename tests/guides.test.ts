@@ -75,13 +75,24 @@ it("omits removed sites and hides a guide once no references survive", async () 
 it("rejects duplicate slugs under concurrent writes, empty recommendations and unauthorized edits", async () => {
   sandbox.signedIn = false;
   expect((await editGuide(draft, "publish")).error).toBe("unauthorized");
-  expect(await findSites("first")).toEqual([]);
+  expect(await findSites("first")).toBeNull();
   expect(await getGuideArchive()).toEqual([]);
   sandbox.signedIn = true;
   expect((await editGuide({ ...draft, items: [] }, "publish")).error).toBe("incomplete");
   const results = await Promise.all([editGuide(draft, "publish"), editGuide(draft, "draft")]);
   expect(results.filter(result => result.error === "duplicate")).toHaveLength(1);
   expect(await getGuideArchive()).toHaveLength(1);
+});
+
+it("can select the whole directory without guessing hidden site names", async () => {
+  sandbox.ids = Array.from({ length: 30 }, (_, i) => "site-" + i);
+  const first = await findSites("");
+  expect(first).toMatchObject({ total: 30, pages: 2 });
+  const rest = await findSites("site", [], 2);
+  const selected = first!.rows.map(site => site.id);
+  expect([...selected, ...rest!.rows.map(site => site.id)]).toEqual(sandbox.ids);
+  const remaining = await findSites("", selected, 2);
+  expect(remaining).toMatchObject({ page: 1, total: 5, rows: rest!.rows });
 });
 
 it("only allows the current owner session to remove an unchanged unpublished draft", async () => {

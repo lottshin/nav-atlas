@@ -16,23 +16,28 @@
     └── env/production.env    # 容器运行时加载，保留在仓库外
 ```
 
-首次安装时，在部署账户可写的目录下创建以下结构（示例使用 `/opt/nav-website`）。镜像以非 root 的 `node` 用户运行，通常对应 Linux 主机上的 UID/GID 1000。
+首次安装时，选择部署账户可写的目录（示例使用 `/opt/nav-website`）。镜像内置 Node.js 22，以非 root 的 `node` 用户运行，通常对应 Linux 主机上的 UID/GID 1000。
 
 ```sh
 mkdir -p /opt/nav-website/shared/data /opt/nav-website/shared/env
 sudo chown 1000:1000 /opt/nav-website/shared/data
 ```
 
-从 [生产配置模板](.env.production.example) 新建 `production.env`，替换所有示例值。用 1Panel 时也可直接在容器环境变量中填写。
+首次安装时，从[生产配置模板](.env.production.example) 新建 `shared/env/production.env`，填写登录信息、会话密钥和正式域名。用 1Panel 时也可直接在容器环境变量中填写。**生产环境在启动时校验密码和密钥**，使用示例值、长度不足或重复使用会导致启动失败。
 
 | 配置 | 用途 |
 | --- | --- |
 | `NAV_STORAGE_MODE` | 默认填 `file`。使用 PostgreSQL 时改为 `database`，再配置 `DATABASE_URL`。 |
-| `ADMIN_USERNAME`、`ADMIN_PASSWORD` | 登录 `/admin` 的账户和密码。 |
-| `AUTH_SECRET` | 会话密钥。可用 `openssl rand -hex 32` 生成，升级时保留原值。 |
+| `NAV_INTAKE_DNS_PROXY` | 可选，正常 DNS 环境留空。若本机代理为网页域名只返回 `198.18.0.0/15` 虚拟地址，可设为本机回环代理地址（如 `http://127.0.0.1:7897`），重启生效。仅后台收录时对 HTTPS 标准端口启用：通过代理向 Cloudflare DNS 查询主机名，不发送路径或密钥；校验真实公网 IP 后直连网站。此项独立于模型代理。 |
+| `ADMIN_USERNAME`、`ADMIN_PASSWORD` | 登录 `/admin` 的账户和独立密码。密码至少 12 个字符，不能与用户名相同。 |
+| `AUTH_SECRET` | 独立的会话密钥，至少 32 个字符。可用 `openssl rand -hex 32` 生成。 |
 | `NEXTAUTH_URL` | 填正式对外地址，例如 `https://nav.example.com`。 |
 | `NAV_PUBLIC_URL` | 可选。规范网址、分享图和站点地图优先使用它，未填写时使用 `NEXTAUTH_URL`。 |
-| `JOB_RUNNER_SECRET` | 供内部任务和图标缓存清理接口验证，单独生成，不与会话密钥共用。 |
+| `JOB_RUNNER_SECRET` | 默认留空，关闭内部任务和图标缓存清理接口。需要调用时，另生成至少 32 个字符的独立密钥。 |
+| `NAV_TRUST_PROXY` | 默认 `false`，所有来源共用登录失败次数限制。仅当可信反向代理覆盖 `X-Real-IP` 且外部无法绕过它直连应用时，才可设为 `true`，按 IP 限速。 |
+| `NAV_MODEL_PROXY`、`NAV_MODEL_PROXY_BASES` | 可选，普通部署留空。当服务器的代理软件把域名解析为 `198.18.0.0/15` 虚拟地址时，分别设置同一运行环境中的回环 HTTP CONNECT 代理（如 `http://127.0.0.1:7897`）和允许的完整 HTTPS 接口地址（如 `https://gateway.example/v1`，多个用逗号分隔）。重启后生效。容器的回环地址只指向当前容器。仅用于模型列表和生成，不代理站点抓取。 |
+
+后台会话有效期为 12 小时。更改用户名、密码或会话密钥后，旧会话失效，需重新登录。
 
 全新安装时，文件模式会在第一次读取目录时创建空的 `navigation-store.json`。要迁移已有内容，请先停掉旧进程，复制**整个** `data/`，并确认容器用户能读写所有文件。
 
@@ -84,13 +89,16 @@ location / {
 1. 访问 `/`，切换语言，确认浏览器标题分别是「众所周知」和「As we all know」。
 2. 登录 `/admin`，新建分类和站点，重启容器后确认记录仍在。若丢失，先检查数据卷路径与权限。
 3. 检查 `/robots.txt`、`/sitemap.xml` 中的域名，以及后台「搜索与曝光」里的分享预览。修改环境变量后需重新创建容器。
-4. 如需定时检查，进入「链接巡检」手动开启。默认关闭；开启后由 Node 进程每 5 分钟处理最多 8 个到期站点。无需另外配 cron。
+4. 如需定时检查，进入「链接巡检」手动开启。默认关闭；开启后由 Node 进程每 5 分钟处理最多 8 个到期站点，无需配置 cron 或 `JOB_RUNNER_SECRET`。
 
 ## 升级与回滚
 
 1. 记录当前镜像标签或 Git 提交号，暂停写入并备份完整的 `shared/data/` 和 `shared/env/production.env`。数据库模式还要备份 PostgreSQL，并按下文检查表结构。
-2. **镜像部署**：拉取目标镜像，沿用原挂载和配置，重新创建容器。**源码部署**：在 `app/` 运行 `git pull --ff-only`，再运行 `docker compose up -d --build`。
-3. 重新验收登录、站点、专题和站点地图。需要回滚时，先停止新容器，切回原镜像或提交；若需恢复数据，把数据库和文件恢复到同一备份时间点再启动。
+2. 对照[配置要求](#准备数据和配置)检查现有密码和密钥，只修改不合规的值。不使用内部接口时清空旧的 `JOB_RUNNER_SECRET` 占位值。**不要用模板或演示数据覆盖原配置和数据目录。**
+3. **镜像部署**：拉取目标镜像，沿用原挂载和更新后的配置，重新创建容器。**源码部署**：在 `app/` 运行 `git pull --ff-only`，再运行 `docker compose up -d --build`。
+4. 重新验收登录、站点、专题和站点地图。需要回滚时，先停止新容器，切回原镜像或提交；若需恢复数据，把数据库和文件恢复到同一备份时间点再启动。
+
+可选模型配置单独加密保存在 `data/description-model.enc`，不进入后台 JSON 导出。轮换 `AUTH_SECRET` 后需重新配置。
 
 **两种存储模式都要备份 `data/`。** 文件模式的站点、分类和设置在 `navigation-store.json`；专题与草稿、巡检开关、人工核对记录分别在 `guides.json`、`link-patrol.json`、`link-verifications.json`。图标偏好与缓存也保存在该目录。后台导出不能替代整目录备份。多个进程不要同时写入同一份数据。
 
@@ -99,7 +107,7 @@ location / {
 使用外部 PostgreSQL 时，Compose 不会帮你创建数据库。以下命令在**已运行 `npm ci` 的源码目录**中执行，确保当前环境的 `DATABASE_URL` 指向目标数据库。生产运行镜像不包含完整开发工具链。
 
 - 新的空库：运行 `npm run db:push` 初始化表结构。
-- 已使用旧版表结构：备份后，在切换应用前执行[增量脚本](prisma/upgrade-link-presentation.sql)，为站点增加可空的 `titleEn`、`descriptionEn` 和 `coverUrl` 三个字段。
+- 已使用旧版表结构：备份后，在切换应用前执行[增量脚本](prisma/upgrade-link-presentation.sql)，为站点增加可空的 `titleEn`、`descriptionEn`、`coverUrl` 和 `illustration` 四个字段。
 
 ```sh
 npx prisma db execute --schema prisma/schema.prisma --file prisma/upgrade-link-presentation.sql

@@ -23,6 +23,7 @@ model Link {
   titleEn          String?
   descriptionEn    String?
   coverUrl         String?
+  illustration     String?
   url              String
   description      String
   icon             String

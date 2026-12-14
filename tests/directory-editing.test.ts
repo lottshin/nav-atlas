@@ -1,7 +1,8 @@
 import { rm } from "node:fs/promises";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { saveCategoryFeedbackAction, saveLinkAction, saveSettingsAction } from "@/app/admin/actions";
+import { bulkDeleteLinksAction, saveCategoryFeedbackAction, saveLinkAction, saveSettingsAction } from "@/app/admin/actions";
+import { getPublishedGuides, saveGuide } from "@/lib/guides";
 import { parseJsonImportText } from "@/lib/import-utils";
 import { normalizeCoverUrl, normalizeWebsiteUrl } from "@/lib/link-editor";
 import { storeLinkChecks, bulkUpdateLinkCategory, createCategory, deleteCategory, getStore, importLinksBatch, upsertLocalLinkMetadataRecord } from "@/lib/repository";
@@ -12,6 +13,8 @@ const sandbox = vi.hoisted(() => ({ folder: "", signedIn: true }));
 
 vi.mock("@/auth", () => ({ auth: async () => sandbox.signedIn ? { user: { name: "Editor" } } : null }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+// Server actions register background work with Next after committing a write.
+vi.mock("next/server", () => ({ after: vi.fn() }));
 vi.mock("@/lib/env", () => ({ getStorageMode: () => "file" }));
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
 
@@ -57,6 +60,36 @@ function save(fields: Record<string, string>) {
 const category = { name: "工具", description: "", icon: "grid", sortOrder: 1 };
 
 describe("directory editor", () => {
+  it("reviews single and bulk removals against the published guide, never the unpublished draft", async () => {
+    const { id: categoryId } = await createCategory(category);
+    await save({ categoryId, url: "first.test" });
+    await save({ categoryId, url: "second.test" });
+    const links = (await getStore()).links;
+    const [first, second] = links.map(link => link.id);
+    const remove = (ids: string[], revision = "") => bulkDeleteLinksAction(form({ ids: JSON.stringify(ids), revision }));
+    const oldReview = await remove([first]);
+    const guide = await saveGuide({
+      id: "", title: "设计", slug: "design", titleEn: "", intro: "封面", introEn: "",
+      createdAt: "", updatedAt: "", published: false,
+      items: links.map(link => ({ linkId: link.id, reason: "示例", reasonEn: "" }))
+    }, "publish");
+    const draft = await saveGuide({ ...guide.draft, items: guide.draft.items.slice(0, 1) }, "draft");
+    const stale = await remove([first], oldReview!.revision);
+    expect(stale?.affected).toMatchObject([{ id: guide.live?.id, remaining: 1 }]);
+    const all = await remove([first, second]);
+    expect((await remove([first, second], all!.revision))?.affected[0].remaining).toBe(0);
+    expect((await getStore()).links).toHaveLength(2);
+    expect(await remove([second], (await remove([second]))!.revision)).toBeNull();
+    const last = await remove([first]);
+    expect((await remove([first], last!.revision))?.affected[0].remaining).toBe(0);
+    expect((await getPublishedGuides())[0].items[0].linkId).toBe(first);
+    await saveGuide(draft.draft, "withdraw");
+    expect(await remove([first], (await remove([first]))!.revision)).toBeNull();
+    expect((await getStore()).links).toHaveLength(0);
+    sandbox.signedIn = false;
+    await expect(remove([first])).rejects.toThrow("Unauthorized");
+  });
+
   it("saves a bare domain, finds both languages, preserves omitted fields and clears explicit blanks", async () => {
     const { id: categoryId } = await createCategory(category);
     const fields = { categoryId, url: "Example.com", description: "记录影片" };
@@ -102,10 +135,10 @@ describe("directory editor", () => {
 
   it("retains bilingual fields on import and ignores stale metadata from the previous URL", async () => {
     const { id: categoryId } = await createCategory(category);
-    const fields = { categoryId, url: "example.com", titleEn: "Docs", featured: "on", coverUrl: "/docs.svg" };
+    const fields = { categoryId, url: "example.com", titleEn: "Docs", featured: "on", coverUrl: "/docs.svg", illustration: "carton" };
     await save(fields);
     const items = parseJsonImportText(JSON.stringify(await getStore()));
-    expect(items[0]).toMatchObject({ titleEn: "Docs", coverUrl: "/docs.svg", featured: true });
+    expect(items[0]).toMatchObject({ titleEn: "Docs", coverUrl: "/docs.svg", featured: true, illustration: "carton" });
     const skipped = await importLinksBatch({
       items: parseJsonImportText('[{"url":"https://example.com","category":"Unused"}]'),
       mappings: {}, sourceType: "json", filename: null, conflictMode: "skip"
@@ -118,7 +151,10 @@ describe("directory editor", () => {
     });
     const [link] = (await getStore()).links;
     expect(result.importedLinkIds).toEqual([link.id]);
-    expect(link).toMatchObject({ title: "文档", titleEn: "Docs", coverUrl: "/docs.svg", featured: true });
+    expect(link).toMatchObject({ title: "文档", titleEn: "Docs", coverUrl: "/docs.svg", featured: true, illustration: "carton" });
+    expect((await save({ ...fields, id: link.id, illustration: "not-in-library" })).status).toBe("error");
+    await save({ ...fields, id: link.id, illustration: "" });
+    expect((await getStore()).links[0].illustration).toBeNull();
     await save({ categoryId, id: link.id, url: "new.example.com" });
     await upsertLocalLinkMetadataRecord(ensureLinkMetadataRecord({ linkId: link.id, resolvedTitle: "Stale" }), link.url);
     expect((await getStore()).linkMetadata).toHaveLength(0);
@@ -148,6 +184,21 @@ describe("directory editor", () => {
     expect(normalizeWebsiteUrl("https://user:pass@site.test")).toBe("");
     expect(normalizeWebsiteUrl("javascript:alert(1)")).toBe("");
   });
+});
+
+it("retains the last successful page details after a failed refresh, but not after a URL change", async () => {
+  const { id: categoryId } = await createCategory(category);
+  await save({ categoryId, title: "Atlas", url: "atlas.test" });
+  const [site] = (await getStore()).links;
+  const snapshot = { linkId: site.id, resolvedTitle: "Map editor", resolvedDescription: "Draw a city.",
+    faviconUrl: "https://atlas.test/icon.png", canonicalUrl: site.url };
+  await upsertLocalLinkMetadataRecord(ensureLinkMetadataRecord({ ...snapshot, fetchStatus: "ok" }), site.url);
+  await upsertLocalLinkMetadataRecord(ensureLinkMetadataRecord({
+    linkId: site.id, fetchStatus: "error", lastError: "Timeout"
+  }), site.url);
+  expect((await getStore()).linkMetadata[0]).toMatchObject({ ...snapshot, fetchStatus: "error", lastError: "Timeout" });
+  await save({ categoryId, id: site.id, url: "another.test" });
+  expect((await getStore()).linkMetadata).toHaveLength(0);
 });
 
 it("ignores late link checks and does not change the editorial timestamp", async () => {

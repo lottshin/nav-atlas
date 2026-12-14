@@ -10,16 +10,12 @@ export async function writeFileAtomic(
   encoding?: BufferEncoding
 ): Promise<void> {
   const dir = path.dirname(targetPath);
-  await fs.mkdir(dir, { recursive: true });
+  await fs.mkdir(dir, { recursive: true, mode: 0o700 });
 
   const tmpPath = path.join(dir, `.${path.basename(targetPath)}.${process.pid}.${randomUUID()}.tmp`);
 
   try {
-    if (typeof data === "string") {
-      await fs.writeFile(tmpPath, data, encoding ?? "utf8");
-    } else {
-      await fs.writeFile(tmpPath, data);
-    }
+    await fs.writeFile(tmpPath, data, { encoding, mode: 0o600, flag: "wx" });
 
     await fs.rename(tmpPath, targetPath);
   } catch (error) {

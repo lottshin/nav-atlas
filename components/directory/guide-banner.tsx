@@ -9,7 +9,7 @@ export type GuideSpotlight = {
   intro: string;
   introEn?: string;
   count: number;
-  art?: { title: string; url: string; category?: string };
+  art?: { title: string; url: string; category?: string; description?: string; illustration?: string | null };
 };
 
 type Props = { guide: GuideSpotlight; english: boolean };
@@ -43,7 +43,7 @@ export function GuideFace({ guide, english }: Props) {
       </div>
       <span className={styles.read}>{english ? "Read guide" : "阅读专题"}<ArrowUpRightIcon width={18}/></span>
       <div className={styles.visual} key={guide.slug}>
-        <AtlasArt title={art.title} url={art.url} category={art.category ?? ""} motion />
+        <AtlasArt {...art} category={art.category ?? ""} motion />
       </div>
     </>
   );

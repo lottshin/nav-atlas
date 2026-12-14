@@ -232,9 +232,11 @@
 @container (max-width: 800px) {
   .banner[data-guide="true"] .link { height: 237px; padding-bottom: 69px; }
   .banner[data-guide="true"] .visual { inset: 18% 2% 9% auto; width: 36%; }
-  .banner[data-guide="true"] .copy h2 { font-size: 4.8cqw; }
-  .banner[data-guide="true"] .copy h2[data-compact="true"] { font-size: 4.45cqw; }
-  .banner[data-guide="true"] .copy p { -webkit-line-clamp: 2; }
+  .banner[data-guide="true"] .copy h2 { font-size: min(4.8cqw, 32px); }
+  .banner[data-guide="true"] .copy h2[data-compact="true"] {
+    font-size: min(4.45cqw, 26px);
+    -webkit-line-clamp: 3;
+  }
   .banner[data-paged="true"] .read { left: calc(var(--pad) + 270px); }
   .banner[data-guide="true"] .track { width: 63px; }
 }
@@ -251,7 +253,7 @@
     line-height: 1.18;
     -webkit-line-clamp: 3;
   }
-  .banner[data-guide="true"] .copy p { font-size: 12px; line-height: 1.3; }
+  .banner[data-guide="true"] .copy p { font-size: 12px; line-height: 1.3; -webkit-line-clamp: 2; }
   .banner[data-guide="true"] .label { font-size: 12px; gap: 5px; }
   .banner[data-guide="true"] .label svg { width: 16px; }
   .banner[data-guide="true"] .label span { gap: 8px; }

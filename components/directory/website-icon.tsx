@@ -1,9 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { SiteIcon } from "@/components/icons";
-import { buildFaviconSources, isImageLikeFavicon, isRemoteFaviconSource } from "@/lib/favicon-sources";
+import { isRemoteFaviconSource, preferredFaviconSources } from "@/lib/favicon-sources";
 
 type WebsiteIconProps = {
   linkId?: string;
@@ -14,159 +13,84 @@ type WebsiteIconProps = {
   preferredSource?: string | null;
   title: string;
   fallback?: ReactNode;
+  eager?: boolean;
 };
 
-function prioritizeWithinGroup(sources: string[], preferredSource: string | null) {
-  if (!preferredSource) {
-    return sources;
-  }
-
-  const preferredIndex = sources.indexOf(preferredSource);
-  if (preferredIndex <= 0) {
-    return sources;
-  }
-
-  return [sources[preferredIndex], ...sources.slice(0, preferredIndex), ...sources.slice(preferredIndex + 1)];
+// A version for HTTP caching only. The server looks up the current sources by
+// ID, so we don't place third-party URLs or their query strings in proxy URLs.
+function proxyUrl(id: string, sources: string[]) {
+  let hash = 0;
+  for (const char of sources.join("\n")) hash = (Math.imul(hash, 31) + char.charCodeAt(0)) | 0;
+  return "/api/favicon?" + new URLSearchParams({ linkId: id, auto: "1", v: hash.toString(36) });
 }
 
-function buildPreferredSources(input: { url: string; icon: string; iconUrl?: string | null; faviconUrl?: string | null }, preferredSource: string | null) {
-  const sources = buildFaviconSources(input);
-  const explicitSources = [...new Set([input.iconUrl, input.icon, input.faviconUrl].filter((value): value is string => Boolean(value && isImageLikeFavicon(value))))];
-  const fallbackSources = sources.filter((source) => !explicitSources.includes(source));
-  return [...prioritizeWithinGroup(explicitSources, preferredSource), ...prioritizeWithinGroup(fallbackSources, preferredSource)];
-}
-
-function toRenderableFaviconSource(value: string, linkId: string, candidate: number) {
-  if (!isRemoteFaviconSource(value)) {
-    return value;
+export function WebsiteIcon(props: WebsiteIconProps) {
+  const sources = preferredFaviconSources(props, props.preferredSource);
+  const first = sources[0];
+  if (first && isRemoteFaviconSource(first) && props.linkId) {
+    // One local request covers every candidate. Preserve the browser fallback
+    // for visitors on a different network from the directory server.
+    sources.unshift(proxyUrl(props.linkId, sources));
   }
 
-  const params = new URLSearchParams({
-    linkId,
-    candidate: String(candidate),
-    source: value
-  });
-
-  return `/api/favicon?${params.toString()}`;
+  return <IconImage key={JSON.stringify(sources)} sources={sources} eager={props.eager}
+    fallback={props.fallback ?? <SiteIcon name={props.icon || "globe"} className="listing-icon-svg listing-icon-svg--fallback" />} />;
 }
 
-export function WebsiteIcon({ linkId, url, icon, iconUrl, faviconUrl, preferredSource = null, fallback }: WebsiteIconProps) {
-  const sources = useMemo(() => buildPreferredSources({ url, icon, iconUrl, faviconUrl }, preferredSource), [faviconUrl, icon, iconUrl, preferredSource, url]);
-  const sourceKey = sources.join("|");
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [loadedSource, setLoadedSource] = useState<string | null>(null);
-  const [usingDirectRemoteFallback, setUsingDirectRemoteFallback] = useState(false);
-  const warmedSourceKeysRef = useRef<Set<string>>(new Set());
+function IconImage({ sources, fallback, eager }: { sources: string[]; fallback: ReactNode; eager?: boolean }) {
+  const [index, setIndex] = useState(0);
+  const [ready, setReady] = useState(false);
+  const src = sources[index];
   const imageRef = useRef<HTMLImageElement | null>(null);
+  const advance = useCallback(() => {
+    // The complete check and the error event may both observe the same miss.
+    setIndex(current => current === index ? current + 1 : current);
+  }, [index]);
 
   useEffect(() => {
-    setCurrentIndex(0);
-    setLoadedSource(null);
-    setUsingDirectRemoteFallback(false);
-    warmedSourceKeysRef.current.clear();
-  }, [linkId, sourceKey]);
-
-  const currentSource = sources[currentIndex];
-  const canUseProxy = Boolean(linkId && currentSource && isRemoteFaviconSource(currentSource));
-  const renderSource = currentSource
-    ? canUseProxy && linkId && !usingDirectRemoteFallback
-      ? toRenderableFaviconSource(currentSource, linkId, currentIndex)
-      : currentSource
-    : null;
-
-  const warmCachedSource = useCallback(() => {
-    if (!linkId || !currentSource || !isRemoteFaviconSource(currentSource) || !usingDirectRemoteFallback) {
-      return;
-    }
-
-    const warmKey = `${linkId}:${currentIndex}:${currentSource}`;
-    if (warmedSourceKeysRef.current.has(warmKey)) {
-      return;
-    }
-
-    warmedSourceKeysRef.current.add(warmKey);
-    void fetch("/api/favicon", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        linkId,
-        candidate: currentIndex,
-        source: currentSource
-      }),
-      keepalive: true
-    })
-      .then(async (response) => {
-        if (!response.ok) {
-          throw new Error("Warm request failed");
-        }
-
-        return (await response.json()) as { ok?: boolean };
-      })
-      .then(() => undefined)
-      .catch(() => {
-        warmedSourceKeysRef.current.delete(warmKey);
-      });
-  }, [currentIndex, currentSource, linkId, usingDirectRemoteFallback]);
-
-  const advanceSource = useCallback(() => {
-    if (canUseProxy && !usingDirectRemoteFallback) {
-      setUsingDirectRemoteFallback(true);
-      return;
-    }
-
-    setUsingDirectRemoteFallback(false);
-    setCurrentIndex((index) => index + 1);
-  }, [canUseProxy, usingDirectRemoteFallback]);
-
-  useEffect(() => {
-    if (!renderSource) {
-      setLoadedSource(null);
-      return;
-    }
-
-    setLoadedSource((current) => (current === renderSource ? current : null));
-
     const image = imageRef.current;
-    if (!image || image.getAttribute("src") !== renderSource || !image.complete) {
-      return;
-    }
+    if (!image?.complete) return;
+    if (image.naturalWidth) setReady(true);
+    else advance();
+  }, [src, advance]);
 
-    if (image.naturalWidth > 0) {
-      setLoadedSource(renderSource);
-      warmCachedSource();
-      return;
-    }
-
-    advanceSource();
-  }, [advanceSource, renderSource, warmCachedSource]);
+  // A direct request can hang without firing an error. Give a backup a head
+  // start, but don't discard the current image unless the backup really loads.
+  const next = sources[index + 1];
+  useEffect(() => {
+    const current = imageRef.current;
+    if (ready || !current || !src || !next || !isRemoteFaviconSource(src) || !isRemoteFaviconSource(next)) return;
+    const alternative = new Image();
+    const timer = window.setTimeout(() => {
+      if (current.complete) return;
+      alternative.referrerPolicy = "no-referrer";
+      alternative.onload = () => {
+        if (imageRef.current === current && !current.complete && alternative.naturalWidth) advance();
+      };
+      alternative.src = next;
+    }, 1500);
+    return () => {
+      window.clearTimeout(timer);
+      alternative.onload = null;
+    };
+  }, [src, next, ready, advance]);
 
   return (
     <span className="listing-favicon-shell" aria-hidden="true">
-      {(!renderSource || loadedSource !== renderSource) && (fallback ?? (
-        <SiteIcon name={icon || "globe"} className="listing-icon-svg listing-icon-svg--fallback" />
-      ))}
-      {renderSource ? (
-        <img
-          ref={imageRef}
-          key={renderSource}
-          src={renderSource}
-          alt=""
-          className={`listing-favicon ${loadedSource === renderSource ? "is-ready" : ""}`}
-          decoding="async"
-          loading="lazy"
-          draggable={false}
-          referrerPolicy="no-referrer"
-          onLoad={() => {
-            setLoadedSource(renderSource);
-            warmCachedSource();
-          }}
-          onError={() => {
-            advanceSource();
-          }}
-        />
-      ) : null}
+      {!ready && fallback}
+      {src && <img
+        key={src}
+        ref={imageRef}
+        src={src}
+        alt=""
+        className={ready ? "listing-favicon is-ready" : "listing-favicon"}
+        decoding="async"
+        loading={eager ? "eager" : "lazy"}
+        draggable={false}
+        referrerPolicy="no-referrer"
+        onLoad={() => setReady(true)}
+        onError={advance}
+      />}
     </span>
   );
 }

@@ -19,6 +19,12 @@
 }
 .content { display:grid; min-width:0; gap:20px; }
 .layout h2 { font-size:18px; margin-block:0; }
+.field { display:grid; gap:8px; min-width:0; }
+.field > div { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.editor details .field { margin-top:15px; }
+.editor details .field :is(label, textarea) { margin-top:0; }
+.translation:not(:empty) { display:flex; justify-content:flex-end; margin-top:10px; }
+.translation:not(:empty) + textarea { margin-top:6px; }
 .layout p { font-size:14px; line-height:1.65; }
 .picker { position:sticky; top:85px; gap:13px; }
 .picker input, .editor details textarea {
@@ -31,12 +37,17 @@
 .hits button { padding:12px 6px; width:100%; text-align:left; border-bottom:1px solid var(--studio-line); }
 .hits button:hover, .controls button:enabled:hover { background:var(--studio-tint); color:var(--studio-accent); }
 .hits button span { min-width:0; overflow-wrap:anywhere; }
-.hits button b { color:var(--studio-accent); }
+.hits button > svg { color:var(--studio-accent); flex:none; }
 .hits strong { font-size:15px; }
 .items { display:grid; gap:14px; min-width:0; }
 .line strong { min-width:0; word-break:break-word; }
 .controls { gap:3px; }
-.controls button { font-size:20px; border-radius:6px; width:34px; height:35px; }
+.pages { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; color:var(--studio-muted); font-size:13px; }
+.pages .controls { font-variant-numeric:tabular-nums; }
+.controls button { display:grid; place-items:center; color:var(--studio-muted); padding:0; border-radius:8px; width:36px; height:38px; }
+.line .controls button:last-child:enabled:hover { color:var(--admin-status-broken); background:color-mix(in srgb,currentColor 9%,transparent); }
+.pages .controls { gap:6px; }
+.pages .controls span { font:500 13px var(--font-mono); color:var(--studio-ink); white-space:nowrap; }
 .jump { font-size:14px; }
 .preview { --accent:var(--studio-accent); --dim:var(--studio-muted); --rule:var(--studio-line); }
 @media(max-width:760px) {
@@ -46,7 +57,7 @@
   .hits { max-height:27dvh; }
   .items { order:2; }
   .picker input, .editor details textarea { font-size:16px; }
-  .controls button { width:32px; }
+  .controls button { width:38px; height:44px; }
   .editor .actions button { font-size:13px; padding-inline:11px; }
   .row { gap:10px; }
   .row a:not(:first-child) { flex:none; }

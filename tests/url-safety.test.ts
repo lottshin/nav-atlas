@@ -15,6 +15,7 @@ describe("url-safety", () => {
     expect(isHttpUrl("vbscript:msgbox(1)")).toBe(false);
     expect(isHttpUrl("file:///etc/passwd")).toBe(false);
     expect(isHttpUrl("not a url")).toBe(false);
+    expect(isHttpUrl("https://user:pass@example.test/")).toBe(false);
   });
 
   it("normalizes safe URLs and falls back to # for unsafe hrefs", () => {

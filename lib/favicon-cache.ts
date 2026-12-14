@@ -13,6 +13,7 @@ const FAVICON_FETCH_TIMEOUT_MS = 8000;
 const FAVICON_MAX_BYTES = 1024 * 1024;
 const POSITIVE_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const NEGATIVE_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
+const TRANSIENT_RETRY_MS = 10 * 60 * 1000;
 const ERROR_CACHE_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 const ORPHAN_SUCCESS_RETENTION_MS = 2 * 24 * 60 * 60 * 1000;
 const BROWSER_WARM_RETRY_COOLDOWN_MS = 10 * 60 * 1000;
@@ -27,7 +28,7 @@ type FaviconCacheMeta = {
   error: string | null;
 };
 
-type FaviconCacheHit = {
+export type FaviconCacheHit = {
   kind: "hit";
   body: Buffer;
   contentType: string;
@@ -75,6 +76,11 @@ function getCacheKey(source: string) {
   return createHash("sha256").update(source).digest("hex");
 }
 
+function cooldown(error: string | null) {
+  return error && /^(HTTP (404|410)|Response is not an image|Favicon exceeds size limit)$/.test(error)
+    ? NEGATIVE_CACHE_TTL_MS : TRANSIENT_RETRY_MS;
+}
+
 function getMetaPath(cacheKey: string) {
   return path.join(FAVICON_CACHE_DIR, `${cacheKey}.json`);
 }
@@ -106,7 +112,7 @@ function normalizeContentType(value: string | null) {
 }
 
 async function ensureCacheDir() {
-  await fs.mkdir(FAVICON_CACHE_DIR, { recursive: true });
+  await fs.mkdir(FAVICON_CACHE_DIR, { recursive: true, mode: 0o700 });
 }
 
 async function readMeta(cacheKey: string) {
@@ -137,6 +143,7 @@ async function readCachedFile(meta: FaviconCacheMeta) {
 
   try {
     const body = await fs.readFile(getDataPath(meta.fileName));
+    if (!body.length) return null;
     return {
       body,
       contentType: meta.contentType
@@ -147,17 +154,21 @@ async function readCachedFile(meta: FaviconCacheMeta) {
 }
 
 export async function hasCachedFaviconSource(source: string) {
-  if (!isRemoteSource(source)) {
-    return false;
-  }
+  return Boolean(await readLocalFavicon(source));
+}
 
-  const meta = await readMeta(getCacheKey(source));
-  if (!meta) {
-    return false;
-  }
-
-  const cachedFile = await readCachedFile(meta);
-  return Boolean(cachedFile);
+// Disk only. Never join an in-flight fetch: even an expired icon is usable.
+export async function readLocalFavicon(source: string): Promise<FaviconCacheHit | null> {
+  if (!isRemoteSource(source)) return null;
+  const key = getCacheKey(source);
+  const meta = await readMeta(key);
+  if (!meta || meta.source !== source || meta.fileName !== key + ".bin") return null;
+  const file = await readCachedFile(meta);
+  if (!file) return null;
+  return {
+    kind: "hit", ...file, fetchedAt: meta.fetchedAt,
+    stale: !Number.isFinite(Date.parse(meta.fetchedAt)) || Date.now() - Date.parse(meta.fetchedAt) > POSITIVE_CACHE_TTL_MS
+  };
 }
 
 export async function hasAnyCachedFaviconSource(sources: string[]) {
@@ -290,6 +301,7 @@ async function fetchRemoteFavicon(source: string, cacheKey: string, staleMeta?: 
     }
 
     const fetchedAt = new Date().toISOString();
+    if (!body.length) throw new Error("Empty icon");
     const fileName = `${cacheKey}.bin`;
 
     await writeFileAtomic(getDataPath(fileName), body);
@@ -360,7 +372,7 @@ async function loadCachedOrFetch(source: string, options: ResolveCachedFaviconOp
       const fetchedAtMs = Date.parse(meta.fetchedAt);
       const isFresh = Number.isFinite(fetchedAtMs) && now - fetchedAtMs <= POSITIVE_CACHE_TTL_MS;
 
-      if (isFresh) {
+      if (isFresh && !options.forceRefresh) {
         return {
           kind: "hit",
           body: cachedFile.body,
@@ -371,7 +383,7 @@ async function loadCachedOrFetch(source: string, options: ResolveCachedFaviconOp
       }
 
       const attemptedAtMs = Date.parse(meta.lastAttemptedAt || meta.fetchedAt);
-      const shouldRetryRefresh = !Number.isFinite(attemptedAtMs) || now - attemptedAtMs > NEGATIVE_CACHE_TTL_MS;
+      const shouldRetryRefresh = !Number.isFinite(attemptedAtMs) || now - attemptedAtMs > cooldown(meta.error);
 
       if (!options.forceRefresh && !shouldRetryRefresh) {
         return {
@@ -402,7 +414,7 @@ async function loadCachedOrFetch(source: string, options: ResolveCachedFaviconOp
 
   if (meta?.status === "error") {
     const fetchedAtMs = Date.parse(meta.fetchedAt);
-    const shouldReuseNegative = Number.isFinite(fetchedAtMs) && now - fetchedAtMs <= NEGATIVE_CACHE_TTL_MS;
+    const shouldReuseNegative = Number.isFinite(fetchedAtMs) && now - fetchedAtMs <= cooldown(meta.error);
     if (!options.forceRefresh && shouldReuseNegative) {
       return {
         kind: "miss",
@@ -426,8 +438,7 @@ export async function resolveCachedFavicon(source: string, options: ResolveCache
     };
   }
 
-  const cacheKey = getCacheKey(source);
-  const requestKey = options.forceRefresh ? `${cacheKey}:force` : cacheKey;
+  const requestKey = getCacheKey(source);
   const existing = pendingRequests.get(requestKey);
   if (existing) {
     return existing;

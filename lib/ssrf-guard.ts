@@ -1,7 +1,9 @@
 import "server-only";
 
+import type { LookupAddress } from "node:dns";
 import { lookup } from "node:dns/promises";
 import net from "node:net";
+import { Agent, ProxyAgent, fetch as remoteFetch } from "undici";
 
 const DEFAULT_MAX_REDIRECTS = 5;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
@@ -9,7 +11,7 @@ const BLOCKED_HOSTNAMES = new Set(["localhost", "localhost.localdomain", "metada
 const BLOCKED_HOSTNAME_SUFFIXES = [".localhost", ".local", ".internal"];
 
 export class UnsafeRemoteUrlError extends Error {
-  constructor(message: string) {
+  constructor(message: string, readonly reason: "dns" | "blocked" | "proxy-required" = "blocked") {
     super(message);
     this.name = "UnsafeRemoteUrlError";
   }
@@ -212,7 +214,76 @@ function isBlockedHostname(hostname: string): boolean {
   return BLOCKED_HOSTNAME_SUFFIXES.some((suffix) => normalized.endsWith(suffix));
 }
 
-export async function assertSafeRemoteUrl(rawUrl: string): Promise<URL> {
+type ModelOperation = "base" | "list" | "completion";
+type Target = { url: URL; addresses: LookupAddress[]; proxy?: string };
+
+// A local DNS proxy may synthesize 198.18/15 addresses instead of returning
+// a routable IP. Never connect to those addresses or proxy untrusted site URLs.
+function loopbackProxy(raw?: string) {
+  if (!raw) return;
+  let proxy: URL;
+  try { proxy = new URL(raw); } catch { return; }
+  if (!["http:", "https:"].includes(proxy.protocol) || !["127.0.0.1", "[::1]"].includes(proxy.hostname) ||
+      proxy.username || proxy.password || proxy.search || proxy.hash || proxy.pathname !== "/") return;
+  return proxy;
+}
+
+function modelTunnel(url: URL, operation: ModelOperation) {
+  const proxy = loopbackProxy(process.env.NAV_MODEL_PROXY);
+  const bases = process.env.NAV_MODEL_PROXY_BASES?.split(",") ?? [];
+  if (!proxy || !bases.length || url.protocol !== "https:" || url.hash || !url.hostname.includes(".")) return;
+  for (const rawBase of bases) {
+    let base: URL;
+    try { base = new URL(rawBase.trim()); } catch { continue; }
+    if (base.origin !== url.origin || base.username || base.password || base.search || base.hash) continue;
+    const prefix = base.pathname.replace(/\/+$/, "");
+    const path = url.pathname;
+    if (operation === "base" && path.replace(/\/+$/, "") === prefix && !url.search) return proxy.origin;
+    if (operation === "list" && path === prefix + "/models" &&
+        [...url.searchParams.keys()].every(key => ["limit", "after_id", "pageSize", "pageToken"].includes(key))) {
+      return proxy.origin;
+    }
+    if (operation === "completion" && !url.search && path.startsWith(prefix)) {
+      const route = path.slice(prefix.length);
+      if (["/chat/completions", "/responses", "/messages"].includes(route) ||
+          /^\/models\/[\w.:%@+-]+:generateContent$/.test(route)) return proxy.origin;
+    }
+  }
+}
+
+// Only the fixed resolver sees the hostname. The destination is never handed
+// to the proxy; pin the checked public IP below and keep the original TLS name.
+async function intakeAddresses(host: string, proxy: URL, signal: AbortSignal): Promise<LookupAddress[]> {
+  signal.throwIfAborted();
+  const endpoint = new URL("https://cloudflare-dns.com/dns-query");
+  endpoint.searchParams.set("name", host);
+  endpoint.searchParams.set("type", "A");
+  const dispatcher = new ProxyAgent(proxy.origin);
+  try {
+    const response = await remoteFetch(endpoint, {
+      dispatcher, method: "GET", signal, credentials: "omit", redirect: "error",
+      headers: { Accept: "application/dns-json" }
+    });
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new Error("DNS lookup failed");
+    }
+    const result = JSON.parse(await readResponseTextWithLimit(response, 32768));
+    if (result?.Status !== 0 || !Array.isArray(result.Answer)) throw new Error("DNS has no answer");
+    const found = result.Answer.filter((row: { type?: number }) => row?.type === 1);
+    if (!found.length || found.some((row: { data?: unknown }) => typeof row.data !== "string" || !net.isIPv4(row.data))) {
+      throw new Error("Invalid DNS answer");
+    }
+    return found.map((row: { data: string }) => ({ address: row.data, family: 4 }));
+  } catch {
+    signal.throwIfAborted();
+    throw new UnsafeRemoteUrlError("Public name resolution failed", "dns");
+  } finally {
+    void dispatcher.close().catch(() => undefined);
+  }
+}
+
+async function resolveTarget(rawUrl: string, model?: ModelOperation, intakeSignal?: AbortSignal): Promise<Target> {
   let parsed: URL;
   try {
     parsed = new URL(rawUrl);
@@ -220,6 +291,7 @@ export async function assertSafeRemoteUrl(rawUrl: string): Promise<URL> {
     throw new UnsafeRemoteUrlError("Invalid remote URL");
   }
 
+  if (model && parsed.protocol !== "https:") throw new UnsafeRemoteUrlError("Model API requires HTTPS");
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
     throw new UnsafeRemoteUrlError("Only HTTP(S) URLs are allowed");
   }
@@ -233,26 +305,40 @@ export async function assertSafeRemoteUrl(rawUrl: string): Promise<URL> {
     throw new UnsafeRemoteUrlError("Missing hostname");
   }
 
-  if (net.isIP(host) !== 0) {
+  const family = net.isIP(host);
+  if (family !== 0) {
     if (isPrivateOrReservedIp(host)) {
       throw new UnsafeRemoteUrlError("Private or reserved IP addresses are blocked");
     }
-    return parsed;
+    return { url: parsed, addresses: [{ address: host, family }] };
   }
 
   if (isBlockedHostname(host)) {
     throw new UnsafeRemoteUrlError("Blocked internal hostname");
   }
 
-  let addresses: Array<{ address: string }>;
+  let addresses: LookupAddress[];
   try {
     addresses = await lookup(host, { all: true, verbatim: true });
   } catch {
-    throw new UnsafeRemoteUrlError("Failed to resolve remote hostname");
+    throw new UnsafeRemoteUrlError("Failed to resolve remote hostname", "dns");
   }
 
   if (!addresses.length) {
-    throw new UnsafeRemoteUrlError("Remote hostname resolved to no addresses");
+    throw new UnsafeRemoteUrlError("Remote hostname resolved to no addresses", "dns");
+  }
+
+  const synthetic = addresses.every(({ address }) => net.isIPv4(address) && /^198\.(18|19)\./.test(address));
+  if (model && synthetic) {
+    const proxy = modelTunnel(parsed, model);
+    if (!proxy) throw new UnsafeRemoteUrlError("Model hostname resolved to a synthetic address", "proxy-required");
+    return { url: parsed, proxy, addresses: [] };
+  }
+
+  if (intakeSignal && synthetic && parsed.protocol === "https:" && !parsed.port &&
+      /^(?:[a-z0-9-]+\.)+[a-z][a-z0-9-]+$/i.test(host) && !/\.(?:lan|home|test|invalid|onion|arpa)$/i.test(host)) {
+    const proxy = loopbackProxy(process.env.NAV_INTAKE_DNS_PROXY);
+    if (proxy) addresses = await intakeAddresses(host, proxy, intakeSignal);
   }
 
   for (const entry of addresses) {
@@ -261,32 +347,62 @@ export async function assertSafeRemoteUrl(rawUrl: string): Promise<URL> {
     }
   }
 
-  return parsed;
+  return { url: parsed, addresses };
 }
 
-type FetchSafeRemoteOptions = Omit<RequestInit, "redirect" | "headers"> & {
+export async function assertSafeRemoteUrl(rawUrl: string): Promise<URL> {
+  return (await resolveTarget(rawUrl)).url;
+}
+
+type FetchSafeRemoteOptions = Pick<RequestInit, "method" | "signal" | "cache"> & {
   headers?: HeadersInit | ((url: URL) => HeadersInit);
   maxRedirects?: number;
+  intake?: boolean;
 };
+
+type RemoteResponse = Response | Awaited<ReturnType<typeof remoteFetch>>;
+
+// Use only the validated addresses for this hop, keeping the URL hostname for TLS.
+function pinnedAgent(url: URL, addresses: LookupAddress[]) {
+  const lookup: net.LookupFunction = (hostname, options, done) => {
+    if (hostname !== url.hostname) {
+      done(new UnsafeRemoteUrlError("Unexpected remote hostname"), "");
+      return;
+    }
+    if (options.all) done(null, addresses);
+    else done(null, addresses[0].address, addresses[0].family);
+  };
+  return new Agent({ connect: { lookup }, autoSelectFamily: true });
+}
 
 export async function fetchSafeRemote(
   rawUrl: string,
   options: FetchSafeRemoteOptions = {}
-): Promise<{ response: Response; finalUrl: string }> {
-  const { headers, maxRedirects = DEFAULT_MAX_REDIRECTS, ...restInit } = options;
+): Promise<{ response: RemoteResponse; finalUrl: string }> {
+  const { headers, maxRedirects = DEFAULT_MAX_REDIRECTS } = options;
+  const signal = options.signal ?? AbortSignal.timeout(8000);
   let currentUrl = rawUrl;
-  let currentMethod = restInit.method;
+  const method = options.method?.toUpperCase() ?? "GET";
+  if (method !== "GET" && method !== "HEAD") throw new UnsafeRemoteUrlError("Only read requests are allowed");
 
   for (let hop = 0; hop <= maxRedirects; hop += 1) {
-    const parsedUrl = await assertSafeRemoteUrl(currentUrl);
+    signal.throwIfAborted();
+    const { url: parsedUrl, addresses } = options.intake
+      ? await resolveBeforeDeadline(currentUrl, signal)
+      : await resolveTarget(currentUrl);
+    signal.throwIfAborted();
     const resolvedHeaders = typeof headers === "function" ? headers(parsedUrl) : headers;
-
-    const response = await fetch(parsedUrl.toString(), {
-      ...restInit,
-      method: currentMethod,
-      headers: resolvedHeaders,
-      redirect: "manual"
-    });
+    const dispatcher = pinnedAgent(parsedUrl, addresses);
+    let response: RemoteResponse;
+    try {
+      response = await remoteFetch(parsedUrl, {
+        dispatcher, method, signal, credentials: "omit", redirect: "manual",
+        headers: Array.from(new Headers(resolvedHeaders).entries())
+      });
+    } finally {
+      // Graceful close allows the caller to consume the bounded response stream.
+      void dispatcher.close().catch(() => undefined);
+    }
 
     if (REDIRECT_STATUSES.has(response.status)) {
       const location = response.headers.get("location");
@@ -302,10 +418,6 @@ export async function fetchSafeRemote(
       await response.body?.cancel().catch(() => undefined);
       currentUrl = new URL(location, parsedUrl).toString();
 
-      if (response.status === 303 && currentMethod && currentMethod.toUpperCase() !== "GET" && currentMethod.toUpperCase() !== "HEAD") {
-        currentMethod = "GET";
-      }
-
       continue;
     }
 
@@ -315,7 +427,63 @@ export async function fetchSafeRemote(
   throw new UnsafeRemoteUrlError("Too many redirects");
 }
 
-export async function readResponseBytesWithLimit(response: Response, maxBytes: number): Promise<Buffer> {
+// DNS lookup has no signal option. Do not wait beyond the shared request budget
+// or start an authenticated connection after an expired lookup eventually settles.
+async function resolveBeforeDeadline(endpoint: string, signal: AbortSignal, operation?: ModelOperation) {
+  signal.throwIfAborted();
+  return new Promise<Awaited<ReturnType<typeof resolveTarget>>>((resolve, reject) => {
+    const abort = () => reject(signal.reason);
+    signal.addEventListener("abort", abort, { once: true });
+    resolveTarget(endpoint, operation, operation ? undefined : signal)
+      .then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
+  });
+}
+
+export async function assertSafeModelUrl(baseUrl: string): Promise<URL> {
+  return (await resolveBeforeDeadline(baseUrl, AbortSignal.timeout(8000), "base")).url;
+}
+
+export class ModelConnectionError extends Error {
+  constructor(readonly reason: "proxy-unavailable" | "tls" | "network") {
+    super(reason);
+  }
+}
+
+// Keep authenticated model traffic separate from the GET/HEAD-only URL fetcher.
+// No redirects, even for discovery: the first request already carries the key.
+export async function fetchModelJson(endpoint: string, headers: Record<string, string>, signal: AbortSignal, payload?: unknown) {
+  const listing = payload === undefined;
+  const { url, addresses, proxy } = await resolveBeforeDeadline(endpoint, signal, listing ? "list" : "completion");
+  signal.throwIfAborted();
+  const dispatcher = proxy ? new ProxyAgent(proxy) : pinnedAgent(url, addresses);
+  try {
+    let response: RemoteResponse;
+    try {
+      response = await remoteFetch(url, {
+        dispatcher, signal, method: listing ? "GET" : "POST", credentials: "omit", redirect: "error",
+        headers: listing ? headers : { ...headers, "Content-Type": "application/json" },
+        body: listing ? undefined : JSON.stringify(payload)
+      });
+    } catch (error) {
+      if (signal.aborted || (error instanceof Error && ["AbortError", "TimeoutError"].includes(error.name))) throw error;
+      const cause = error instanceof Error && error.cause ? error.cause : error;
+      const code = (cause as NodeJS.ErrnoException | undefined)?.code ?? "";
+      const tls = /CERT|TLS|SSL|UNABLE_TO_VERIFY|SELF_SIGNED/.test(code);
+      throw new ModelConnectionError(tls ? "tls" : proxy ? "proxy-unavailable" : "network");
+    }
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => undefined);
+      return { ok: false as const, status: response.status };
+    }
+    // Some catalogs include metadata for hundreds of models.
+    const body = await readResponseTextWithLimit(response, listing ? 2 * 1024 * 1024 : 65536);
+    return { ok: true as const, data: JSON.parse(body) as unknown };
+  } finally {
+    void dispatcher.close().catch(() => undefined);
+  }
+}
+
+export async function readResponseBytesWithLimit(response: RemoteResponse, maxBytes: number): Promise<Buffer> {
   const contentLengthHeader = response.headers.get("content-length");
   if (contentLengthHeader) {
     const declaredLength = Number(contentLengthHeader);
@@ -363,7 +531,7 @@ export async function readResponseBytesWithLimit(response: Response, maxBytes: n
   return Buffer.concat(chunks, totalBytes);
 }
 
-export async function readResponseTextWithLimit(response: Response, maxBytes: number): Promise<string> {
+export async function readResponseTextWithLimit(response: RemoteResponse, maxBytes: number): Promise<string> {
   const buffer = await readResponseBytesWithLimit(response, maxBytes);
   return buffer.toString("utf8");
 }

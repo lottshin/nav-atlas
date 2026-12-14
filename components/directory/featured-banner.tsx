@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import Link from "next/link";
 import { GuideFace, guideTitle, type GuideSpotlight } from "./guide-banner";
 import { ArrowUpRightIcon } from "@/components/icons";
-import type { SiteCard } from "@/lib/directory-window";
+import { artworkFor, type SiteCard } from "@/lib/directory-window";
 import { toSafeHref } from "@/lib/url-safety";
 import { fetchWindow } from "./use-window";
 import { AtlasArt } from "./AtlasArt";
@@ -99,7 +99,7 @@ export function FeaturedBanner({ sites, guides, english, label, count: siteCount
             </div>
           </div>
           <div className={styles.visual} key={site.id}>
-            <AtlasArt title={site.displayTitle} url={site.url} category={site.categoryName} coverUrl={site.coverUrl} motion />
+            <AtlasArt {...artworkFor(site)} coverUrl={site.coverUrl} motion />
           </div>
         </> : <GuideFace guide={guide} english={english}/>}
       </a>

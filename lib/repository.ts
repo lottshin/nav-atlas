@@ -1,13 +1,16 @@
 import "server-only";
 
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 
 import type { Prisma } from "@prisma/client";
 import type { ImportPreviewItem } from "@/lib/import-utils";
+import { isIllustrationId } from "@/lib/illustrations";
 import { normalizeCoverUrl, normalizeWebsiteUrl } from "@/lib/link-editor";
 import { writeFileAtomic } from "@/lib/atomic-fs";
+import { getGuideArchive, withGuideWrite } from "@/lib/guide-archive";
+import { toSafeHttpUrl } from "@/lib/url-safety";
 import { resolveCategoryIcon } from "@/lib/category-icons";
 import { prisma } from "@/lib/prisma";
 import type {
@@ -99,7 +102,7 @@ function resolveUniqueSlug(baseValue: string, usedSlugs: Set<string>) {
 }
 
 async function ensureLocalStoreDir() {
-  await fs.mkdir(path.dirname(LOCAL_STORE_PATH), { recursive: true });
+  await fs.mkdir(path.dirname(LOCAL_STORE_PATH), { recursive: true, mode: 0o700 });
 }
 
 async function ensureLocalStoreFile() {
@@ -109,6 +112,7 @@ async function ensureLocalStoreFile() {
   try {
     await fs.writeFile(LOCAL_STORE_PATH, initialStore, {
       encoding: "utf8",
+      mode: 0o600,
       flag: "wx"
     });
   } catch (error) {
@@ -474,6 +478,10 @@ export async function deleteCategory(id: string) {
 // An omitted field (old editor/bookmark import) is different from clearing it.
 function presentationPatch(input: LinkPresentation) {
   const patch: LinkPresentation = {};
+  if (input.illustration !== undefined) {
+    if (input.illustration && !isIllustrationId(input.illustration)) throw new Error("Invalid illustration");
+    patch.illustration = input.illustration || null;
+  }
   if (input.titleEn !== undefined) patch.titleEn = input.titleEn?.trim() || null;
   if (input.descriptionEn !== undefined) patch.descriptionEn = input.descriptionEn?.trim() || null;
   if (input.coverUrl !== undefined) {
@@ -584,21 +592,6 @@ export async function updateLink(input: UpdateLinkInput) {
   });
 }
 
-export async function deleteLink(id: string) {
-  const storageMode = readStorageMode();
-
-  if (storageMode === "database") {
-    await prisma.link.delete({ where: { id } });
-    return;
-  }
-
-  await mutateLocalStore((store) => {
-    store.links = store.links.filter((link) => link.id !== id);
-    store.linkChecks = store.linkChecks.filter((check) => check.linkId !== id);
-    store.linkMetadata = store.linkMetadata.filter((record) => record.linkId !== id);
-  });
-}
-
 export async function bulkUpdateLinkCategory(ids: string[], categoryId: string) {
   const uniqueIds = [...new Set(ids)];
   const storageMode = readStorageMode();
@@ -644,67 +637,42 @@ export async function bulkSetLinksFeatured(ids: string[], featured: boolean) {
   });
 }
 
-export async function bulkDeleteLinks(ids: string[]) {
-  const uniqueIds = [...new Set(ids)];
-  const storageMode = readStorageMode();
-
-  if (storageMode === "database") {
-    await prisma.link.deleteMany({
-      where: { id: { in: uniqueIds } }
-    });
-    return;
-  }
-
-  await mutateLocalStore((store) => {
-    const selected = new Set(uniqueIds);
-    store.links = store.links.filter((link) => !selected.has(link.id));
-    store.linkChecks = store.linkChecks.filter((check) => !selected.has(check.linkId));
-    store.linkMetadata = store.linkMetadata.filter((record) => !selected.has(record.linkId));
+// Only the live snapshot determines what visitors lose. Missing sites in an
+// older guide cannot count as alternatives to the last working reference.
+export async function reviewLinkRemoval(ids: string[]) {
+  const selected = new Set(ids);
+  const [entries, links] = await Promise.all([getGuideArchive(), getLinkRecords()]);
+  const existing = new Set(links.filter(link => toSafeHttpUrl(link.url)).map(link => link.id));
+  const affected = entries.flatMap(({ live }) => {
+    if (!live?.published) return [];
+    const visible = live.items.filter(item => existing.has(item.linkId));
+    const remaining = visible.filter(item => !selected.has(item.linkId)).length;
+    if (remaining === visible.length) return [];
+    return [{ id: live.id, title: live.title, titleEn: live.titleEn, remaining, updatedAt: live.updatedAt }];
   });
+  const sites = links.filter(link => selected.has(link.id)).map(({ id, url, title }) => ({ id, url, title }))
+    .sort((a, b) => a.id.localeCompare(b.id));
+  const revision = createHash("sha256").update(JSON.stringify({ affected, sites })).digest("hex");
+  return { affected, revision, sites: sites.map(site => site.title || site.url) };
 }
 
-export async function bulkRefreshLinksFavicon(ids: string[]) {
-  const uniqueIds = [...new Set(ids)];
-  const storageMode = readStorageMode();
+export async function bulkDeleteLinks(ids: string[], revision: string) {
+  const selected = new Set(ids);
+  return withGuideWrite(async () => {
+    const review = await reviewLinkRemoval(ids);
+    if (review.revision !== revision || review.sites.length !== selected.size ||
+        review.affected.some(guide => !guide.remaining)) return review;
 
-  if (storageMode === "database") {
-    const links = await prisma.link.findMany({
-      where: { id: { in: uniqueIds } },
-      select: { id: true, url: true }
-    });
-
-    await prisma.$transaction(
-      links.map((link) =>
-        prisma.link.update({
-          where: { id: link.id },
-          data: {
-            faviconUrl: getFaviconFallback(link.url),
-            faviconStatus: "idle"
-          }
-        })
-      )
-    );
-    return;
-  }
-
-  await mutateLocalStore((store) => {
-    const selected = new Set(uniqueIds);
-    const updatedAt = nowIso();
-
-    store.links = sortLinks(
-      store.links.map((link) =>
-        selected.has(link.id)
-          ? {
-              ...link,
-              faviconUrl: getFaviconFallback(link.url),
-              faviconStatus: "idle",
-              lastCheckedAt: null,
-              updatedAt
-            }
-          : link
-      )
-    );
-    store.linkMetadata = store.linkMetadata.filter((record) => !selected.has(record.linkId));
+    if (readStorageMode() === "database") {
+      await prisma.link.deleteMany({ where: { id: { in: [...selected] } } });
+    } else {
+      await mutateLocalStore((store) => {
+        store.links = store.links.filter((link) => !selected.has(link.id));
+        store.linkChecks = store.linkChecks.filter((check) => !selected.has(check.linkId));
+        store.linkMetadata = store.linkMetadata.filter((record) => !selected.has(record.linkId));
+      });
+    }
+    return null;
   });
 }
 
@@ -720,7 +688,11 @@ export async function upsertLocalLinkMetadataRecord(
     const existingIndex = store.linkMetadata.findIndex((item) => item.linkId === nextRecord.linkId);
 
     if (existingIndex >= 0) {
-      store.linkMetadata[existingIndex] = nextRecord;
+      // Like the database update, retain the last usable page details on a failed fetch.
+      store.linkMetadata[existingIndex] = nextRecord.fetchStatus === "error" ? {
+        ...store.linkMetadata[existingIndex], fetchStatus: "error",
+        lastFetchedAt: nextRecord.lastFetchedAt, lastError: nextRecord.lastError
+      } : nextRecord;
     } else {
       store.linkMetadata.push(nextRecord);
     }

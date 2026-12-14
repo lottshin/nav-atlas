@@ -13,7 +13,16 @@ export const CATEGORY_ICON_OPTIONS = [
   "book",
   "rocket",
   "note",
-  "compass"
+  "compass",
+  "globe",
+  "star", "home", "map", "pin", "flag", "shuffle",
+  "library", "graduate", "lab", "atom", "microscope", "language", "scroll", "bookmark", "pen", "newspaper",
+  "image", "camera", "brush", "font", "vector", "crop", "template", "ruler", "cube", "bulb",
+  "gamepad", "dice", "puzzle", "tv", "play", "music", "headphones", "mic", "radio",
+  "bot", "chip", "database", "cloud", "server", "branch", "api", "bug", "shield", "lock",
+  "tools", "calendar", "clock", "calculator", "briefcase", "chart", "folder", "archive", "download", "link", "mail",
+  "chat", "users", "user", "send", "heart", "bell", "phone", "rss", "store", "card", "wallet", "bag",
+  "coffee", "food", "plane", "mountain", "leaf", "pet", "health", "sport", "weather", "car", "tent", "gift"
 ] as const;
 
 export type CategoryIconName = (typeof CATEGORY_ICON_OPTIONS)[number];
@@ -40,7 +49,7 @@ export function resolveCategoryIcon(value?: string | null, slug?: string): Categ
     return value as CategoryIconName;
   }
 
-  if (slug && DEFAULT_CATEGORY_ICON_BY_SLUG[slug]) {
+  if (slug && Object.hasOwn(DEFAULT_CATEGORY_ICON_BY_SLUG, slug)) {
     return DEFAULT_CATEGORY_ICON_BY_SLUG[slug];
   }
 

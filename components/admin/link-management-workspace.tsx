@@ -1,34 +1,39 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { ControlIcon } from "@/components/admin/control-icon";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   bulkAssignCategoryAction,
-  bulkDeleteLinksAction,
   bulkFeatureLinksAction,
   bulkRefreshFaviconAction,
   bulkRefreshMetadataAction,
   bulkUnfeatureLinksAction,
-  refreshLinkMetadataAction
+  refreshLinkMetadataAction,
+  type CategoryActionState
 } from "@/app/admin/actions";
+import { allSites, categorySites, CategoryEditor, SiteViews, type CategorySummary } from "./category-management-workspace";
 import { SiteEditor } from "@/components/admin/site-editor";
+import { SelectionBar, type BulkAction } from "./selection-bar";
+import { StudioNotice } from "./studio-notice";
 import { SubmitButton } from "@/components/admin/submit-button";
 import { WebsiteIcon } from "@/components/directory/website-icon";
 import { ArrowUpRightIcon, SearchIcon } from "@/components/icons";
 import { type AdminLocale, getAdminIntlLocale } from "@/lib/admin-locale";
 import type {
-  AdminLinkRow, AdminLinksQueryState, CategoryRecord, LinkMetadataRecord, LinkRecord
+  AdminLinkRow, AdminLinksQueryState, LinkMetadataRecord, LinkRecord
 } from "@/lib/types";
 import { ADMIN_FEATURED_CATEGORY_FILTER } from "@/lib/types";
 import { toSafeHref } from "@/lib/url-safety";
 import { getDomain } from "@/lib/utils";
 import { detailsOnly, reviewStatus } from "@/lib/link-evidence";
 import css from "./link-list.module.css";
+import studio from "./studio.module.css";
 
 type Props = {
   advancedEnabled: boolean;
-  categories: Pick<CategoryRecord, "id" | "name">[];
+  categories: CategorySummary[];
   tags: { id: string; name: string }[];
   collections: { id: string; name: string }[];
   links: Array<Omit<AdminLinkRow, "metadata"> & {
@@ -52,8 +57,13 @@ export function LinkManagementWorkspace({
   const pageSelection = useRef<HTMLInputElement>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [editor, setEditor] = useState<{ site: LinkRecord | null } | null>(null);
+  const [categoryEditor, setCategoryEditor] = useState<CategorySummary | null>(null);
   const [notice, setNotice] = useState("");
   const [expanded, setExpanded] = useState(false);
+  const [searching, startSearch] = useTransition();
+  const [applying, setApplying] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const search = useRef<HTMLInputElement>(null);
   const compactDate = new Intl.DateTimeFormat(getAdminIntlLocale(locale), { month: "short", day: "numeric" });
   const statusNames = {
     healthy: t("正常", "Healthy"), broken: t("页面未找到", "Not found"),
@@ -76,10 +86,75 @@ export function LinkManagementWorkspace({
   }, [extras]);
   const payload = JSON.stringify(visibleSelection);
   const featured = filters.featured === "true" || filters.category === ADMIN_FEATURED_CATEGORY_FILTER;
+  const featuredView = featured && !params.has("view");
+  const selectedCategory = categories.find(c => c.id === filters.category);
+  const scope = !featuredView && params.get("view") !== "all" ? selectedCategory : undefined;
+  const resetHref = featuredView ? "/admin/links?featured=true" : scope ? categorySites(scope.id) : allSites;
   const hasAdvanced = !!(filters.tag || filters.collection || filters.metadata !== "all" || filters.status !== "all" ||
-    filters.sort !== "sortOrder" || filters.featured !== "all");
-  const hasFilters = !!(hasAdvanced || filters.q || filters.category);
-  const categoryId = categories.find(c => c.id === filters.category)?.id ?? categories[0]?.id ?? "";
+    filters.sort !== "sortOrder" || (!featuredView && filters.featured !== "all"));
+  const hasFilters = !!(hasAdvanced || filters.q || (filters.category && filters.category !== ADMIN_FEATURED_CATEGORY_FILTER && !scope));
+  const categoryId = selectedCategory?.id ?? "";
+  useEffect(() => {
+    function shortcut(event: KeyboardEvent) {
+      const target = event.target;
+      if (event.defaultPrevented || event.isComposing || event.metaKey || event.altKey || event.ctrlKey ||
+        document.querySelector("dialog[open]") || !(target instanceof HTMLElement) ||
+        target.isContentEditable || target.closest('input:not([type="checkbox"]),textarea,select')) return;
+      if (event.key === "/") {
+        event.preventDefault();
+        search.current?.focus();
+        search.current?.select();
+      } else if (event.key === "Escape" && !event.repeat && !applying) setSelected([]);
+    }
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  }, [applying]);
+
+  function filter(form: HTMLFormElement) {
+    const next = new URLSearchParams();
+    new FormData(form).forEach((value, key) => {
+      const text = String(value).trim();
+      if (!text || (key === "sort" && text === "sortOrder") ||
+        (["status", "metadata", "featured"].includes(key) && text === "all")) return;
+      next.set(key, text);
+    });
+    setSelected([]);
+    setNotice("");
+    startSearch(() => router.push("/admin/links?" + next, { scroll: false }));
+  }
+
+  const changes = {
+    move: [bulkAssignCategoryAction, t("已移动", "Moved")],
+    feature: [bulkFeatureLinksAction, t("已设为精选", "Featured")],
+    unfeature: [bulkUnfeatureLinksAction, t("已取消精选", "Unfeatured")],
+    icons: [bulkRefreshFaviconAction, t("已开始更新图标", "Icon refresh started")],
+    metadata: [bulkRefreshMetadataAction, t("已安排更新网页信息", "Metadata refresh queued")]
+  } as const;
+
+  function finishSelection(message: string) {
+    setSelected([]);
+    setNotice(message + " · " + visibleSelection.length + t(" 个站点", visibleSelection.length === 1 ? " site" : " sites"));
+  }
+
+  async function applySelection(operation: BulkAction, categoryId?: string) {
+    if (applying || !visibleSelection.length) return;
+    const [action, message] = changes[operation];
+    const data = new FormData();
+    data.set("ids", payload);
+    if (categoryId) data.set("categoryId", categoryId);
+    setApplying(true);
+    setNotice("");
+    setFailed(false);
+    try {
+      await action(data);
+      finishSelection(message);
+    } catch {
+      setFailed(true);
+    } finally {
+      setApplying(false);
+    }
+  }
+
   const [openedDeepLink, setOpenedDeepLink] = useState<string | null>(null);
 
   useEffect(() => {
@@ -100,19 +175,25 @@ export function LinkManagementWorkspace({
       next.delete("edit");
       next.delete("new");
       next.delete("url");
-      router.replace("/admin/links" + (next.size ? "?" + next : ""), { scroll: false });
+      router.replace(next.size ? "/admin/links?" + next : allSites, { scroll: false });
     } else if (message) router.refresh();
   }, [deepLink, params, router]);
 
-  useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(""), 4500);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
+  const closeCategory = useCallback((feedback?: CategoryActionState) => {
+    setCategoryEditor(null);
+    if (!feedback) return;
+    if (!feedback.id) return router.replace("/admin/links");
+    setNotice(feedback.message);
+    router.refresh();
+  }, [router]);
 
   useEffect(() => {
     setSelected(ids => ids.filter(id => links.some(link => link.id === id)));
   }, [links]);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [payload]);
 
   function openEditor(site: LinkRecord | null) {
     setNotice("");
@@ -123,61 +204,78 @@ export function LinkManagementWorkspace({
     const query = new URLSearchParams(params);
     for (const key of ["edit", "new", "url", "page"]) query.delete(key);
     if (target !== 1) query.set("page", String(target));
-    return "/admin/links" + (query.size ? "?" + query : "");
+    return query.size ? "/admin/links?" + query : allSites;
+  }
+
+  function pageButton(direction: "prev" | "next") {
+    const prev = direction === "prev";
+    const target = page + (prev ? -1 : 1);
+    const label = prev ? t("上一页", "Previous page") : t("下一页", "Next page");
+    const arrow = <svg width="17" height="17" viewBox="0 0 20 20" aria-hidden="true" stroke="currentColor"
+      fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.7">
+      <path d={prev ? "m12 5-5 5 5 5" : "m8 5 5 5-5 5"} />
+    </svg>;
+    return target > pages || target < 1 ? <span aria-disabled="true" aria-label={label}>{arrow}</span> :
+      <Link href={pageHref(target)} title={label} aria-label={label} prefetch={false} rel={direction}>{arrow}</Link>;
   }
 
   const pager = pages > 1 && (
     <nav className={css.pager} aria-label={t("站点翻页", "Site pages")}>
-      {page > 1
-        ? <Link href={pageHref(page - 1)} prefetch={false} rel="prev">{t("← 上一页", "← Prev")}</Link>
-        : <span aria-disabled="true">{t("← 上一页", "← Prev")}</span>}
-      <b aria-live="polite">{page} / {pages}</b>
-      {page < pages
-        ? <Link href={pageHref(page + 1)} prefetch={false} rel="next">{t("下一页 →", "Next →")}</Link>
-        : <span aria-disabled="true">{t("下一页 →", "Next →")}</span>}
+      {pageButton("prev")}
+      <b aria-live="polite">{page} <em>/ {pages}</em></b>
+      {pageButton("next")}
     </nav>
   );
 
   return (
     <div className={css.workspace}>
       <div className={css.heading}>
-        <h1>{featured ? t("首页精选", "Featured sites") : t("网站管理", "Sites")}
-          <small>{resultCount}{hasFilters ? " / " + totalLinkCount : ""}</small>
+        <h1>{scope?.name ?? (featuredView ? t("首页精选", "Featured sites") : t("网站管理", "Sites"))}
+          {(scope || hasFilters) && <small>{resultCount}{hasFilters ? " / " + (scope?.count ?? totalLinkCount) : ""}</small>}
         </h1>
-        <button type="button" className={css.new} onClick={() => openEditor(null)}>
-          <svg width="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M10 3v14M3 10h14" /></svg>
-          {t("新增站点", "New link")}
-        </button>
+        <div className={css.create}>
+          {scope && <button type="button" className={studio.secondary}
+            onClick={() => setCategoryEditor(scope)}>{t("编辑分类", "Edit category")}</button>}
+          {categories.length > 0 ? <button type="button" className={studio.primary} onClick={() => openEditor(null)}>
+            <ControlIcon name="add" size={17} />{t("新增站点", "New site")}
+          </button> : <Link href="/admin/links?newCategory=1" className={studio.primary}><ControlIcon name="add" size={17} />{t("新增分类", "New category")}</Link>}
+        </div>
       </div>
-      {notice && <div className={css.notice} role="status">{notice}</div>}
-      <form key={JSON.stringify(filters)} action="/admin/links" method="get" className={css.filters}>
+      {!featuredView && <SiteViews categories={categories} locale={locale} view={scope ? "category" : "all"} />}
+      {notice && <StudioNotice locale={locale} message={notice} onDismiss={() => setNotice("")} />}
+      <form key={JSON.stringify(filters)} action="/admin/links" method="get" className={css.filters}
+        onSubmit={event => { event.preventDefault(); filter(event.currentTarget); }}
+        onChange={event => { if (event.target instanceof HTMLSelectElement) filter(event.currentTarget); }}>
+        {!featuredView && <input type="hidden" name="view" value={scope ? "category" : "all"} />}
         <div className={css.tools}>
           <label className={css.search}>
             <SearchIcon width={19} />
-            <input name="q" type="search" autoComplete="off" defaultValue={filters.q} aria-label={t("搜索站点", "Search links")} placeholder={t("搜站点、域名或用途", "Search by name, domain or use")} />
+            <input ref={search} aria-keyshortcuts="/" name="q" type="search" autoComplete="off" defaultValue={filters.q} aria-label={t("搜索站点", "Search links")} placeholder={t("搜站点、域名或用途", "Search by name, domain or use")} />
+            <kbd aria-hidden="true">/</kbd>
           </label>
-          <select name="category" aria-label={t("分类", "Category")} defaultValue={filters.category}>
+          {scope ? <input type="hidden" name="category" value={scope.id} /> :
+          <select name="category" aria-label={t("分类", "Category")} defaultValue={filters.category === ADMIN_FEATURED_CATEGORY_FILTER ? "" : filters.category}>
             <option value="">{t("全部分类", "All categories")}</option>
-            <option value={ADMIN_FEATURED_CATEGORY_FILTER}>{t("首页精选", "Featured")}</option>
             {categories.map(c => <option value={c.id} key={c.id}>{c.name}</option>)}
-          </select>
-          <button className={css.more} type="button" aria-expanded={expanded} aria-controls="site-filters" onClick={() => setExpanded(!expanded)}>
+          </select>}
+          <button className={css.more} type="button" aria-label={t("筛选", "Filters")} aria-expanded={expanded} aria-controls="site-filters" onClick={() => setExpanded(!expanded)}>
             <svg width="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
               <path d="M1 5h5m4 0h9M1 15h9m4 0h5" /><circle cx="8" cy="5" r="2" /><circle cx="12" cy="15" r="2" />
             </svg>
-            {t("筛选", "Filters")}{hasAdvanced && <i />}
+            <span>{t("筛选", "Filters")}</span>{hasAdvanced && <i />}
           </button>
-          <button className={css.apply} type="submit">{t("查询", "Apply")}</button>
-          {hasFilters && <Link href="/admin/links" className={css.reset}>{t("重置", "Reset")}</Link>}
+          <button className={css.apply} type="submit">{searching ? t("查询中", "Searching") : t("查询", "Search")}</button>
+          {hasFilters && <Link href={resetHref} className={css.reset}>{t("重置", "Reset")}</Link>}
         </div>
         <div id="site-filters" className={css.secondary} hidden={!expanded}>
+          {featuredView ? <input type="hidden" name="featured" value="true" /> :
           <label>{t("精选", "Featured")}
-            <select name="featured" defaultValue={filters.featured}>
+            <select name="featured" defaultValue={featured ? "true" : filters.featured}>
               <option value="all">{t("全部", "All")}</option>
               <option value="true">{t("只看精选", "Featured only")}</option>
               <option value="false">{t("排除精选", "Not featured")}</option>
             </select>
-          </label>
+          </label>}
           <label>{t("访问状态", "Availability")}
             <select name="status" defaultValue={filters.status}>
               <option value="all">{t("全部", "All")}</option>
@@ -225,46 +323,9 @@ export function LinkManagementWorkspace({
         </Link>
         {pager}
       </div>
-      {visibleSelection.length > 0 && (
-        <div className={css.bulk}>
-          <strong>{t(`本页已选 ${visibleSelection.length} 项`, `${visibleSelection.length} selected on this page`)}</strong>
-          <button className={css.unselect} type="button" onClick={() => setSelected([])}>{t("清空选择", "Clear selection")}</button>
-          <form action={bulkAssignCategoryAction}>
-            <input type="hidden" name="ids" value={payload} />
-            <select name="categoryId" required defaultValue="" aria-label={t("目标分类", "Target category")}>
-              <option value="" disabled>{t("选择分类", "Choose category")}</option>
-              {categories.map(category => <option value={category.id} key={category.id}>{category.name}</option>)}
-            </select>
-            <SubmitButton pendingLabel={t("移动中…", "Moving…")}>{t("移动", "Move")}</SubmitButton>
-          </form>
-          <form action={bulkFeatureLinksAction}>
-            <input type="hidden" name="ids" value={payload} />
-            <SubmitButton pendingLabel={t("设置中…", "Applying…")}>{t("设为精选", "Feature")}</SubmitButton>
-          </form>
-          <form action={bulkUnfeatureLinksAction}>
-            <input type="hidden" name="ids" value={payload} />
-            <SubmitButton pendingLabel={t("设置中…", "Applying…")}>{t("取消精选", "Unfeature")}</SubmitButton>
-          </form>
-          <form action={bulkRefreshFaviconAction}>
-            <input type="hidden" name="ids" value={payload} />
-            <SubmitButton pendingLabel={t("更新中…", "Updating…")}>{t("更新图标", "Refresh icons")}</SubmitButton>
-          </form>
-          {advancedEnabled && <form action={bulkRefreshMetadataAction}>
-            <input type="hidden" name="ids" value={payload} />
-            <SubmitButton pendingLabel={t("更新中…", "Updating…")}>{t("更新网页信息", "Refresh metadata")}</SubmitButton>
-          </form>}
-          <form action={bulkDeleteLinksAction} onSubmit={event => {
-            if (!window.confirm(t(`删除已选的 ${visibleSelection.length} 个站点？此操作无法撤销。`, `Delete ${visibleSelection.length} selected sites? This cannot be undone.`))) event.preventDefault();
-          }}>
-            <input type="hidden" name="ids" value={payload} />
-            <SubmitButton className={css.delete} pendingLabel={t("删除中…", "Deleting…")}>{t("删除", "Delete")}</SubmitButton>
-          </form>
-        </div>
-      )}
-
-      <div className={css.records}>
+      <div className={css.records} aria-busy={searching}>
         <div className={css.legend}>
-          <input ref={pageSelection} type="checkbox" checked={allSelected} disabled={!links.length} aria-label={t("全选本页", "Select this page")}
+          <input ref={pageSelection} type="checkbox" checked={allSelected} disabled={!links.length || applying} aria-label={t("全选本页", "Select this page")}
             onChange={() => setSelected(allSelected ? [] : links.map(site => site.id))} />
           <span>{t("站点", "Site")}</span>
           <span className={css.category}>{t("分类", "Category")}</span>
@@ -272,7 +333,7 @@ export function LinkManagementWorkspace({
           <span className={css.updated}>{t("更新日期", "Updated")}</span>
           <span className={css.actions}>{t("操作", "Actions")}</span>
         </div>
-        {links.map(site => {
+        {links.map((site, index) => {
           const status = reviewStatus(site);
           const needsReview = status === "warning" || status === "broken";
           const partial = detailsOnly(site);
@@ -283,10 +344,10 @@ export function LinkManagementWorkspace({
           const detail = [...new Set([...labels, ...tags])].join(" · ");
           return (
             <div key={site.id} className={css.row}>
-              <input type="checkbox" checked={visibleSelection.includes(site.id)} aria-label={t(`选择 ${site.title}`, `Select ${site.title}`)}
+              <input type="checkbox" checked={visibleSelection.includes(site.id)} disabled={applying} aria-label={t(`选择 ${site.title}`, `Select ${site.title}`)}
                 onChange={() => setSelected(ids => ids.includes(site.id) ? ids.filter(id => id !== site.id) : [...ids, site.id])} />
               <button type="button" className={css.site} onClick={() => openEditor(site)} title={site.description}>
-                <WebsiteIcon linkId={site.id} url={site.url} icon={site.icon} iconUrl={site.iconUrl}
+                <WebsiteIcon eager={index < 9} linkId={site.id} url={site.url} icon={site.icon} iconUrl={site.iconUrl}
                   faviconUrl={site.metadata?.faviconUrl ?? site.faviconUrl} preferredSource={site.preferredFaviconSource} title={site.title} />
                 <span>
                   <strong>{site.title}{site.featured && <i aria-label={t("首页精选", "Featured")} title={t("首页精选", "Featured")}>✳</i>}</strong>
@@ -322,13 +383,22 @@ export function LinkManagementWorkspace({
           );
         })}
         {!links.length && <div className={css.empty}>
-          <p>{hasFilters ? t("没有找到符合条件的站点", "No matching sites") : t("还没有收录网站", "No sites yet")}</p>
-          {hasFilters ? <Link href="/admin/links">{t("查看全部站点", "View all sites")}</Link> :
+          <p>{hasFilters ? t("没有找到符合条件的站点", "No matching sites") : featuredView ? t("还没有精选站点", "No featured sites yet") : scope
+            ? t("这个分类还没有站点", "No sites in this category yet") : t("还没有收录网站", "No sites yet")}</p>
+          {hasFilters ? <Link href={resetHref}>{t("清除筛选", "Clear filters")}</Link> :
+            featuredView && totalLinkCount ? <Link href={allSites}>{t("从已有站点中选择", "Choose from all sites")}</Link> :
             categories.length ? <button type="button" onClick={() => openEditor(null)}>{t("添加第一个站点", "Add your first site")}</button> :
-            <Link href="/admin/categories">{t("先创建一个分类", "Create a category first")}</Link>}
+            <Link href="/admin/links?newCategory=1">{t("先创建一个分类", "Create a category first")}</Link>}
         </div>}
       </div>
       {pager}
+      {visibleSelection.length > 0 && <SelectionBar locale={locale} categories={categories}
+        selected={links.filter(site => visibleSelection.includes(site.id))} advanced={advancedEnabled}
+        busy={applying} failed={failed} onRun={applySelection}
+        onClear={() => { setSelected([]); pageSelection.current?.focus({ preventScroll: true }); }}
+        onRemoved={() => finishSelection(t("已删除", "Deleted"))} />}
+      {categoryEditor && <CategoryEditor category={categoryEditor} locale={locale}
+        nextOrder={categoryEditor.sortOrder} onClose={closeCategory} />}
       {editor && <SiteEditor key={deepLink || editor.site?.id || "new"} site={editor.site} prefillUrl={prefillUrl} locale={locale} categories={categories} categoryId={categoryId}
         featured={featured} onClose={closeEditor} />}
     </div>

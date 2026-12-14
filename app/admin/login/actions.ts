@@ -1,6 +1,6 @@
 "use server";
 
-import { AuthError } from "next-auth";
+import { AuthError, CredentialsSignin } from "next-auth";
 
 import { signIn } from "@/auth";
 import { resolveAdminLocale } from "@/lib/admin-locale";
@@ -21,6 +21,9 @@ export async function authenticate(_: LoginState, formData: FormData): Promise<L
 
     return {};
   } catch (error) {
+    if (error instanceof CredentialsSignin && error.code === "cooldown") {
+      return { error: locale === "zh" ? "登录尝试过多，请稍等一分钟再试。" : "Too many attempts. Try again in a minute." };
+    }
     if (error instanceof AuthError) {
       return {
         error: locale === "zh" ? "账号或密码不正确。" : "Incorrect username or password."

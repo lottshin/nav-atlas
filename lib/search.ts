@@ -128,6 +128,7 @@ export async function getPublicDirectoryCatalog(): Promise<PublicDirectoryLink[]
         titleEn: link.titleEn,
         descriptionEn: link.descriptionEn,
         coverUrl: normalizeCoverUrl(link.coverUrl ?? ""),
+        illustration: link.illustration,
         url: link.url,
         description: link.description,
         icon: link.icon,
@@ -232,7 +233,9 @@ export async function searchDirectory(
   input?: Partial<SearchDirectoryParams>,
   snapshot?: PublicDirectoryLink[]
 ): Promise<SearchDirectoryResult> {
-  const params = normalizeSearchParams(input);
+  // Public directory pages, the command palette and saved views share this
+  // entry point. Health observations are only available to admin queries.
+  const params = normalizeSearchParams({ ...input, status: "all" });
   const catalog = snapshot ?? await getPublicDirectoryCatalog();
   let projectionScopedCatalog = catalog;
 

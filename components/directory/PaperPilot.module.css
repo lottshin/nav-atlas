@@ -22,6 +22,18 @@
   transform: translateY(91%);
 }
 .aircraft { transform-origin: 52% 62%; }
+.aircraft[data-flight] {
+  position: relative;
+  z-index: 12;
+  transform-origin: center;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 3px #10132122);
+}
+.aircraft[data-flight="parked"] { pointer-events: auto; }
+.aircraft[data-flight="parked"] svg { animation: hover 2.6s ease-in-out infinite; }
+.aircraft[data-flight="parked"]:hover svg { animation: none; scale: 1.04; }
+.pilot:has(.aircraft[data-flight]) .trail { opacity: .28; }
+.pilot:has(.aircraft[data-flight]) { pointer-events: none; }
 .pilot[data-away="true"] .aircraft { opacity: 0; }
 .pilot:disabled .aircraft { opacity: .4; }
 .paw { transform-origin: 40px 65px; }
@@ -56,6 +68,7 @@
   62% { transform: scaleY(.08); }
 }
 @keyframes stream { to { stroke-dashoffset: 14; } }
+@keyframes hover { 50% { transform: translateY(-5px) rotate(-3deg); } }
 @keyframes wave {
   25%, 70% { transform: translate(-4px,-8px) rotate(-20deg); }
   50% { transform: translate(-3px,-8px) rotate(8deg); }

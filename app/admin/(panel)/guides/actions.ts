@@ -2,16 +2,35 @@
 
 import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
-import { discardGuideDraft, GuideError, pickGuideSite, saveGuide, type Guide, type GuideIntent } from "@/lib/guides";
+import { discardGuideDraft, GuideError, guideSitePage, pickGuideSite, saveGuide, type Guide, type GuideIntent } from "@/lib/guides";
 import { getLinkRecords } from "@/lib/repository";
+import { generateGuideCopy, type GuideResult } from "@/lib/description-model";
+import { validGuideRequest, type GuideSource } from "@/lib/guide-copy";
 
-export async function findSites(query: string) {
-  if (!(await auth())?.user || typeof query !== "string" || query.length > 200) return [];
-  const term = query.toLowerCase().trim();
-  return (await getLinkRecords())
-    .filter(site => !term || [site.title, site.url, site.titleEn, site.description, site.descriptionEn]
-      .some(field => field?.toLowerCase().includes(term)))
-    .slice(0, 25).map(pickGuideSite);
+export async function suggestGuide(draft: GuideSource, targets: string[]): Promise<GuideResult> {
+  if (!(await auth())?.user) return { ok: false, reason: "disabled" };
+  if (!validGuideRequest(draft, targets)) return { ok: false, reason: "invalid" };
+  if (!draft.items.length && ![draft.title, draft.titleEn, draft.intro, draft.introEn].some(text => text.trim())) {
+    return { ok: false, reason: "insufficient" };
+  }
+  const links = new Map((await getLinkRecords()).map(site => [site.id, site]));
+  const ordered = draft.items.flatMap(item => links.get(item.linkId) ?? []);
+  if (ordered.length !== draft.items.length) return { ok: false, reason: "invalid" };
+  return generateGuideCopy(draft, ordered, targets);
+}
+
+export async function findSites(query: string, exclude: string[] = [], page = 1) {
+  if (!(await auth())?.user || typeof query !== "string" || query.length > 200 ||
+      !Number.isSafeInteger(page) || page < 1 || !Array.isArray(exclude) || exclude.length > 60 ||
+      exclude.some(id => typeof id !== "string" || id.length > 255)) return null;
+  return guideSitePage(await getLinkRecords(), query, exclude, page);
+}
+
+export async function recoverSites(ids: string[]) {
+  if (!(await auth())?.user || !Array.isArray(ids) || ids.length > 60 ||
+      ids.some(id => typeof id !== "string" || id.length > 255)) return [];
+  const chosen = new Set(ids);
+  return (await getLinkRecords()).filter(site => chosen.has(site.id)).map(pickGuideSite);
 }
 
 export async function editGuide(input: Guide, intent: GuideIntent) {

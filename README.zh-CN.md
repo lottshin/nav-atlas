@@ -14,7 +14,9 @@
 
 ## 纸飞机特送
 
-点一下纸飞机上的小猫，拆开它送来的礼盒，看看随机抽到了哪个网站。还想逛逛，就点「再拆一份」。
+点一下纸飞机上的小猫，拆开「今日特送」。喜欢就点票面上的书签，还想逛逛就「再拆一份」。偶尔会收到星光礼盒，过节还有特别装扮。
+
+在电脑首页停留一会儿，小猫可能会飞到某个网站旁边。这时点它，拆到的就是那家网站。「我的收藏」在礼物窗口里，书签只在当前浏览器保存站点编号。
 
 <p align="center">
   <img src="docs/images/air-mail-zh.gif" width="800" alt="小猫乘纸飞机送来礼盒，拆开后彩纸飞散，露出 Letterboxd 推荐票。" />
@@ -26,7 +28,7 @@
 
 ![Nav Atlas 工作台：粘贴网址、撰写专题，预览首页的精选内容](docs/images/studio-zh.webp)
 
-- **收录网站。** 粘贴网址或批量导入浏览器书签，核对自动填写的标题、简介和分类。可以自选封面，留空则用站内插画。
+- **收录网站。** 粘贴网址或批量导入浏览器书签，核对自动填写的标题、简介和分类。可自动匹配或手选插画，也可以在「网站设置」接入大模型，生成中英文简介并推荐已有分类。
 - **发布专题。** 排好站点顺序，写下推荐理由，预览中英文效果。发布后可以继续改草稿，访客仍然看到上一版。
 - **日常维护。** 巡检会区分页面不存在和网络超时。遇到疑似失效的链接，可以手动记录不同网络的访问结果再判断。后台还能检查站点地图，在浏览器本地查看 Search Console 的 CSV 报表。
 
@@ -43,7 +45,7 @@ npm ci
 
 使用 PowerShell 时，把复制命令换成 `Copy-Item .env.example .env.local`。
 
-打开从[配置模板](.env.example)复制的 `.env.local`，设置 `ADMIN_USERNAME` 和 `ADMIN_PASSWORD`。运行两次 `openssl rand -hex 32`，把两个不同的随机值分别填入 `AUTH_SECRET` 和 `JOB_RUNNER_SECRET`。保留 `NAV_STORAGE_MODE=file`。
+启动前打开从[配置模板](.env.example)复制的 `.env.local`，填写 `ADMIN_USERNAME`，为 `ADMIN_PASSWORD` 设置至少 12 个字符的独立密码。用 `openssl rand -hex 32` 生成 `AUTH_SECRET`。保留 `NAV_STORAGE_MODE=file`，不用内部任务接口时将 `JOB_RUNNER_SECRET` 留空，定时巡检仍然可用。
 
 ```sh
 npm run dev

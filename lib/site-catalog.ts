@@ -24,7 +24,7 @@ export async function publicPaths() {
     }
   }
   for (const view of savedViews) {
-    if (view.published && matchDirectory(catalog, normalizeSearchParams(view.queryState)).total) {
+    if (view.published && matchDirectory(catalog, normalizeSearchParams({ ...view.queryState, status: "all" })).total) {
       paths.add("/view/" + encodeURIComponent(view.slug));
     }
   }

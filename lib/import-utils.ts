@@ -1,5 +1,6 @@
 import { normalizeCoverUrl, normalizeWebsiteUrl } from "@/lib/link-editor";
 import type { LinkPresentation } from "@/lib/types";
+import { isIllustrationId } from "@/lib/illustrations";
 import { isHttpUrl, isSafeIconInput } from "@/lib/url-safety";
 
 export type ImportPreviewItem = LinkPresentation & {
@@ -70,6 +71,10 @@ export function parseJsonImportText(text: string): ImportPreviewItem[] {
         const value = source[key];
         if (typeof value === "string") presentation[key] = value.trim() || null;
         if (value === null) presentation[key] = null;
+      }
+      if (source.illustration === null || source.illustration === "") presentation.illustration = null;
+      else if (typeof source.illustration === "string" && isIllustrationId(source.illustration)) {
+        presentation.illustration = source.illustration;
       }
       if (source.coverUrl === null || source.coverUrl === "") presentation.coverUrl = null;
       else if (typeof source.coverUrl === "string") {

@@ -4,27 +4,52 @@ import { useEffect, useRef, useState } from "react";
 import type { SiteCard } from "@/lib/directory-window";
 import { CatPlane } from "./CatPlane";
 import { Delivery } from "./Delivery";
+import { drawIndex, holiday, openedToday, type Edition, type Holiday } from "./air-mail";
+import { usePatrol } from "./use-patrol";
 import styles from "./PaperPilot.module.css";
 
-export function PaperPilot({ count, getGift, english }: {
+type Letter = {
+  number: number;
+  site: SiteCard;
+  edition: Edition;
+  season: Holiday;
+  x: number;
+  y: number;
+  width: number;
+};
+
+export function PaperPilot({ count, getGift, english, patrol, scope }: {
   count: number;
   getGift: (index: number) => Promise<SiteCard | undefined>;
   english: boolean;
+  patrol: boolean;
+  scope: string;
 }) {
   const label = english ? "Send me a surprise" : "收一份神秘礼物";
   const eyes = useRef<SVGGElement>(null);
   const pupils = useRef<SVGGElement>(null);
-  const [delivery, setDelivery] = useState<{ site: SiteCard; x: number; y: number; width: number } | null>(null);
+  const [delivery, setDelivery] = useState<Letter | null>(null);
+  const [season, setSeason] = useState<Holiday>(null);
   const plane = useRef<HTMLSpanElement>(null);
   const bag = useRef<number[]>([]);
   const sequence = useRef(0);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const stop = usePatrol(plane, patrol && !delivery && !busy);
+
+  useEffect(() => {
+    const today = () => setSeason(holiday(new Date()));
+    today();
+    window.addEventListener("focus", today);
+    return () => window.removeEventListener("focus", today);
+  }, []);
+
   useEffect(() => {
     bag.current = [];
     setBusy(false);
+    setFailed(false);
     sequence.current++;
-  }, [count]);
+  }, [count, scope]);
 
   useEffect(() => {
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -58,25 +83,27 @@ export function PaperPilot({ count, getGift, english }: {
     };
   }, []);
 
-  async function send() {
-    if (!count || busy) return;
+  async function send(station?: HTMLAnchorElement | null) {
+    if (!count || busy || !plane.current) return;
+    const rect = plane.current.getBoundingClientRect();
     setBusy(true);
     setFailed(false);
     const id = ++sequence.current;
     if (bag.current.length >= count) bag.current = [];
-    let index = Math.floor(Math.random() * (count - bag.current.length));
-    for (const used of bag.current) {
-      if (used > index) break;
-      index++;
-    }
+    const now = new Date();
+    const daily = !openedToday(now);
+    const index = station?.isConnected ? Number(station.dataset.index) : drawIndex(count, bag.current, now, daily);
+    const edition = daily ? "daily" : Math.random() < 1 / 12 ? "rare" : "regular";
     try {
       const site = await getGift(index);
       if (id !== sequence.current || !plane.current) return;
       if (!site) throw new Error("Site unavailable");
-      bag.current.push(index);
-      bag.current.sort((a, b) => a - b);
-      const rect = plane.current.getBoundingClientRect();
-      setDelivery({ site, x: rect.x + rect.width / 2, y: rect.y + rect.height / 2, width: rect.width });
+      if (!bag.current.includes(index)) {
+        bag.current.push(index);
+        bag.current.sort((a, b) => a - b);
+      }
+      setDelivery({ number: id, site, edition, season: holiday(now),
+        x: rect.x + rect.width / 2, y: rect.y + rect.height / 2, width: rect.width });
     } catch {
       if (id === sequence.current) setFailed(true);
     } finally {
@@ -87,15 +114,22 @@ export function PaperPilot({ count, getGift, english }: {
   return (
     <>
       <button className={styles.pilot} type="button" aria-label={label} title={label}
-        disabled={!count} aria-busy={busy} aria-haspopup="dialog" onClick={send} data-away={!!delivery}>
+        disabled={!count} aria-busy={busy} aria-haspopup="dialog" onClick={event => {
+          void send(plane.current?.contains(event.target as Node) ? stop.current : null);
+        }} data-away={!!delivery}>
         <svg className={styles.trail} viewBox="0 0 60 38" fill="none" stroke="currentColor" aria-hidden="true">
           <path d="M2 33C11 21 31 19 30 28C29 37 14 31 25 19Q36 8 57 7"/>
         </svg>
-        <span className={styles.aircraft} ref={plane}><CatPlane eyes={eyes} pupils={pupils} /></span>
+        <span className={styles.aircraft} ref={plane}><CatPlane eyes={eyes} pupils={pupils} season={season} /></span>
       </button>
       {failed && !delivery && <span role="status">{english ? "Please retry" : "请重试"}</span>}
-      {delivery && <Delivery key={delivery.site.id} {...delivery} more={count > 1} english={english}
-        onAgain={send} onDismiss={() => { sequence.current++; setBusy(false); setDelivery(null); }} />}
+      {delivery && <Delivery key={delivery.number} {...delivery} more={count > 1} english={english}
+        failed={failed} busy={busy} onAgain={() => void send()} onDismiss={() => {
+          sequence.current++;
+          setBusy(false);
+          setFailed(false);
+          setDelivery(null);
+        }} />}
     </>
   );
 }

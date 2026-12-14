@@ -1,0 +1,18 @@
+.error { color: var(--admin-status-broken); font-size: 14px; }
+.summary, .pager, .row { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.summary { flex-wrap: wrap; padding-top: 16px; border-top: 1px solid var(--studio-line); }
+.summary strong { font-size: 16px; }
+.summary p { margin-top: 3px; }
+.mapping { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 14px; }
+.mapping small, .row small, .row > span:not([class]), .pager { color: var(--studio-muted); font-size: 13px; font-weight: 400; }
+.pager button { min-height: 38px; padding: 7px 12px; }
+.row { padding: 15px 0; border-top: 1px solid var(--studio-line); font-size: 15px; }
+.row div { min-width: 0; overflow-wrap: anywhere; }
+.row > span { flex: none; }
+.row small { display: block; margin-top: 5px; }
+.row p { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+@media (max-width: 480px) {
+  .pager { gap: 8px; }
+  .pager button { padding-inline: 8px; }
+  .row { align-items: baseline; }
+}

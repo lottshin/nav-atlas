@@ -1,4 +1,3 @@
-import { summaryFor } from "@/lib/directory-summary";
 import { englishCategory, englishDescription, englishTitle } from "@/lib/directory-english";
 import type { FacetOption, PublicDirectoryLink, SearchDirectoryParams, SearchDirectoryResult, SearchSort } from "@/lib/types";
 
@@ -6,7 +5,6 @@ export function englishSearchText(link: PublicDirectoryLink) {
   return [
     link.titleEn || englishTitle(link.displayTitle),
     link.descriptionEn || englishDescription(link.displayDescription),
-    summaryFor(link.displayDescription),
     englishCategory(link.categoryName)
   ]
     .join(" ").toLowerCase();

@@ -1,0 +1,32 @@
+.panel .form { grid-template-columns:minmax(0, 1fr); }
+.form label { color:var(--studio-ink); font-size:14px; font-weight:580; }
+.secret { display:grid; position:relative; min-width:0; }
+.form .secret input { padding-inline-end:50px; }
+.secret input::-ms-reveal { display:none; }
+.reveal {
+  position:absolute; inset-inline-end:3px; top:50%; transform:translateY(-50%);
+  display:grid; place-items:center; width:44px; height:44px;
+  padding:0; background:none; border:0; color:var(--studio-muted); border-radius:7px;
+}
+.reveal:hover, .panel a:hover { color:var(--studio-accent); }
+.panel :is(button,a):focus-visible { outline:2px solid var(--studio-accent); outline-offset:3px; }
+.panel .reveal:focus-visible { outline-offset:-4px; }
+.form .error, .form .caps { font-size:13px; line-height:1.5; }
+.form .error { color:var(--admin-status-broken); margin:-8px 0 0; }
+.form .caps { color:var(--admin-status-warning); }
+.panel .form button[type=submit]:hover:enabled { background:var(--studio-accent); color:var(--studio-surface); }
+.panel .form button[type=submit]:disabled { opacity:.65; cursor:progress; }
+@media (prefers-reduced-motion:no-preference) {
+  .form button, .panel a { transition:background-color .16s,color .16s,opacity .16s; }
+}
+@media(max-width:680px) {
+  .panel .form { gap:17px; margin-bottom:12px; }
+  .panel .form input { font-size:16px; min-height:48px; }
+  .panel .form + a { min-height:44px; display:inline-flex; align-items:center; }
+  .panel > div:last-child { padding:12px clamp(16px,5vw,24px) 10px; }
+}
+@media(max-width:360px), (max-width:680px) and (max-height:680px) {
+  .panel > div:first-child { padding-block:12px; }
+  .panel h1 { font-size:25px; margin:8px 0 16px; }
+  .panel .form { gap:14px; }
+}

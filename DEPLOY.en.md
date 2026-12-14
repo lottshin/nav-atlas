@@ -16,23 +16,28 @@ The [Compose file](docker-compose.yml) uses paths relative to the checkout. If y
     └── env/production.env    # Runtime configuration outside the checkout
 ```
 
-Choose a location your deployment account can write to. The examples use `/opt/nav-website`. The image runs as the non-root `node` user, typically UID and GID 1000 on Linux.
+Choose a location your deployment account can write to. The examples use `/opt/nav-website`. The image includes Node.js 22 and runs as the non-root `node` user, typically UID and GID 1000 on Linux.
 
 ```sh
 mkdir -p /opt/nav-website/shared/data /opt/nav-website/shared/env
 sudo chown 1000:1000 /opt/nav-website/shared/data
 ```
 
-Create `shared/env/production.env` from the [production template](.env.production.example) and replace the placeholders. In 1Panel you can set the same variables directly on the container.
+For a new installation, create `shared/env/production.env` from the [production template](.env.production.example). Set your admin credentials, session secret and public origin. In 1Panel you can set the same variables directly on the container. **Production startup fails if passwords or secrets are too short, reused or set to sample values.**
 
 | Variable | Value |
 | --- | --- |
 | `NAV_STORAGE_MODE` | Start with `file`. For PostgreSQL, set this to `database` and supply `DATABASE_URL`. |
-| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | Credentials for `/admin`. |
-| `AUTH_SECRET` | Session secret. Generate one with `openssl rand -hex 32` and keep it across upgrades. |
+| `NAV_INTAKE_DNS_PROXY` | Optional. If a local proxy returns only synthetic addresses in `198.18.0.0/15`, set its loopback URL (e.g. `http://127.0.0.1:7897`) and restart. Only for HTTPS intake on the default port: the proxy carries a hostname-only Cloudflare DNS query. The app checks the resulting public IPs and connects directly. This is independent of model proxy settings. |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | Credentials for `/admin`. Use a unique password of at least 12 characters, different from the username. |
+| `AUTH_SECRET` | A separate session secret of at least 32 characters. Generate one with `openssl rand -hex 32`. |
 | `NEXTAUTH_URL` | Public origin, for example `https://nav.example.com`. |
 | `NAV_PUBLIC_URL` | Optional. Canonical links, social images and the sitemap use this origin, falling back to `NEXTAUTH_URL`. |
-| `JOB_RUNNER_SECRET` | A separate secret for the internal task runner and favicon cache cleanup endpoints. |
+| `JOB_RUNNER_SECRET` | Leave blank to disable the internal task runner and favicon cache cleanup endpoints. To use them, generate a separate key of at least 32 characters. |
+| `NAV_TRUST_PROXY` | Defaults to `false`, with one shared rate limit for failed logins. Set to `true` for per-IP limits only if a trusted proxy overwrites `X-Real-IP` and clients cannot bypass it to reach the app directly. |
+| `NAV_MODEL_PROXY`, `NAV_MODEL_PROXY_BASES` | Optional. Leave unset for normal DNS. If a local proxy synthesizes addresses in `198.18.0.0/15`, set a loopback CONNECT proxy (e.g. `http://127.0.0.1:7897`) and a comma-separated list of exact HTTPS bases (e.g. `https://gateway.example/v1`). Restart the app. In Docker, loopback refers to the container itself. Only model discovery and generation use this route, never ordinary site fetches. |
+
+Admin sessions last 12 hours. Changing the username, password or session secret invalidates existing sessions.
 
 On first read, file mode creates an empty `navigation-store.json` if none exists. To move an existing directory, stop the old process, copy the **entire** `data/` folder and check that the container user can read and write every file.
 
@@ -84,22 +89,25 @@ location / {
 1. Open `/` and switch languages. The browser tab should read “众所周知” in Chinese and “As we all know” in English.
 2. Sign in at `/admin`, add a category and a site, then restart the container. If those changes disappear, inspect the volume path and permissions.
 3. Check the public origin in `/robots.txt` and `/sitemap.xml`. Review the sharing preview under **SEO & traffic**. Recreate the container after changing environment variables.
-4. To schedule checks, enable them under **Link checks**. They are off by default. Once enabled, the Node.js process checks up to eight sites due for review every five minutes. No cron job is required.
+4. To schedule checks, enable them under **Link checks**. They are off by default. Once enabled, the Node.js process checks up to eight sites due for review every five minutes. This requires neither cron nor `JOB_RUNNER_SECRET`.
 
 ## Upgrades and rollbacks
 
 1. Record the current image tag or commit. Pause writes and back up `shared/data/` and `shared/env/production.env`. If you use PostgreSQL, back up the database as well and check the schema instructions below.
-2. **Image:** pull the target image and recreate the container with the same mounts and settings. **Source:** run `git pull --ff-only` in `app/`, then `docker compose up -d --build`.
-3. Verify sign-in, sites, guides and the sitemap. To roll back, stop the new container and switch to the previous image or commit. If data restoration is necessary, restore the files and database from the same point in time before restarting.
+2. Compare existing credentials with the [configuration requirements](#prepare-the-host). Replace only values that fail validation. Clear any old `JOB_RUNNER_SECRET` placeholder if you do not use the internal endpoints. **Never overwrite existing settings or data with templates or demo content.**
+3. **Image:** pull the target image and recreate the container with the original mounts and updated settings. **Source:** run `git pull --ff-only` in `app/`, then `docker compose up -d --build`.
+4. Verify sign-in, sites, guides and the sitemap. To roll back, stop the new container and switch to the previous image or commit. If data restoration is necessary, restore the files and database from the same point in time before restarting.
 
 **Back up `data/` in both storage modes.** In file mode, `navigation-store.json` holds sites, categories and settings. Both modes store guides and drafts in `guides.json`, the scheduler preference in `link-patrol.json` and manual network observations in `link-verifications.json`. Favicon preferences and cached icons live here too. An admin export is only a partial backup. Run one writer per data directory.
+
+Optional provider credentials are encrypted in `data/description-model.enc`, outside JSON exports. Reconfigure them after rotating `AUTH_SECRET`.
 
 ### Optional · PostgreSQL
 
 Provision PostgreSQL separately. The bundled Compose file starts only the application. Run the following commands from a **source checkout after `npm ci`**, with `DATABASE_URL` pointing to the target database. The production image omits the full development toolchain.
 
 - **Empty database:** run `npm run db:push` to create the schema.
-- **Existing installation with the older schema:** after taking a backup, apply the [upgrade script](prisma/upgrade-link-presentation.sql) before switching to the new app. It adds three nullable fields: `titleEn`, `descriptionEn` and `coverUrl`.
+- **Existing installation with the older schema:** after taking a backup, apply the [upgrade script](prisma/upgrade-link-presentation.sql) before switching to the new app. It adds four nullable fields: `titleEn`, `descriptionEn`, `coverUrl` and `illustration`.
 
 ```sh
 npx prisma db execute --schema prisma/schema.prisma --file prisma/upgrade-link-presentation.sql

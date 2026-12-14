@@ -6,7 +6,7 @@ export function isHttpUrl(value: string): boolean {
 
   try {
     const parsed = new URL(trimmed);
-    return parsed.protocol === "http:" || parsed.protocol === "https:";
+    return (parsed.protocol === "http:" || parsed.protocol === "https:") && !parsed.username && !parsed.password;
   } catch {
     return false;
   }
@@ -28,7 +28,7 @@ export function isSafeIconInput(value: string): boolean {
   }
 
   if (trimmed.startsWith("/")) {
-    return !trimmed.startsWith("//");
+    return !trimmed.startsWith("//") && !/[\\\s]/.test(trimmed);
   }
 
   if (/^data:/i.test(trimmed)) {

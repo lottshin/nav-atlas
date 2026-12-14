@@ -6,11 +6,25 @@ export type FaviconSourceInput = {
 };
 
 export function isImageLikeFavicon(value: string) {
-  return /^(https?:)?\/\//.test(value) || value.startsWith("/") || value.startsWith("data:image/");
+  return isRemoteFaviconSource(value) || /^\/(?![\/\\])/.test(value) || value.startsWith("data:image/");
 }
 
 export function isRemoteFaviconSource(value: string) {
-  return /^https?:\/\//i.test(value);
+  if (!/^https?:\/\//i.test(value)) return false;
+  try {
+    const url = new URL(value);
+    return !url.username && !url.password;
+  } catch { return false; }
+}
+
+// A saved override always wins. Among automatic candidates, try the last
+// successful one first, but only while it still belongs to this site.
+export function preferredFaviconSources(input: FaviconSourceInput, preferred?: string | null) {
+  const sources = buildFaviconSources(input);
+  if (!preferred || !sources.includes(preferred)) return sources;
+  const manual = new Set([input.iconUrl, input.icon]);
+  const explicit = sources.filter(source => manual.has(source));
+  return [...new Set([...explicit, preferred, ...sources])];
 }
 
 export function buildFaviconSources({ url, icon, iconUrl, faviconUrl }: FaviconSourceInput) {

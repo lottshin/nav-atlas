@@ -20,10 +20,10 @@ export function GuideArticle({ guide, sites, en }: {
     <article className={s.article} lang={en ? "en" : "zh-CN"}>
       <div className={s.banner}>
         <div>
-          <small>✳　{en ? "GUIDE" : "专题"}　/　{sitesInOrder.length} {en ? "SITES" : "个网站"}</small>
+          <small>✳　{en ? "GUIDE" : "专题"}　/　{sitesInOrder.length} {en ? (sitesInOrder.length === 1 ? "SITE" : "SITES") : "个网站"}</small>
           <h1>{heading}</h1>
         </div>
-        {first && <div className={s.art}><AtlasArt title={first.title} category="" url={first.url} coverUrl={first.coverUrl}/></div>}
+        {first && <div className={s.art}><AtlasArt title={first.title} category="" url={first.url} description={first.description} illustration={first.illustration} coverUrl={first.coverUrl}/></div>}
       </div>
       <p className={s.intro}>{en && guide.introEn || guide.intro}</p>
       <ol>

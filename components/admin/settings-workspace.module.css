@@ -1,0 +1,29 @@
+.workspace { min-width:0; }
+.dirty { display:inline-block; margin-left:6px; vertical-align:middle; width:6px; height:6px; border-radius:50%; background:var(--studio-accent); }
+.workspace [hidden] { display:none; }
+.workspace :is(input,textarea,select,button,summary) { scroll-margin-block:calc(var(--studio-top) + 16px) 100px; }
+.workspace :is(summary,button):focus-visible { outline:2px solid var(--studio-accent); outline-offset:3px; }
+.editor { min-width:0; }
+.editorTitle { font-size:20px; letter-spacing:-.035em; margin:0; }
+.editor .fieldTitle { display:flex; justify-content:space-between; gap:8px; }
+.editor small, .commit span { font-size:13px; color:var(--studio-muted); font-weight:450; font-variant-numeric:tabular-nums; }
+.editor details { border-top:1px solid var(--studio-line); padding-top:14px; }
+.editor summary { line-height:1.7; }
+.editor :is(input,textarea)[aria-invalid=true] { border-color:var(--admin-status-broken); }
+.commit {
+  display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px;
+  position:sticky; bottom:0; z-index:2;
+  background:var(--studio-bg); padding:16px 0 max(16px,env(safe-area-inset-bottom));
+}
+.commit span:empty { display:none; }
+.commit span[data-error=true] { color:var(--admin-status-broken); }
+@media(max-width:980px) {
+  .editor { display:contents; }
+  .commit { order:3; border-top:1px solid var(--studio-line); }
+}
+@media(max-width:520px) {
+  .editor fieldset { padding:16px; }
+  .commit { gap:8px; padding-top:10px; }
+  .commit button { flex:1 1 auto; }
+  .commit span { min-width:0; }
+}

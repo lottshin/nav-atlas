@@ -1,0 +1,13 @@
+@media (prefers-reduced-motion: no-preference) {
+  :global([data-live]) .blink { animation: blink .42s steps(1) 2; }
+  :global([data-live]) .clock { animation: pulse .93s var(--ease); }
+  :global([data-live]) .key { animation: strike .76s var(--ease); }
+  :global([data-live]) .shackle { animation: close .93s var(--ease); }
+  :global([data-live]) .lens { animation: inspect 1.2s var(--ease); }
+}
+
+@keyframes blink { 40% { opacity: 0; } }
+@keyframes pulse { 44% { scale: .68; rotate: 90deg; } }
+@keyframes strike { 44% { translate: 0 54px; scale: .8; } }
+@keyframes close { 38% { translate: 0 15px; } }
+@keyframes inspect { 36% { translate: -28px; } 69% { translate: 12px; } }

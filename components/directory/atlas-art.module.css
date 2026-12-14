@@ -76,7 +76,44 @@
   .live [data-part="palette"] ellipse { animation: ripple .81s calc(var(--i, 0) * 94ms) var(--ease) both; }
   .live [data-part="pin"] { animation: land .82s var(--ease) both; }
   .live [data-part="shadow"] { transform-origin: 180px 192px; animation: shadow .82s var(--ease) both; }
+  .live [data-part="scroll"] rect {
+    transform-box: fill-box;
+    transform-origin: center top;
+    animation: brush .68s calc(var(--i, 0) * 55ms) var(--ease) both;
+  }
+  .live [data-part="slides"] g { animation: spread .86s var(--ease) both; }
+  .live [data-part="wedge"] { animation: wedge 1s var(--ease) both; }
+  .live [data-part="eyes"] { transform-origin: 0 20px; animation: blink 1.3s ease-in-out both; }
+  .live [data-part="terrain"] path { animation: contour .86s calc(var(--i, 0) * 65ms) var(--ease) both; }
+  .live [data-part="gear"] { animation: gear 1.2s var(--ease) both; }
+  .live [data-part="pinion"] { animation: pinion 1.2s var(--ease) both; }
+  .live [data-part="flaps"] path { animation: unfold .93s var(--ease) both; transform-origin: 180px 106px; }
+  .live [data-part="flaps"] path:last-child { --tilt: -18deg; }
+  .live [data-part="exchange"] g { animation: swap .91s var(--ease) both; }
+  .live [data-part="exchange"] g:last-child { --shift: 28px; }
+  .live [data-part="synth"] rect {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: bars .61s calc(var(--i, 0) * 31ms) ease-in-out 2 both;
+  }
+  .live [data-part="vinyl"] { animation: vinyl 1.47s var(--ease) both; }
+  .live [data-part="stick"] { transform-origin: -33px 16px; animation: flick 1.05s var(--ease) both; }
+  .live [data-part="press"] { animation: press 1.05s var(--ease) both; }
 }
+
+@keyframes brush { from { transform: scaleY(.07); } }
+@keyframes spread { from { rotate: calc((1 - var(--i, 0)) * 14deg); } }
+@keyframes wedge { 45% { translate: 8px -9px; } }
+@keyframes blink { 26%, 41% { scale: 1; } 34% { scale: 1 .08; } 59%, 74% { translate: -9px; } }
+@keyframes contour { 42% { translate: -4px -8px; } }
+@keyframes gear { to { rotate: 60deg; } }
+@keyframes pinion { to { rotate: -60deg; } }
+@keyframes unfold { from { rotate: var(--tilt, 18deg); } 52% { rotate: calc(-.3 * var(--tilt, 18deg)); } }
+@keyframes swap { from { translate: var(--shift, -28px); } 55% { translate: calc(-.33 * var(--shift, -28px)); } }
+@keyframes bars { 44% { scale: 1 .38; } }
+@keyframes vinyl { to { rotate: 360deg; } }
+@keyframes flick { 37%, 52% { rotate: 39deg; } 71% { rotate: -5deg; } }
+@keyframes press { 40%, 54% { translate: 0 7px; } }
 
 @keyframes reel { to { transform: rotate(-72deg); } }
 @keyframes strip { to { stroke-dashoffset: -110; } }

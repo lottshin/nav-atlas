@@ -4,6 +4,8 @@
 
 Open `/admin` and sign in with the `ADMIN_USERNAME` and `ADMIN_PASSWORD` set at deployment. A new directory starts empty. Create a category before adding your first site, or start with **More tools → Import** if you have browser bookmarks.
 
+Select **Quick find** or press `Cmd K` / `Ctrl K` to find a site by name or domain, or jump to an admin tool. Use arrows and Enter to open a result. Press `/` to focus search in the site list. Use `Cmd S` / `Ctrl S` to save in the site editor or settings.
+
 ## Add your first site
 
 1. On **Overview**, select **Create your first category**. Enter a name and save. Nav Atlas can generate the category address.
@@ -11,28 +13,50 @@ Open `/admin` and sign in with the `ADMIN_USERNAME` and `ADMIN_PASSWORD` set at 
 3. Select **Autofill** and review the name, category and description. Only the URL and category are required. If you leave the name blank, the domain becomes the name.
 4. Turn on **Feature on home** to include the site in the homepage carousel. Check both languages in **Live preview**, then select **Create link**. The site is public as soon as you save.
 
-**Autofill** checks for duplicates before requesting the public page without its query string or fragment. It looks for a title, description and same-origin icon, and suggests a category. It fills blank fields only. Use **Undo autofill** to revert its suggestions, or type the details yourself if the page cannot be read.
+**Sites** opens in **Categories**. Select a category name to work inside it, or switch to **All**. To delete an empty category, edit it and confirm deletion without retyping its name.
+
+**Autofill** checks for duplicates before requesting the public page without its query string or fragment. It looks for a title, description and same-origin icon, and suggests a category. Retry updates automatic suggestions and preserves manual edits and preselected categories. **Undo autofill** restores only autofilled fields. If the page is unavailable and no usable details exist, the model call is skipped. Add a name or purpose and retry.
+
+### Optional: AI assistance
+
+Select **Set up AI** when assistance is off. Saved keys stay encrypted on the server; an empty field marked **Saved securely** reuses the stored key. To remove it, choose **Disconnect and clear settings**.
+
+1. In **Settings → AI assistance**, select Chat Completions, Responses, Anthropic Messages or Gemini. Enter a public HTTPS base URL and key. Editing the URL keeps your input. Saved keys are reused automatically for the same endpoint. For a new path or protocol on the same host and port, select **Use saved key**. A different host or port requires a new entry.
+2. During first setup, **Fetch models** can check the address before you enter a key. If the gateway requires authentication, enter a key to list available models, or type a model ID. Listing alone does not prove generation works. For synthetic DNS addresses, see the model proxy settings in the [deployment guide](../DEPLOY.en.md).
+3. **Test connection** drafts a sample using your unsaved form. Check the bilingual result and elapsed time before saving. Both testing and generation may incur provider charges. Fetching and testing do not change the stored configuration.
+4. **Autofill** uses the domain, site name, page title, description and existing category names. Review suggestions before saving. **Generate copy** or **Shorten copy** only changes descriptions and previews replacements first.
+
+Copy covers one purpose in one sentence per language. The limits are 32 Chinese characters and 16 English words within 100 characters. Invalid drafts are rewritten once and skipped if still invalid. If the provider is unavailable, Autofill tries a short first sentence or a topic label. Handwritten text is never truncated.
 
 | To change | Where to look |
 | --- | --- |
-| English name and description | Open **English copy**. Suggestions come from the page, existing translations or keywords, without a translation service. The public site uses your English copy first, then built-in translations, then the original text. |
-| Cover | In **Cover image**, enter an existing HTTPS image URL or a local static path such as `/covers/example.webp`. This field does not upload files. A missing or unreadable image falls back to automatic artwork. |
-| Display order | **More settings → Order** puts lower numbers first. You can also change the icon, poster label and list label here. |
+| English name and description | Open **English copy**. Without a model, suggestions come from the page, existing translations or keywords. The public site uses your English copy first, then built-in translations, then the original text. |
+| Cover | Under **Cover art**, pick a suggestion or open **Illustrations** to browse 168 prints by subject. Search in English or Chinese (try “podcast”). Click **Apply** and save the site. You can switch back to automatic matching anytime. An HTTPS image URL or local static path such as `/covers/example.webp` takes priority. If it fails to load, the illustration appears. |
+| Site icon | Leave **More settings → Site icon** blank for automatic discovery, or paste an icon URL. **Choose image** accepts PNG, JPEG and WebP up to 2 MB. Your browser resizes it to a 64 × 64 PNG and saves it with the site. Select **Reset to auto** and save to remove it. |
+| Display order | **More settings → Order** puts lower numbers first. You can also change the poster and list labels here. |
+
+Site icons and poster covers are separate. Cached icons stay visible during background refreshes. Select sites to refresh their icons in bulk. If both the server and browser fail to fetch an icon, the directory shows fallback art. This does not mean the site is offline. Choose a local image for a consistent icon across networks.
 
 **Overview** previews the first four featured items, including guides. Open **Featured** for all featured sites. Manage featured guides separately in **Guides**.
 
 ### Organize sites and categories
 
-**Sites** shows 25 filtered results per page. Bulk actions affect **only the selected rows on the current page**. Move all sites out of a category before deleting it. Keep the existing address when renaming a category so old links still work.
+**Sites** shows 25 filtered results per page. Bulk actions affect **only the selected rows on the current page**. Choose **Move** in the bottom toolbar and pick a category. For a mixed selection, **Featured** offers both actions. Esc closes the menu, then clears the selection. Move all sites out of a category before deleting it. Keep the existing address when renaming a category so old links still work.
+
+Select one or more sites and choose **Delete** to review affected published guides and how many sites each would retain. **If any guide would lose its last site, the entire deletion is blocked.** Open the guide by name, replace the site and choose **Publish edits**, or **Unpublish** the guide. Saving a draft alone leaves the public version unchanged. **Confirm deletion** checks again and asks you to review any changes.
 
 The public directory usually shows nine entries on the desktop homepage, seven on category pages and six on phones. File storage reuses a snapshot until the file changes. Saved changes appear on the next read. The server searches both languages, use cases and tags. Measure response times with your own catalog as it grows.
 
 ## Publish a guide
 
+With a model configured, order your sites and choose **Fill blanks with AI** to draft missing bilingual titles, introductions and recommendations. You can also generate, rewrite or translate individual fields. English suggestions are capped at 12, 52 and 34 words respectively; Chinese suggestions at 26, 100 and 68 characters. Manual edits keep the original editor limits.
+
+Each batch covers up to eight fields. The editor shows the batch count before a multi-batch request. The model sees guide copy and the selected sites’ names, uses and order. Stopping discards the in-flight result and skips later batches. Check the suggestions to apply, then review or undo before saving. Only publishing updates the public guide. Separate drafting actions are available for category and homepage descriptions.
+
 A guide answers a question using sites already in the directory. For example, a guide to designing a first game cover might start with a visual reference library, then explain how to use a layout tool.
 
 1. Go to **Guides → New guide**. Enter a title and introduction. Under **Options: English copy and address**, add English text and an optional address. Leave the address blank to generate one.
-2. Use **Add from sites** to choose 1–60 sites. Fill in **Why this site?** for each one. Use the arrows to set the reading order. The first site supplies the cover illustration.
+2. Choose 1–60 sites under **Add from sites**. The picker excludes selected sites and shows up to 25 per page. Search or use the left and right arrows to browse. Fill in **Why this site?** for each one and use the up and down arrows to set the reading order. The first site supplies the cover illustration.
 3. Select **Preview** to check the article or **Preview banner** to see the homepage treatment in either language. Neither action publishes anything.
 4. Turn on **Feature on homepage** if you want a banner, then select **Publish**. Use **View live** to open `/guides/<slug>`.
 
@@ -43,7 +67,13 @@ A guide answers a question using sites already in the directory. For example, a 
 | Turn off **Feature on homepage** and publish edits | The banner disappears. The guide remains available in the list and at its original URL. |
 | Unpublish | The public version disappears and the draft remains. Unpublish before changing a published guide’s address. |
 
-Guides reference sites by ID. Changes to a site carry through to its guides. Deleted sites disappear from those guides, and a guide with no remaining sites is hidden. The public **Guides** link appears beside the brand as long as at least one guide is available.
+Guides reference sites by ID. Changes to a site carry through to its guides. Deleted sites disappear from those guides. Older guides with no remaining sites stay hidden. The public **Guides** link appears beside the brand as long as at least one guide is available.
+
+### Recover unsaved edits
+
+When you see **Edits kept in this tab only**, you can refresh or navigate away and reopen the guide in the same tab during the same sign-in session. **Discard edits** clears the temporary copy. **Choose Save draft before closing the tab, signing out or switching devices.**
+
+If someone saved a newer version in another window, choose **Restore edits** to continue with this tab’s copy or **Use latest** to discard it and keep the server version. Neither option publishes the guide.
 
 ## Branding, sharing and search
 
@@ -80,13 +110,13 @@ Open **Compare networks** and visit the same URL using **Mainland direct** and *
 
 ## Import, back up and upgrade
 
-**More tools** also includes **Page details**. Database mode adds **Tags**, **Collections**, **Saved views** and **Jobs**.
+**More tools → Page details** shows ten sites per page. Expand a site for details and errors. Retry targets failed fetches on the current page, even when icons are cached. A failed refresh keeps the most recent successful snapshot until the site URL changes. Database mode adds **Tags**, **Collections**, **Saved views** and **Jobs**.
 
-- **Import** accepts browser bookmark HTML and older JSON exports. Bookmarks supply only the information in the file. JSON can also include `titleEn`, `descriptionEn` and `coverUrl`.
+- **Import** accepts browser bookmark HTML and older JSON exports. Bookmarks supply only the information in the file. JSON can also include `titleEn`, `descriptionEn`, `coverUrl` and `illustration`. Both .htm and .html are supported. The preview shows 10 sites per page and counts duplicates within the file and against existing sites.
 - **Export data** includes drafts and published snapshots under `guides` in the JSON. Import brings in sites only; it cannot restore the complete installation.
 - **Before upgrading**, back up and persist the entire `data/` directory. File mode stores the directory in `data/navigation-store.json`. Both modes use `data/guides.json`, `data/link-patrol.json` and `data/link-verifications.json` for guides, the automatic check setting and private network observations. Back up PostgreSQL separately when applicable. Preserve site IDs during a restore. Keep preview data and local sign-in files out of deployment packages.
 
-For an existing PostgreSQL installation, run the following with the deployment database configuration before switching to the new application. It adds three nullable columns. Skip this in file mode. For a new database, follow the [deployment guide](../DEPLOY.en.md).
+For an existing PostgreSQL installation, run the following with the deployment database configuration before switching to the new application. It adds four nullable columns. Skip this in file mode. For a new database, follow the [deployment guide](../DEPLOY.en.md).
 
 ```sh
 npx prisma db execute --schema prisma/schema.prisma --file prisma/upgrade-link-presentation.sql

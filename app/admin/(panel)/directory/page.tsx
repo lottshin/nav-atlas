@@ -25,7 +25,7 @@ export default async function AdminDirectory() {
           <p>{en ? `${total} sites in ${categories.length} categories. Select a site name to edit.`
             : `共 ${total} 个网站，${categories.length} 个分类。点击站名即可编辑。`}</p>
         </div>
-        <Link href="/admin/categories" className={studio.secondary}>{en ? "Manage categories" : "管理分类"}</Link>
+        <Link href="/admin/links" className={studio.secondary}>{en ? "Manage categories" : "管理分类"}</Link>
       </div>
       {categories.length > 1 && (
         <nav className={s.jump} aria-label={en ? "Jump to category" : "跳转到分类"}>

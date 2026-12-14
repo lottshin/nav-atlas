@@ -1,0 +1,20 @@
+.notice {
+  position:fixed; bottom:max(24px,calc(env(safe-area-inset-bottom) + 14px)); left:50%; translate:-50% 0;
+  z-index:29; width:max-content; max-width:min(90vw,580px);
+  display:flex; align-items:center; gap:12px; padding:9px 9px 9px 17px;
+  border:1px solid var(--studio-line); border-radius:12px;
+  box-shadow:0 5px 26px rgb(10 15 20 / 14%); background:var(--studio-surface);
+  color:var(--studio-ink); font-size:14px; line-height:1.5; overflow-wrap:anywhere;
+}
+.mark { flex:none; width:8px; height:8px; border-radius:50%; background:var(--studio-accent); }
+.notice button { background:none; color:var(--studio-accent); border:0; padding:4px; font-size:13px; font-weight:610; flex:none; cursor:pointer; }
+.notice .dismiss { width:32px; height:32px; display:grid; place-items:center; border-radius:7px; color:var(--studio-muted); }
+.notice .dismiss:hover { background:var(--studio-bg); color:var(--studio-ink); }
+@media(max-width:560px) {
+  .notice { gap:8px; max-width:calc(100vw - 28px); font-size:13px; }
+  .notice button { min-height:36px; }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .notice { animation:show .21s ease-out; }
+  @keyframes show { from { opacity:0; transform:translateY(8px); } }
+}

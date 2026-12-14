@@ -1,5 +1,6 @@
 import "server-only";
 
+import { isIP } from "node:net";
 import type { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
@@ -8,7 +9,7 @@ import { getLinkMetadataRecords, getLinkRecords, upsertLocalLinkMetadataRecord }
 import type { LinkMetadataRecord, MetadataFetchStatus } from "@/lib/types";
 import { getFaviconFallback } from "@/lib/utils";
 import { requireAdvancedDirectory } from "@/lib/feature-guard";
-import { fetchSafeRemote, readResponseTextWithLimit } from "@/lib/ssrf-guard";
+import { fetchSafeRemote, isPrivateOrReservedIp, readResponseTextWithLimit } from "@/lib/ssrf-guard";
 import { enqueueJob, enqueueSearchReindex } from "@/lib/tasks";
 
 type MetadataPayload = {
@@ -111,10 +112,29 @@ function extractLinkHrefByRelToken(html: string, token: string) {
   return null;
 }
 
-function extractBestIconHref(html: string) {
+// Avoid a DNS lookup for each HTML candidate. The guarded fetch still verifies
+// the selected host's addresses and every redirect when downloading the image.
+function resolveIconUrl(value: string | null, baseUrl: string) {
+  if (!value || value.length > 4096 || /[\\\s]|^#|^https?:(?!\/\/)/i.test(value)) return null;
+  try {
+    const url = new URL(value, baseUrl);
+    if (!["https:", "http:"].includes(url.protocol) || url.username || url.password || url.href.length > 4096) return null;
+    const host = url.hostname.replace(/^\[|\]$|\.$/g, "");
+    if (isIP(host)) {
+      if (isPrivateOrReservedIp(host)) return null;
+    } else if (!host.includes(".") || /\.(?:localhost|local|internal)$/.test(host)) {
+      return null;
+    }
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
+function extractBestIconHref(html: string, baseUrl: string) {
   const linkTagPattern = /<link\b[^>]*>/gi;
   let match: RegExpExecArray | null;
-  const candidates: Array<{ score: number; href: string }> = [];
+  let best: { score: number; href: string } | undefined;
 
   while ((match = linkTagPattern.exec(html))) {
     const attributes = extractTagAttributes(match[0]);
@@ -125,22 +145,14 @@ function extractBestIconHref(html: string) {
     }
 
     const tokens = rel.split(/\s+/).filter(Boolean);
-    if (!tokens.includes("icon")) {
-      continue;
-    }
-
-    if (tokens.includes("mask-icon")) {
-      continue;
-    }
+    const regular = tokens.includes("icon");
+    const touch = tokens.includes("apple-touch-icon") || tokens.includes("apple-touch-icon-precomposed");
+    if ((!regular && !touch) || tokens.includes("mask-icon")) continue;
 
     const sizes = attributes.get("sizes") || "";
     const type = (attributes.get("type") || "").toLowerCase();
 
-    let score = 10;
-    if (rel === "icon") score = 100;
-    else if (rel === "shortcut icon") score = 95;
-    else if (tokens.includes("shortcut") && tokens.includes("icon")) score = 90;
-    else if (tokens.includes("apple-touch-icon")) score = 70;
+    let score = regular ? (tokens.includes("shortcut") ? 95 : 100) : 70;
 
     if (type.includes("svg")) score += 6;
     else if (type.includes("png")) score += 5;
@@ -154,14 +166,15 @@ function extractBestIconHref(html: string) {
       }
     }
 
-    candidates.push({ score, href });
+    if (best && best.score >= score) continue;
+    const url = resolveIconUrl(href, baseUrl);
+    if (url) best = { score, href: url };
   }
 
-  candidates.sort((left, right) => right.score - left.score);
-  return candidates[0]?.href ?? null;
+  return best?.href ?? null;
 }
 
-function extractMetadataFromHtml(html: string): MetadataPayload {
+function extractMetadataFromHtml(html: string, baseUrl: string): MetadataPayload {
   return {
     title: (() => {
       const match = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
@@ -170,7 +183,7 @@ function extractMetadataFromHtml(html: string): MetadataPayload {
     description: extractMetaContentByNameOrProperty(html, "description"),
     siteName: extractMetaContentByNameOrProperty(html, "og:site_name"),
     canonicalUrl: extractLinkHrefByRelToken(html, "canonical"),
-    faviconUrl: extractBestIconHref(html),
+    faviconUrl: extractBestIconHref(html, baseUrl),
     ogImageUrl: extractMetaContentByNameOrProperty(html, "og:image")
   };
 }
@@ -187,13 +200,14 @@ function resolveMetadataUrl(value: string | null, baseUrl: string) {
   }
 }
 
-async function fetchMetadataDocument(targetUrl: string) {
+async function fetchMetadataDocument(targetUrl: string, intake = false) {
   const { signal, cleanup } = createAbortSignal(METADATA_REQUEST_TIMEOUT_MS);
   try {
     const { response, finalUrl } = await fetchSafeRemote(targetUrl, {
       cache: "no-store",
       signal,
-      headers: buildMetadataRequestHeaders()
+      headers: buildMetadataRequestHeaders(),
+      intake
     });
 
     if (!response.ok) {
@@ -211,19 +225,39 @@ async function fetchMetadataDocument(targetUrl: string) {
   }
 }
 
+// Some small sites have no social tags. Read a short visible heading and
+// introductory paragraph only; never pass a document or its scripts to a model.
+function introFromPage(html: string) {
+  const body = html.slice(0, 128 * 1024)
+    .replace(/<!--[\s\S]*?(?:-->|$)/g, " ")
+    .replace(/<(script|style|svg|noscript|template|nav|footer)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi, " ");
+  function snippet(tag: "h1" | "p") {
+    const match = tag === "h1" ? /<h1\b[^>]*>([\s\S]{1,3000}?)<\/h1>/i.exec(body)
+      : /<p\b[^>]*>([\s\S]{1,3000}?)<\/p>/i.exec(body);
+    if (!match) return null;
+    const text = decodeHtmlEntities(match[1].replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ").trim();
+    if (/cookie|captcha|enable javascript|just a moment|安全验证|验证码/i.test(text)) return null;
+    return text.slice(0, tag === "p" ? 320 : 120) || null;
+  }
+  return { heading: snippet("h1"), paragraph: snippet("p") };
+}
+
 // The intake flow reads a draft only. It never writes records or enqueues work.
 export async function previewWebsiteMetadata(url: string) {
   const target = new URL(url);
   target.hash = "";
   target.search = "";
-  const { finalUrl, html } = await fetchMetadataDocument(target.href);
-  const meta = extractMetadataFromHtml(html);
+  const { finalUrl, html } = await fetchMetadataDocument(target.href, true);
+  const meta = extractMetadataFromHtml(html, finalUrl);
+  const title = meta.title || extractMetaContentByNameOrProperty(html, "og:title") || extractMetaContentByNameOrProperty(html, "twitter:title");
+  const description = meta.description || extractMetaContentByNameOrProperty(html, "og:description")
+    || extractMetaContentByNameOrProperty(html, "twitter:description");
+  const intro = title && description ? null : introFromPage(html);
   return {
     siteName: meta.siteName,
-    title: meta.title || extractMetaContentByNameOrProperty(html, "og:title"),
-    description: meta.description || extractMetaContentByNameOrProperty(html, "og:description")
-      || extractMetaContentByNameOrProperty(html, "twitter:description"),
-    faviconUrl: resolveMetadataUrl(meta.faviconUrl, finalUrl)
+    title: title || intro?.heading || null,
+    description: description || intro?.paragraph || (intro?.heading !== title && intro?.heading) || null,
+    faviconUrl: meta.faviconUrl
   };
 }
 
@@ -356,6 +390,8 @@ export async function refreshLinkMetadata(linkId: string) {
     throw new Error(`Link not found: ${linkId}`);
   }
 
+  const fallbackFavicon = resolveIconUrl(link.faviconUrl, link.url) ?? resolveIconUrl(getFaviconFallback(link.url), link.url);
+
   try {
     let finalUrl: string;
     let html: string;
@@ -378,11 +414,10 @@ export async function refreshLinkMetadata(linkId: string) {
       ({ finalUrl, html } = await fetchMetadataDocument(origin));
     }
 
-    const extracted = extractMetadataFromHtml(html);
-    const fallbackFavicon = link.faviconUrl || getFaviconFallback(link.url);
     const resolvedBaseUrl = finalUrl || link.url;
+    const extracted = extractMetadataFromHtml(html, resolvedBaseUrl);
     const canonicalUrl = resolveMetadataUrl(extracted.canonicalUrl, resolvedBaseUrl);
-    const faviconUrl = resolveMetadataUrl(extracted.faviconUrl, resolvedBaseUrl) || fallbackFavicon;
+    const faviconUrl = extracted.faviconUrl ?? fallbackFavicon;
     const ogImageUrl = resolveMetadataUrl(extracted.ogImageUrl, resolvedBaseUrl);
 
     if (storageMode === "database") {
@@ -440,7 +475,7 @@ export async function refreshLinkMetadata(linkId: string) {
         where: { linkId: link.id },
         create: {
           linkId: link.id,
-          faviconUrl: link.faviconUrl || getFaviconFallback(link.url),
+          faviconUrl: fallbackFavicon,
           fetchStatus: "error",
           lastError: message,
           lastFetchedAt: new Date()
@@ -461,7 +496,7 @@ export async function refreshLinkMetadata(linkId: string) {
       resolvedDescription: null,
       siteName: null,
       canonicalUrl: null,
-      faviconUrl: link.faviconUrl || getFaviconFallback(link.url),
+      faviconUrl: fallbackFavicon,
       ogImageUrl: null,
       lastFetchedAt: new Date(),
       fetchStatus: "error",
