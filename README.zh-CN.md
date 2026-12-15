@@ -1,6 +1,12 @@
 <h1 align="center"><img src="app/icon.svg" width="32" height="32" alt="" />&nbsp; Nav Atlas</h1>
 
-<p align="center">一个可以自己部署的中英文导航站。<br/>把收藏夹里的好网站，编成别人用得上的专题。</p>
+<p align="center"><strong>众所周知，收藏一些鲜为人知的好网站。</strong><br/>一个可以自己部署的中英文导航站。把收藏夹里的好网站，编成别人用得上的专题。</p>
+
+<p align="center">
+  <a href="https://nav.lshinve.top/"><strong>在线体验 ↗</strong></a>　·　
+  <a href="https://github.com/lottshin/nav-atlas/releases/latest">下载正式版</a>　·　
+  <a href="DEPLOY.md#docker-快速安装">Docker 安装</a>
+</p>
 
 <p align="center">
   <a href="README.md">English</a> · <strong>简体中文</strong>
@@ -51,13 +57,13 @@
 
 ## 快速开始
 
-**部署到服务器** · 准备好 Docker Compose，进入仓库的 `deploy/` 目录。将示例地址替换为你的域名：
+**部署到服务器** · 准备 Linux amd64、Docker Compose v2、OpenSSL 和 tar。下载[安装包](https://github.com/lottshin/nav-atlas/releases/latest)中的 `*-install.tar.gz`，或直接克隆仓库。进入 `deploy/` 目录，将示例地址换成你的域名：
 
 ```sh
 sh atlas.sh install https://nav.example.com
 ```
 
-在 `production.env` 查看随机生成的后台密码。后续运行 `sh atlas.sh update` 更新，或用 `sh atlas.sh rollback` 切回上一版。[离线安装和 1Panel 部署 →](DEPLOY.md)
+默认拉取通过测试的 `latest`。要固定版本，在域名后加 `ghcr.io/lottshin/nav-atlas:1.2.0`。将 HTTPS 反向代理到 `127.0.0.1:3000`，在 `/admin` 用 `admin` 和 `production.env` 中生成的密码登录。后续运行 `sh atlas.sh update` 更新，或用 `sh atlas.sh rollback` 切回上一版。[离线安装和 1Panel 部署 →](DEPLOY.md)
 
 ### 本地开发
 

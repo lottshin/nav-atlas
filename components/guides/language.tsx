@@ -1,6 +1,5 @@
 "use client";
 
-import { publicTitle } from "@/lib/site-brand";
 import { PublicThemeButton } from "@/components/theme/public-theme-button";
 import { usePublicTheme } from "@/components/theme/theme-sync";
 import { useRouter } from "next/navigation";
@@ -12,7 +11,6 @@ export function GuideControls({ en, children }: { en: boolean; children?: ReactN
   const { theme, toggleTheme } = usePublicTheme();
   function switchLanguage() {
     document.cookie = "nav-language=" + (en ? "zh" : "en") + "; Path=/; Max-Age=31536000; SameSite=Lax";
-    document.title = publicTitle(!en);
     const url = new URL(location.href);
     if (url.searchParams.has("lang")) {
       url.searchParams.set("lang", en ? "zh" : "en");

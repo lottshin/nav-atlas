@@ -4,6 +4,7 @@ import manifest from "@/app/manifest";
 import { displayBrand, siteNameFor } from "@/lib/site-brand";
 import { siteMeta, structuredData } from "@/lib/site-meta";
 import { DEFAULT_SETTINGS } from "@/lib/utils";
+import { categoryHeading, categorySummary } from "@/lib/category-copy";
 
 const locale = vi.hoisted(() => ({ value: "zh" }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => locale }) }));
@@ -31,8 +32,18 @@ it("uses the visitor language for the tab and keeps page context in share cards"
   expect((await siteMeta("/")).title).toBe("众所周知");
   locale.value = "en";
   const guide = await siteMeta("/guides/film", "Film guide");
-  expect(guide.title).toBe("As we all know");
+  expect(guide.title).toBe("Film guide · As we all know");
   expect(guide.openGraph?.title).toBe("Film guide · As we all know");
+});
+
+it("distinguishes category pages and uses just the current page's examples", async () => {
+  const category = { name: "设计灵感", description: "独立创作者的手选资源。" };
+  const examples = [{ displayTitle: "中国色", titleEn: "Colors of China" }];
+  const heading = categoryHeading(category.name, 2, false);
+  expect((await siteMeta("/category/design?page=2", heading)).title).toBe("设计灵感与素材网站 · 第 2 页 · 众所周知");
+  expect(categorySummary(category, examples, 1, false)).toContain(category.description);
+  expect(categorySummary(category, examples, 2, true)).toBe("Design inspiration and assets · Page 2: Colors of China.");
+  expect(categoryHeading("手选", 1, true)).toBe("手选");
 });
 
 it("keeps legacy stores consistent across the masthead, search and installed app", async () => {

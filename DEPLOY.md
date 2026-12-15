@@ -21,7 +21,9 @@ sh atlas.sh install https://nav.example.com
 | 更新到通过测试的主线版本 | `sh atlas.sh update` |
 | 指定版本或自己的镜像源 | `sh atlas.sh update 仓库地址:版本号` |
 | 切回上一个镜像 | `sh atlas.sh rollback` |
-| 查看状态 | `docker compose ps` |
+| 查看状态和健康检查结果 | `sh atlas.sh status` |
+
+运行 `sh atlas.sh help` 查看命令。首次启动时如果拉取失败，脚本已经生成了密码和密钥。保留 `production.env` 并运行 `sh atlas.sh update` 重试，或使用下方的离线更新命令。
 
 默认源为 `ghcr.io/lottshin/nav-atlas:latest`。使用其他仓库时每次指定完整镜像地址。首次安装也可在域名后加镜像地址。更新脚本只管理自己的文件模式实例：先拉取，镜像 ID 相同就退出；有变化时暂停原容器，将数据卷保存为 `.state/previous-data.tar`，再等待新容器健康。失败自动切回原镜像。**回退只切程序，不覆盖数据。** 快照只保留最近一次；另外备份整个部署目录和持久卷，尤其是 `production.env`。
 

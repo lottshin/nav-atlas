@@ -21,7 +21,9 @@ Sign in as `admin` with the generated password in the owner-only `production.env
 | Update to the tested main image | `sh atlas.sh update` |
 | Use a specific version or registry | `sh atlas.sh update registry/path:version` |
 | Restore the previous image | `sh atlas.sh rollback` |
-| Check status | `docker compose ps` |
+| Check status and container health | `sh atlas.sh status` |
+
+Run `sh atlas.sh help` to list commands. If the first pull fails after credentials are generated, keep `production.env` and retry with `sh atlas.sh update` or follow the offline update instructions below.
 
 The default is `ghcr.io/lottshin/nav-atlas:latest`. Specify a custom image after the URL on install and on each update. The helper manages its own file-mode installation only. It pulls first and skips unchanged image IDs. Before switching it stops the old service, saves the data volume to `.state/previous-data.tar`, then waits for container health. Failed starts automatically restore the previous image. **Rolling back code never overwrites live data.** Only the last snapshot is kept. Back up the volume and deployment directory separately, particularly `production.env`.
 

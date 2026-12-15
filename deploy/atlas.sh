@@ -12,6 +12,31 @@ compose() {
   fi
 }
 op=${1:-help}
+case "$op" in
+  help|-h|--help)
+    cat <<'HELP'
+Run from the deployment directory (Linux amd64):
+  sh atlas.sh install https://your.domain [image]
+  sh atlas.sh offline IMAGE [https://your.domain]   # URL on first install
+  sh atlas.sh status
+  sh atlas.sh update [image]                       # defaults to GHCR latest
+  sh atlas.sh rollback                             # image only, keeps live data
+HELP
+    exit 0 ;;
+  install|update|offline|rollback|status) ;;
+  *) die "Unknown action. Run sh atlas.sh help" ;;
+esac
+[ -f compose.yaml ] || die "Keep compose.yaml next to atlas.sh"
+command -v docker >/dev/null || die "Docker is required"
+compose version >/dev/null 2>&1 || die "Install Docker Compose v2"
+docker info >/dev/null 2>&1 || die "Cannot access Docker. Check daemon and account permissions."
+if [ "$op" = status ]; then
+  [ -s production.env ] || die "No installation found here."
+  compose ps -a nav-atlas
+  exit 0
+fi
+command -v tar >/dev/null || die "Install tar before updating"
+local_only=no
 if [ "$op" = offline ] && [ ! -e production.env ]; then
   # Offline setup accepts the same external URL as an online install.
   [ -n "${3:-}" ] || die "First offline install: sh atlas.sh offline IMAGE https://your.domain"
@@ -19,16 +44,13 @@ if [ "$op" = offline ] && [ ! -e production.env ]; then
   op=install
   local_only=yes
 fi
-case "$op" in
-  install|update|offline|rollback) ;;
-  *) die "Usage: sh atlas.sh install https://your.domain [image] | update [image] | offline image | rollback" ;;
-esac
 mkdir -p .state
 mkdir .state/lock 2>/dev/null || die "Another deployment is running (.state/lock)"
 trap 'rmdir .state/lock' EXIT
 unset NAV_IMAGE
 if [ "$op" = install ]; then
   [ ! -e production.env ] || die "Already configured. Use update."
+  command -v openssl >/dev/null || die "OpenSSL is required to generate new credentials"
   case "${2:-}" in
     http://*|https://*) origin=${2%/} ;;
     *) die "Specify the external HTTP(S) origin" ;;
@@ -62,7 +84,12 @@ case "$op" in
     image=$(cat .state/previous) ;;
 esac
 case "$image" in -*|'') die 'Invalid image' ;; esac
-case "$op" in install|update) [ "${local_only:-}" = yes ] || docker pull "$image" ;; esac
+case "$op" in
+  install|update)
+    if [ "$local_only" = no ] && ! docker pull "$image"; then
+      die "Pull failed. Existing data and credentials are intact. Retry with sh atlas.sh update $image or import the release archive with docker load."
+    fi ;;
+esac
 next=$(docker image inspect -f '{{.Id}}' "$image")
 [ "$previous" != "$next" ] || { echo "Already on $next"; exit 0; }
 
@@ -100,6 +127,9 @@ if start "$candidate"; then
   remember "$candidate"
   if [ -n "$previous" ]; then echo "$old" > .state/previous; fi
   echo "Running $next"
+  if [ "$op" = install ]; then
+    echo "Proxy $origin to $(compose port nav-atlas 3000). Sign in at $origin/admin as admin."
+  fi
 else
   if [ -n "$previous" ]; then
     echo "Startup failed; restoring previous image." >&2

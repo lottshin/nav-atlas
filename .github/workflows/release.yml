@@ -49,11 +49,9 @@ jobs:
           tar -czf "assets/nav-atlas-$version-install.tar.gz" deploy/compose.yaml deploy/atlas.sh DEPLOY.md DEPLOY.en.md
           echo "$ref" > assets/image-digest.txt
           (cd assets && sha256sum *.tar.gz image-digest.txt > SHA256SUMS)
-          cat > notes.md <<EOF
-          **Linux amd64** · [中文部署指南](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/DEPLOY.md) · [Install & upgrade](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/DEPLOY.en.md)
-
-          Docker: \`docker pull $IMAGE:$version\`
-
-          Offline / 离线导入: \`docker load -i nav-atlas-$version-linux-amd64.tar.gz\`
-          EOF
-          gh release create "$GITHUB_REF_NAME" assets/* --verify-tag --title "Nav Atlas $version" --notes-file notes.md --generate-notes
+          notes=(--generate-notes)
+          file=".github/releases/$GITHUB_REF_NAME.md"
+          if [[ -s "$file" ]]; then
+            notes=(--notes-file "$file")
+          fi
+          gh release create "$GITHUB_REF_NAME" assets/* --verify-tag --title "Nav Atlas v$version" "${notes[@]}"

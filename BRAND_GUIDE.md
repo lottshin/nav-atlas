@@ -5,7 +5,8 @@ Nav Atlas is a bilingual directory. A folded map marks the site, a cat on a pape
 ## Names and copy
 
 - **Nav Atlas** is the project name and default masthead. Editors can change the masthead and the small header label in Settings.
-- **众所周知** (Chinese) and **As we all know** (English) are the public browser tab titles. Keep the exact casing in [site-brand.ts](lib/site-brand.ts). A shared link can also name the page or guide in its preview.
+- **众所周知** (Chinese) and **As we all know** (English) are the homepage titles. Keep the exact casing in [site-brand.ts](lib/site-brand.ts). On other pages, put the topic and page number before the brand.
+- The public tagline is **众所周知，收藏一些鲜为人知的好网站。** / **A collection of little-known corners of the web.**
 - Describe what someone can do on a site. For a guide, lead with a question or a task and explain why each link helps. Check both languages at phone width.
 
 ## Color and type

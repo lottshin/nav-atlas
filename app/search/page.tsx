@@ -1,4 +1,4 @@
-import { siteMeta } from "@/lib/site-meta";
+import { publicEnglish, siteMeta } from "@/lib/site-meta";
 import { DirectoryShell } from "@/components/directory/directory-shell";
 import { getSearchPageData } from "@/lib/queries";
 import { compactPageSize, listingStart } from "@/lib/category-pages";
@@ -8,7 +8,7 @@ type SearchPageProps = {
 };
 
 export async function generateMetadata() {
-  return siteMeta("/search", "站内搜索", undefined, false);
+  return siteMeta("/search", await publicEnglish() ? "Search" : "站内搜索", undefined, false);
 }
 
 export default async function SearchPage({ searchParams }: SearchPageProps) {

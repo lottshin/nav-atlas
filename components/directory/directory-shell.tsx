@@ -46,6 +46,9 @@ export async function DirectoryShell({ data, title, start }: {
   const picks = initial.category || initial.tag || initial.collection || title
     ? [] : directoryWindow(featured, serials, 0, maxPageSize).rows;
   const published = await getPublishedGuides(catalog);
+  const categoryLinks = new Set(searchResult?.results.map(site => site.id));
+  const related = initial.category ? published.filter(guide => guide.items.some(item => categoryLinks.has(item.linkId)))
+    .slice(0, 3).map(({ slug, title, titleEn }) => ({ slug, title, titleEn })) : [];
   const featuredGuides = initial.category || initial.tag || initial.collection || title
     ? [] : published.filter(guide => guide.featured);
   const artById = featuredGuides.length ? new Map(catalog.map(site => [site.id, site])) : null;
@@ -76,6 +79,7 @@ export async function DirectoryShell({ data, title, start }: {
       picks={picks}
       pickCount={featured.total}
       hasGuides={published.length > 0}
+      related={related}
       guides={guides}
       title={title}
     >

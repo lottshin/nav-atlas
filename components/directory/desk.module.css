@@ -56,7 +56,7 @@
 .identity { display: flex; align-items: center; min-width: 0; }
 .brand { min-width: 0; font-size: 18px; letter-spacing: .045em; font-weight: 760; gap: 12px; }
 .brand svg { color: var(--atlas-action); flex: none; }
-.brand h1 { margin: 0; font: inherit; letter-spacing: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.brand :is(h1, span) { margin: 0; font: inherit; letter-spacing: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .guides {
   display: inline-flex;
   align-items: center;
@@ -94,6 +94,12 @@
   padding: clamp(14px, 2.5vh, 30px) 0;
 }
 
+.mastIdentity { min-width: 0; }
+.slogan { margin: 6px 0 0 2px; font-size: clamp(12px, 1vw, 14px); color: var(--atlas-muted); line-height: 1.5; }
+.related { display: flex; flex-wrap: wrap; gap: 10px 22px; border-top: 1px solid var(--atlas-rule); padding: 18px 0; font-size: 14px; }
+.related span { color: var(--atlas-muted); }
+.related a { color: var(--atlas-action); overflow-wrap: anywhere; }
+.related a:hover { text-decoration: underline; }
 .word { gap: clamp(10px, 2vw, 28px); min-width: 0; }
 .word > p {
   font-size: clamp(48px, 5.65vw, 88px);
@@ -234,8 +240,8 @@
 .directory { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .directory:only-child { grid-column: 1 / -1; }
 .bar { justify-content: space-between; min-height: 42px; gap: 8px; }
-.bar h2 { font-size: 15px; margin: 0; font-weight: 650; }
-.bar h2 span { margin-left: 5px; font: 500 13px var(--font-mono); color: var(--atlas-action); }
+.bar :is(h1,h2) { font-size: 15px; margin: 0; font-weight: 650; }
+.bar :is(h1,h2) span { margin-left: 5px; font: 500 13px var(--font-mono); color: var(--atlas-action); }
 .options, .facets { font-size: 13px; color: var(--atlas-muted); gap: 16px; }
 .options a, .options button { line-height: 40px; }
 .facets { flex-wrap: wrap; gap: 7px 12px; padding: 4px 0 10px; }
@@ -314,7 +320,7 @@
   .tabs a { font-size: 14px; padding: 13px 14px; }
   .tabs a:first-child { padding-inline: 8px 14px; }
   .workspace { display: block; height: auto; max-height: none; }
-  .bar h2 { font-size: 14px; }
+  .bar :is(h1,h2) { font-size: 14px; }
   .bar { min-height: 41px; }
   .poster { display: none; }
   .list { overflow: visible; }

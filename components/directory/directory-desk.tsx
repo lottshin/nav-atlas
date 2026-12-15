@@ -9,7 +9,8 @@ import { PublicThemeButton } from "@/components/theme/public-theme-button";
 import { englishCategory, englishChip, englishDescription, englishTitle } from "@/lib/directory-english";
 import type { GuideSpotlight } from "./guide-banner";
 import { FeaturedBanner } from "./featured-banner";
-import { publicTitle } from "@/lib/site-brand";
+import { pageTitle, siteSlogan } from "@/lib/site-brand";
+import { categoryHeading } from "@/lib/category-copy";
 import { categoryHref, compactPageSize, defaultPageSize, listingStart, searchHref, type ListingStart } from "@/lib/category-pages";
 import { artworkFor, maxPageSize, pageQuery, type DirectoryWindow, type SiteCard } from "@/lib/directory-window";
 import { PublicTraffic, useSearchTraffic } from "./public-traffic";
@@ -33,6 +34,7 @@ type DeskProps = {
   pickCount: number;
   hasGuides: boolean;
   guides: GuideSpotlight[];
+  related: { slug: string; title: string; titleEn: string }[];
   brand: string;
   siteTitle?: string;
   featuredLabel?: string;
@@ -87,7 +89,7 @@ function localizeSite(site: SiteCard) {
 
 const hints: Record<string, string> = { category: "分类", tag: "标签", collection: "集合", view: "视图" };
 
-export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, hasGuides, guides, brand, siteTitle = "Nav Atlas", featuredLabel, commandItems, initial, defaultTheme, title, children, initialEnglish, start }: DeskProps) {
+export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, hasGuides, guides, related, brand, siteTitle = "Nav Atlas", featuredLabel, commandItems, initial, defaultTheme, title, children, initialEnglish, start }: DeskProps) {
   const [english, setEnglish] = useState(initialEnglish);
   const t = (zh: string, en: string) => english ? en : zh;
   const [zhBrand, enBrand] = brand.split("/").map(text => text.trim());
@@ -106,7 +108,6 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
     if (language) setEnglish(language === "en");
   }, []);
   useLayoutEffect(() => {
-    document.title = publicTitle(english);
     document.documentElement.lang = english ? "en" : "zh-CN";
     return () => { document.documentElement.lang = "zh-CN"; };
   }, [english]);
@@ -157,6 +158,13 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
   const perPage = position.pinned ? position.size :
     categoryPage && layout !== "phone" ? defaultPageSize : home && layout === "desktop" ? maxPageSize : compactPageSize;
   const page = Math.floor(selected / perPage);
+  const context = term ? t("站内搜索", "Search") : title ||
+    (categoryPage && section ? categoryHeading(section.name, page + 1, english) : undefined);
+  useLayoutEffect(() => {
+    document.title = pageTitle(english, context);
+  }, [english, context]);
+  const BrandLabel = home ? "h1" : "span";
+  const ListHeading = home ? "h2" : "h1";
   const offset = page * perPage;
   const { page: windowData, failed, retry } = useWindow(initial, seed, params, offset, perPage);
   const total = windowData?.total ?? 0;
@@ -352,7 +360,7 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
                 <path d="M2 7 13 2 25 7 36 2V25L25 30 13 25 2 30Z M13 2V25M25 7V30" />
                 <path d="M5 15 10 12M16 12 22 15M28 15 33 12" strokeWidth="4" />
               </svg>
-              <h1>{english && enBrand ? enBrand : zhBrand}</h1>
+              <BrandLabel>{english && enBrand ? enBrand : zhBrand}</BrandLabel>
             </Link>
             {hasGuides && <Link href="/guides" className={styles.guides} prefetch={false}>
               {t("专题", "Guides")}<ArrowUpRightIcon width={16}/>
@@ -369,10 +377,13 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
           </div>
         </header>
         <section className={styles.mast} aria-label={t("网站导航", "Directory")}>
-          <div className={styles.word}>
-            <p title={siteTitle} data-long={siteTitle.length > 10}>{siteTitle || "Nav Atlas"}</p>
-            <PaperPilot count={giftCount} getGift={gift} english={english}
-              patrol={home && !paletteOpen && !!visible.length} scope={JSON.stringify(params)} />
+          <div className={styles.mastIdentity}>
+            <div className={styles.word}>
+              <p title={siteTitle} data-long={siteTitle.length > 10}>{siteTitle || "Nav Atlas"}</p>
+              <PaperPilot count={giftCount} getGift={gift} english={english}
+                patrol={home && !paletteOpen && !!visible.length} scope={JSON.stringify(params)} />
+            </div>
+            <p className={styles.slogan}>{siteSlogan(english)}</p>
           </div>
           <form action="/search" role="search" className={styles.search} onSubmit={event => event.preventDefault()}>
             <SearchIcon />
@@ -412,7 +423,7 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
               </div>}
           <section className={styles.directory}>
             <div className={styles.bar} ref={bar}>
-              <h2 aria-live="polite">{heading} <span>{windowData ? String(total).padStart(2,"0") : "…"}</span></h2>
+              <ListHeading aria-live="polite">{heading} <span>{windowData ? String(total).padStart(2,"0") : "…"}</span></ListHeading>
               <div className={styles.options}>
                 {(term || scoped) && <>
                   <Link href={searchHref(params, page + 1)} prefetch={false}>{t("结果链接", "Permalink")}</Link>
@@ -498,6 +509,12 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
             {pager && <div className={styles.bottomPager}>{pager}</div>}
           </section>
         </main>
+        {categoryPage && related.length > 0 && <aside className={styles.related}>
+          <span>{t("相关专题", "Related guides")}</span>
+          {related.map(guide => <Link key={guide.slug} href={"/guides/" + encodeURIComponent(guide.slug)}>
+            {english && guide.titleEn || guide.title} ↗
+          </Link>)}
+        </aside>}
         {!english && home && children}
       </div>
       <CommandPalette open={paletteOpen} items={commands} english={english} theme={theme} onClose={() => setPaletteOpen(false)} onToggleTheme={toggleTheme} />

@@ -1,6 +1,12 @@
 <h1 align="center"><img src="app/icon.svg" width="32" height="32" alt="" />&nbsp; Nav Atlas</h1>
 
-<p align="center">A self-hosted directory that turns bookmarks into guides.<br/>Collect sites, explain when to use them and publish in English and Chinese.</p>
+<p align="center"><strong>A collection of little-known corners of the web.</strong><br/>A self-hosted directory that turns bookmarks into guides in English and Chinese.</p>
+
+<p align="center">
+  <a href="https://nav.lshinve.top/"><strong>Live demo ↗</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/lottshin/nav-atlas/releases/latest">Latest release</a> &nbsp; · &nbsp;
+  <a href="DEPLOY.en.md#install-with-docker">Install with Docker</a>
+</p>
 
 <p align="center">
   <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a>
@@ -51,13 +57,13 @@ Visitors searched for *sound effects* and found nothing. Was the entire director
 
 ## Quick start
 
-**Deploy on a server** · From `deploy/` with Docker Compose installed, replace the example URL:
+**Deploy on a server** · Use Linux amd64 with Docker Compose v2, OpenSSL and tar. Extract the `*-install.tar.gz` archive from the [latest release](https://github.com/lottshin/nav-atlas/releases/latest) or clone this repo. From `deploy/`, replace the example URL:
 
 ```sh
 sh atlas.sh install https://nav.example.com
 ```
 
-Read the generated admin password in `production.env`. Use `sh atlas.sh update` for upgrades or `sh atlas.sh rollback` to restore the previous image. [Offline installation and 1Panel →](DEPLOY.en.md)
+The default is the tested `latest` image. To pin a release, append `ghcr.io/lottshin/nav-atlas:1.2.0` after the URL. Proxy HTTPS to `127.0.0.1:3000` and sign in at `/admin` as `admin` with the password generated in `production.env`. Use `sh atlas.sh update` for upgrades or `sh atlas.sh rollback` to restore the previous image. [Offline installation and 1Panel →](DEPLOY.en.md)
 
 ### Local development
 
