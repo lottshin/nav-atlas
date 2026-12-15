@@ -56,7 +56,7 @@
 .identity { display: flex; align-items: center; min-width: 0; }
 .brand { min-width: 0; font-size: 18px; letter-spacing: .045em; font-weight: 760; gap: 12px; }
 .brand svg { color: var(--atlas-action); flex: none; }
-.brand span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.brand h1 { margin: 0; font: inherit; letter-spacing: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .guides {
   display: inline-flex;
   align-items: center;
@@ -95,7 +95,7 @@
 }
 
 .word { gap: clamp(10px, 2vw, 28px); min-width: 0; }
-.word h1 {
+.word > p {
   font-size: clamp(48px, 5.65vw, 88px);
   font-weight: 810;
   letter-spacing: -.073em;
@@ -112,8 +112,8 @@
   margin-block: -.08em;
 }
 
-.word h1[data-long="true"] { font-size: clamp(25px, 3.7vw, 56px); letter-spacing: -.05em; white-space: normal; overflow-wrap: anywhere; line-height: 1.08; }
-@media (min-width:761px) and (max-width:870px) { .word h1:not([data-long="true"]) { font-size: 5.95vw; } }
+.word > p[data-long="true"] { font-size: clamp(25px, 3.7vw, 56px); letter-spacing: -.05em; white-space: normal; overflow-wrap: anywhere; line-height: 1.08; }
+@media (min-width:761px) and (max-width:870px) { .word > p:not([data-long="true"]) { font-size: 5.95vw; } }
 .word > button { min-width: min(30%, 100px); }
 .search {
   min-width: 0;
@@ -306,7 +306,7 @@
   .tools svg { width: 20px; }
   .mast { display: flex; flex-direction: column; align-items: stretch; gap: 16px; padding: 17px 0 7px; }
   .word { justify-content: space-between; }
-  .word h1 { font-size: clamp(42px, 12vw, 62px); }
+  .word > p { font-size: clamp(42px, 12vw, 62px); }
   .search { height: 47px; padding: 0 14px; gap: 11px; }
   .search input { font-size: 16px; }
   .search svg { width: 21px; }
@@ -367,7 +367,7 @@
 }
 @media (max-height: 720px) and (min-width: 761px) {
   .mast { padding-block: 12px; }
-  .word h1 { font-size: clamp(46px, 5.3vw, 68px); }
+  .word > p { font-size: clamp(46px, 5.3vw, 68px); }
   .word > button { max-width: 124px; }
   .caption strong { font-size: min(13.5cqw, 62px); }
   .caption > span { -webkit-line-clamp: 2; }

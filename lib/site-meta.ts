@@ -3,7 +3,7 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import type { Metadata } from "next";
 import { getSettings } from "./repository";
-import { displayBrand, publicTitle } from "./site-brand";
+import { directoryDescription, publicTitle, siteNameFor } from "./site-brand";
 import { DEFAULT_SETTINGS } from "./utils";
 
 export const readSettings = cache(() => getSettings().catch(() => DEFAULT_SETTINGS));
@@ -28,22 +28,22 @@ export function absolute(path: string) {
 
 export async function siteMeta(path: string, name?: string, summary?: string, index = true): Promise<Metadata> {
   const settings = await readSettings();
-  const brand = displayBrand(settings);
   const english = await publicEnglish();
+  const siteName = siteNameFor(settings.siteName, english);
   const title = publicTitle(english);
   const shareTitle = name ? name + " · " + title : title;
-  const description = summary?.trim() || settings.heroSubtitle?.trim() || DEFAULT_SETTINGS.heroSubtitle;
+  const description = summary?.trim() || directoryDescription(settings.heroSubtitle, english);
   const canonical = absolute(path);
-  const image = absolute("/opengraph-image.png");
+  const image = absolute("/opengraph-image.png?v=pilot1");
   return {
     title,
     description,
     ...(index && canonical ? { alternates: { canonical } } : {}),
     robots: { index, follow: true },
     openGraph: {
-      type: "website", siteName: settings.siteName, title: shareTitle, description, locale: english ? "en_US" : "zh_CN",
+      type: "website", siteName, title: shareTitle, description, locale: english ? "en_US" : "zh_CN",
       ...(canonical ? { url: canonical } : {}),
-      ...(image ? { images: [{ url: image, width: 1200, height: 630, alt: brand.title }] } : {})
+      ...(image ? { images: [{ url: image, width: 1200, height: 630, alt: siteName }] } : {})
     },
     twitter: { card: "summary_large_image", title: shareTitle, description, ...(image ? { images: [image] } : {}) }
   };

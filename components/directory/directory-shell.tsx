@@ -64,7 +64,7 @@ export async function DirectoryShell({ data, title, start }: {
       key={JSON.stringify([initial, title, start])}
       start={start}
       categories={categories.map(({ id, name, slug }) => ({ id, name, slug }))}
-      brand={settings.brandMark}
+      brand={[brand.zh, brand.en].join("/")}
       siteTitle={brand.title}
       featuredLabel={brand.featured}
       initialEnglish={english}

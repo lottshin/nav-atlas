@@ -21,7 +21,7 @@ Keep the list quiet: fine rules, bold names, short descriptions. Use Inter with 
 
 ## Marks and artwork
 
-The folded map must read at favicon size. Use a dark outline on a lime tile for app icons and the active control color for the inline map. Check both the [directory header](components/directory/directory-desk.tsx) and [admin header](components/admin/admin-shell.tsx) when changing its geometry.
+The favicon is the pilot on a cobalt tile, with a lime wing and white paws. Keep the inline map in the active control color. Check both the [directory header](components/directory/directory-desk.tsx) and [admin header](components/admin/admin-shell.tsx) when changing its geometry.
 
 Keep the pilot recognizable by its black ear, blue scarf and paws resting on the lime plane. [CatPlane.tsx](components/directory/CatPlane.tsx) defines the drawing. The small plane on the carousel tracks position and direction; it has no rider.
 
@@ -29,7 +29,7 @@ Keep the pilot recognizable by its black ear, blue scarf and paws resting on the
 
 | Surface | Files |
 | --- | --- |
-| Browser and home screen | [SVG](app/icon.svg) · [ICO](app/favicon.ico) · [Apple touch icon](app/apple-icon.png) |
+| Browser and home screen | [SVG](app/icon.svg) · [ICO](public/favicon.ico) · [Apple touch icon](app/apple-icon.png) |
 | Installation and metadata | [Manifest](app/manifest.ts) · [Layout](app/layout.tsx) · [Page metadata](lib/site-meta.ts) |
 | Social cards | [Open Graph](app/opengraph-image.png) · [X](app/twitter-image.png) |
 

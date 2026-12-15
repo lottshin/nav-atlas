@@ -6,7 +6,7 @@ import { publicPaths } from "@/lib/site-catalog";
 import { categoryHref } from "@/lib/category-pages";
 import { getAdminLocale } from "@/lib/admin-locale-server";
 import { publicOrigin } from "@/lib/site-meta";
-import { publicTitle } from "@/lib/site-brand";
+import { directoryDescription, publicTitle } from "@/lib/site-brand";
 import { SearchReport } from "@/components/admin/search-report";
 import s from "@/components/admin/studio.module.css";
 import c from "@/components/admin/operations.module.css";
@@ -50,7 +50,7 @@ export default async function Seo() {
       <div className={s.snippet}>
         <small>{origin?.origin || t("尚未配置公开域名","Public origin missing")}</small>
         <strong>{publicTitle(locale === "en")}</strong>
-        <p>{store.settings.heroSubtitle}</p>
+        <p>{directoryDescription(store.settings.heroSubtitle, locale === "en")}</p>
         {local && <p className={s.tip}>{t("当前为本地预览，请勿提交本地地址。","Local preview. Do not submit this address.")}</p>}
       </div>
       <div className={s.paper}>

@@ -1,5 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import sitemap from "@/app/sitemap";
+import manifest from "@/app/manifest";
+import { displayBrand, siteNameFor } from "@/lib/site-brand";
 import { siteMeta, structuredData } from "@/lib/site-meta";
 import { DEFAULT_SETTINGS } from "@/lib/utils";
 
@@ -31,6 +33,21 @@ it("uses the visitor language for the tab and keeps page context in share cards"
   const guide = await siteMeta("/guides/film", "Film guide");
   expect(guide.title).toBe("As we all know");
   expect(guide.openGraph?.title).toBe("Film guide · As we all know");
+});
+
+it("keeps legacy stores consistent across the masthead, search and installed app", async () => {
+  const brand = displayBrand(DEFAULT_SETTINGS);
+  expect(siteNameFor("As we all know", false)).toBe("众所周知");
+  expect(siteNameFor("My own directory", false)).toBe("My own directory");
+  for (const [lang, label] of [["zh", brand.zh], ["en", brand.en]]) {
+    locale.value = lang;
+    const meta = await siteMeta("/");
+    const app = await manifest();
+    expect(meta.title).toBe(label);
+    expect(meta.openGraph?.siteName).toBe(label);
+    expect(app.name).toBe(label);
+    expect(app.description).toBe(meta.description);
+  }
 });
 
 it("uses the public origin behind a proxy and excludes empty and unpublished listings", async () => {

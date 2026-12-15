@@ -352,7 +352,7 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
                 <path d="M2 7 13 2 25 7 36 2V25L25 30 13 25 2 30Z M13 2V25M25 7V30" />
                 <path d="M5 15 10 12M16 12 22 15M28 15 33 12" strokeWidth="4" />
               </svg>
-              <span>{english && enBrand ? enBrand : zhBrand}</span>
+              <h1>{english && enBrand ? enBrand : zhBrand}</h1>
             </Link>
             {hasGuides && <Link href="/guides" className={styles.guides} prefetch={false}>
               {t("专题", "Guides")}<ArrowUpRightIcon width={16}/>
@@ -370,7 +370,7 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
         </header>
         <section className={styles.mast} aria-label={t("网站导航", "Directory")}>
           <div className={styles.word}>
-            <h1 title={siteTitle} data-long={siteTitle.length > 10}>{siteTitle || "Nav Atlas"}</h1>
+            <p title={siteTitle} data-long={siteTitle.length > 10}>{siteTitle || "Nav Atlas"}</p>
             <PaperPilot count={giftCount} getGift={gift} english={english}
               patrol={home && !paletteOpen && !!visible.length} scope={JSON.stringify(params)} />
           </div>

@@ -6,7 +6,7 @@ import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { useUnsavedNavigation } from "@/components/admin/use-unsaved-navigation";
 import { useEditorialSuggestion } from "./editorial-suggestion";
 import editorial from "./editorial-suggestion.module.css";
-import { displayBrand, publicTitle } from "@/lib/site-brand";
+import { directoryDescription, displayBrand, publicTitle } from "@/lib/site-brand";
 import type { AdminLocale } from "@/lib/admin-locale";
 import type { SiteSettingsRecord } from "@/lib/types";
 import s from "./studio.module.css";
@@ -198,7 +198,7 @@ export function SettingsWorkspace({ settings, locale, origin, children }: {
             <div className={s.snippet}>
               <small>{origin}</small>
               <strong>{publicTitle(previewEn)}</strong>
-              <p>{draft.heroSubtitle}</p>
+              <p>{directoryDescription(draft.heroSubtitle, previewEn)}</p>
             </div>
           </aside>
         </div>

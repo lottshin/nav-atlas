@@ -1,5 +1,5 @@
 import { absolute, siteMeta, structuredData } from "@/lib/site-meta";
-import { displayBrand } from "@/lib/site-brand";
+import { directoryDescription, displayBrand, publicTitle, siteNameFor } from "@/lib/site-brand";
 import { DirectoryShell } from "@/components/directory/directory-shell";
 import { getHomePageData } from "@/lib/queries";
 import { listingStart } from "@/lib/category-pages";
@@ -17,13 +17,14 @@ export default async function HomePage({ searchParams }: {
   const [data, query] = await Promise.all([getHomePageData(), searchParams]);
 
   const brand = displayBrand(data.settings);
+  const name = siteNameFor(data.settings.siteName, false);
   const website = {
     "@context": "https://schema.org",
     "@type": "WebSite",
-    name: brand.zh,
-    alternateName: [brand.title, brand.en].filter(Boolean),
+    name,
+    alternateName: [...new Set([publicTitle(false), publicTitle(true), brand.zh, brand.en, brand.title])].filter(alias => alias && alias !== name),
     url: absolute("/"),
-    description: data.settings.heroSubtitle,
+    description: directoryDescription(data.settings.heroSubtitle, false),
     inLanguage: ["zh-CN", "en"]
   };
 
