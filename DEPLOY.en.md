@@ -97,7 +97,7 @@ If GHCR downloads are slow, enable the [mirror workflow](.github/workflows/mirro
 
 Run **Mirror verified image to Alibaba Cloud** manually once after setup. On subsequent pushes to main, the mirror waits for CI and GHCR publication to succeed for the current commit and verifies the revision and digest before promoting `latest`. Pull `sha-<short commit>` from the mirror on the server; private repositories also require pull credentials. Mirroring does not replace running containers.
 
-Use Personal Edition for development and testing only. For production choose GHCR, an offline bundle or your own production registry. The runner stages the whole image locally before uploading it, so slow uploads do not hold the source connection open.
+Use Personal Edition for development and testing only. For production choose GHCR, an offline bundle or your own production registry. The runner stages the Linux amd64 image locally before uploading and checking the platform digest. Build attestations stay on GHCR; compare the amd64 manifest digest, not the full GHCR index.
 
 ### Publishing a release
 

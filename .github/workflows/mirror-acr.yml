@@ -70,16 +70,22 @@ jobs:
           digest() {
             skopeo inspect --raw "docker://$1" | sha256sum | cut -d' ' -f1
           }
-          hash=$(digest "$SOURCE:$tag")
+          # ACR Personal rejects the BuildKit attestation manifest. Keep
+          # provenance on GHCR and mirror the exact Linux runtime manifest.
+          manifest=$(skopeo inspect --raw "docker://$SOURCE:$tag" |
+            jq -er '[.manifests[] | select(.platform.os == "linux" and .platform.architecture == "amd64")] |
+              if length == 1 then .[0].digest else error("expected one linux/amd64 image") end')
+          [[ "$manifest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          hash=${manifest#sha256:}
           src="docker://$SOURCE@sha256:$hash"
           revision=$(skopeo inspect --config "$src" | jq -r '.config.Labels["org.opencontainers.image.revision"]')
           [[ "$revision" == "$REV" ]]
           # A slow upload must not leave an idle GitHub download socket open.
           local_copy="dir:$RUNNER_TEMP/nav-atlas-image"
-          skopeo copy --all --preserve-digests --retry-times 3 "$src" "$local_copy"
+          skopeo copy --preserve-digests --retry-times 3 "$src" "$local_copy"
           [[ "$(skopeo inspect --raw "$local_copy" | sha256sum | cut -d' ' -f1)" == "$hash" ]]
           copy_tag() {
-            skopeo copy --all --preserve-digests --retry-times 3 "$local_copy" "docker://$TARGET:$1"
+            skopeo copy --preserve-digests --retry-times 3 "$local_copy" "docker://$TARGET:$1"
             [[ "$(digest "$TARGET:$1")" == "$hash" ]]
           }
           copy_tag "$tag"
