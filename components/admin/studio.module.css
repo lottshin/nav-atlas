@@ -389,7 +389,6 @@
 .studio input[type=search]::-webkit-search-cancel-button { appearance:none; }
 .studio input[type=number]::-webkit-inner-spin-button { appearance:none; }
 .studio :is(input,select,textarea) { caret-color:var(--studio-accent); }
-.studio :is(button,summary,a) { -webkit-tap-highlight-color:transparent; }
 .studio :is(button,a,summary):focus-visible { outline:2px solid var(--studio-accent); outline-offset:3px; }
 .studio :is(textarea,ul,ol,dialog) { scrollbar-width:thin; scrollbar-color:var(--studio-line) transparent; }
 @media (forced-colors:none) {

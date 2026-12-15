@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { QuickAdd } from "@/components/admin/quick-add";
+import { cookies } from "next/headers";
+import { FirstRun } from "@/components/admin/first-run";
 import { WebsiteIcon } from "@/components/directory/website-icon";
 import { ArrowUpRightIcon, SiteIcon } from "@/components/icons";
 import { AtlasArt } from "@/components/directory/AtlasArt";
@@ -26,6 +27,7 @@ export default async function Overview() {
   const t = (zh: string, english: string) => en ? english : zh;
   const [data, guides, enabled] = await Promise.all([getAdminOverviewPageData(), getGuideArchive(), patrolEnabled()]);
   const { categories, linkCount, reviewCount, featuredLinks, recentLinks, links } = data;
+  const dismissed = (await cookies()).get("atlas_setup")?.value === "hidden";
   const drafts = guides.filter(entry => entry.draft.updatedAt !== entry.live?.updatedAt).length;
   const date = new Intl.DateTimeFormat(en ? "en-US" : "zh-CN", { month: "short", day: "numeric" });
   const lookup = new Map(links.map(site => [site.id, site]));
@@ -60,9 +62,8 @@ export default async function Overview() {
           <EditMark />{t("写专题", "New guide")}
         </Link>
       </div>
-      {categories.length ? (
-        <QuickAdd categories={categories.map(({ id, name }) => ({ id, name }))} locale={locale} />
-      ) : <Link href="/admin/links?newCategory=1" className={s.primary}>{t("创建第一个分类", "Create your first category")}</Link>}
+      <FirstRun categories={categories.map(({ id, name }) => ({ id, name }))} locale={locale}
+        hasSites={linkCount > 0} featured={picks.length > 0} dismissed={dismissed}/>
 
       <div className={c.inline}>
         {reviewCount > 0 && <Link className={s.notice} href="/admin/health?filter=review">
@@ -111,7 +112,7 @@ export default async function Overview() {
             <EditMark />
           </Link>
         )}
-        {!recentLinks.length && <Link href="/admin/import">{t("已有书签？从浏览器文件导入 →","Import existing bookmarks →")}</Link>}
+        {!recentLinks.length && <p>{t("保存第一个网站后，最近编辑的内容会出现在这里。","Your latest changes will appear here after you save a site.")}</p>}
       </section>
     </div>
   );

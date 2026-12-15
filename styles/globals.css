@@ -63,6 +63,13 @@ html[data-theme="dark"] {
 
 * {
   box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (any-pointer: coarse) {
+  :where(a[href], button:enabled, summary, [role="button"]:not([aria-disabled="true"])):active {
+    opacity: .76;
+  }
 }
 
 html {

@@ -55,6 +55,19 @@ Visitors searched for *sound effects* and found nothing. Was the entire director
 | Check links | Distinguish missing pages from restricted access, timeouts and missing icons. Compare networks manually. Checks never remove sites automatically. |
 | Recover | Restore sites and empty categories from trash for 30 days. Preview conflicts before restoring from daily or pre-import snapshots. |
 
+## From an empty directory to a first poster
+
+Name a category in Studio, paste a URL and review the result. Your first site is featured by default. Switch that off for a plain listing, or start by importing your bookmarks.
+
+![Creating a Design category, saving a site and previewing the homepage](docs/images/start-en.gif)
+
+## Where do visitors come from? Which pages need work?
+
+- **Analytics** separates page views, visits and unique browsers. The Audience tab shows returning visitors, peak hours and devices. Optional location reporting works with DB-IP Lite without an account.
+- **Search & SEO** reads Search Console exports to surface pages with impressions but few clicks. Match non-indexing examples against the current sitemap and open the corresponding category or guide editor. CSV files stay in the current tab.
+
+[How the metrics and imports work →](docs/studio.en.md)
+
 ## Quick start
 
 **Deploy on a server** · Use Linux amd64 with Docker Compose v2, OpenSSL and tar. Extract the `*-install.tar.gz` archive from the [latest release](https://github.com/lottshin/nav-atlas/releases/latest) or clone this repo. From `deploy/`, replace the example URL:
@@ -63,7 +76,7 @@ Visitors searched for *sound effects* and found nothing. Was the entire director
 sh atlas.sh install https://nav.example.com
 ```
 
-The default is the tested `latest` image. To pin a release, append `ghcr.io/lottshin/nav-atlas:1.2.0` after the URL. Proxy HTTPS to `127.0.0.1:3000` and sign in at `/admin` as `admin` with the password generated in `production.env`. Use `sh atlas.sh update` for upgrades or `sh atlas.sh rollback` to restore the previous image. [Offline installation and 1Panel →](DEPLOY.en.md)
+The default is the tested `latest` image. To pin a release, append `ghcr.io/lottshin/nav-atlas:1.3.0` after the URL. Proxy HTTPS to `127.0.0.1:3000` and sign in at `/admin` as `admin` with the password generated in `production.env`. Use `sh atlas.sh update` for upgrades or `sh atlas.sh rollback` to restore the previous image. [Offline installation and other deployment options →](DEPLOY.en.md)
 
 ### Local development
 
@@ -87,12 +100,12 @@ npm run dev
 Open [the directory](http://localhost:3000) and sign in at [`/admin`](http://localhost:3000/admin). **New installs start empty.** The screenshots show an example collection.
 
 1. Create a category, then paste a URL on **Overview** to start the lookup.
-2. Review the category, description and illustration, then enable **Feature on home**. Save and refresh the homepage.
+2. Review the category, description and illustration. Leave **Feature on home** on, save and choose **View homepage**.
 3. To publish your first guide, go to **Guides → New guide** and select sites from your directory. The public **Guides** link appears after you publish.
 
 ## Deployment
 
-Set `NAV_PUBLIC_URL` to your public HTTPS origin so QR codes and social previews use the right domain. Run one instance with [Docker Compose or 1Panel](DEPLOY.en.md). The [image workflow](.github/workflows/publish-image.yml) publishes `ghcr.io/lottshin/nav-atlas:latest` and a commit tag on pushes to `main`.
+Set `NAV_PUBLIC_URL` to your public HTTPS origin so QR codes and social previews use the right domain. Run a single instance using the [published image or a build from source](DEPLOY.en.md#start-the-application). The [image workflow](.github/workflows/publish-image.yml) publishes `ghcr.io/lottshin/nav-atlas:latest` and a commit tag on pushes to `main`.
 
 **Keep a persistent volume at `/app/data`** for guides, link check settings, analytics and recovery snapshots, even with PostgreSQL. Before updating an existing installation, see [upgrades and rollbacks](DEPLOY.en.md#upgrades-and-rollbacks).
 

@@ -2,7 +2,7 @@
 
 # Nav Atlas editor’s guide
 
-Open `/admin` and sign in with the `ADMIN_USERNAME` and `ADMIN_PASSWORD` set at deployment. A new directory starts empty. Create a category before adding your first site, or start with **More tools → Import** if you have browser bookmarks.
+Open `/admin` and sign in with the `ADMIN_USERNAME` and `ADMIN_PASSWORD` set at deployment. New directories show a skippable three-step setup. Create a category, save your first site and preview the homepage, or start with **More tools → Import** if you have browser bookmarks.
 
 Select **Quick find** or press `Cmd K` / `Ctrl K` to find a site by name or domain, or jump to an admin tool. Use arrows and Enter to open a result. Press `/` to focus search in the site list. Use `Cmd S` / `Ctrl S` to save in the site editor or settings.
 
@@ -115,15 +115,29 @@ The full catalog lives behind sign-in at **More tools → Site index** (`/admin/
 
 Open **Analytics** (`/admin/traffic`). Choose 7, 30 or 90 days and select a metric for daily values. Views count displayed public pages, not unique visitors. Open a top site to edit it or a term to search Sites. **Unanswered searches** distinguishes historical sitewide and filtered misses and checks the leading terms against today's catalog.
 
-Main search box only: a successful response is counted after about a second of inactivity, Enter or a result click. Sensitive-term filtering is heuristic. Up to 1,000 distinct terms are retained per day; totals include overflow. Daily aggregates use UTC+8 and live in `data/traffic/<mode>/`. Writes rotate files older than 90 days. Analytics stores no IPs, visitor identifiers, referrer URLs or individual event logs. DNT and GPC are respected. Blocking, automation and rate limits can affect counts. Admin screens and prefetches are excluded; admins browsing the public site count as normal.
+- **Page views (PV)** count each public page load or refresh. **Visits** start after a gap of at least 30 minutes between views. **Visitors (UV)** estimate distinct browsers. The chart deduplicates daily and the total deduplicates across the selected period. One browser viewing three pages on Monday and two on Tuesday in two visits counts as five views, two visits and one visitor.
+- **Incoming traffic** groups visits by the first entry point. A fixed `?utm_source=shinve` tag identifies the portfolio. Missing referrers are direct or unknown. **Outbound click sources** show where readers opened a listed site.
+- Only the main search box counts, after a response and about a second of inactivity, Enter or a result click. Sensitive-term filtering is heuristic. Up to 1,000 distinct terms are kept per day; totals include overflow.
+- Daily aggregates use UTC+8 in `data/traffic/<mode>/`. Writes rotate files older than 90 days. Local storage holds a 90-day random token and the last view time. The server updates a distinct-count sketch without persisting tokens, IPs, referrer URLs or individual events. Different browsers, cleared storage and expiration can count separately. Older views and views without storage do not contribute to visits, UV or referrals.
+- DNT and GPC are respected. New data excludes admin pages, prefetches, signed-in admins and recognizable automation. Bot filtering is best effort. Historical counts are unchanged.
 
 ### Turn search gaps into guides
 
 Open **Analytics → Plan a guide** or select an unanswered term. Check existing sites first. Suggestions distinguish filtered misses from sitewide gaps. You can also type your own topic. Local checks need no key. **Analyze with AI** sends the selected topic and up to 48 candidate names and descriptions to the configured provider, not the search log. The model proposes a collection direction and up to four existing sites. Select at least two, review the draft and choose **Save & edit**. Publication is separate. If the list is too short, collect more relevant sites first.
 
+### Audience
+
+Choose 7, 30 or 90 days under Analytics → Audience. Only views recorded with this feature have profile data. The heatmap groups views by weekday and hour in UTC+8. Hover, tap or use the arrow keys to inspect counts. Device, OS and browser estimates use browser information and count page views. New and returning visitor estimates deduplicate browsers over the full period. A browser first seen in that period stays in the new group. With storage disabled, only view-based metrics apply.
+
+The world map groups countries and regions. The China view groups provincial divisions. Percentages include unlocated views within the selected area. A network exit location is approximate. Map outlines are simplified from Natural Earth 1:50m Admin 0 Countries and Admin 1 States and Provinces. Open **Location settings** beside the map to install DB-IP Lite without an account. The app tests it automatically. A sample result checks the database only. Advanced settings includes uploads, manual lookups and optional MaxMind credentials. [Local database setup](../DEPLOY.en.md#optional-visitor-location).
+
 ### Read actual search performance
 
 Sitemap counts do not tell you how many pages search engines have indexed. To see impressions, clicks, click-through rates and average positions, export a Performance report from Google Search Console and unzip it. In **SEO & traffic → Search performance**, choose a queries, pages or dates CSV in English or Chinese, up to 5 MB. The report stays in the current tab. It is never uploaded or saved, and refreshing clears it.
+
+With a public origin configured, page reports include only matching sitemap URLs. Overall CTR is total clicks divided by total impressions. The shortlist shows up to five rows with at least 20 impressions and either no clicks or below-average CTR, in descending order of impressions.
+
+For **Indexing review**, export example URLs from a specific non-indexing group. Include URL and Last crawled or Reason. Choose the original group if the reason is missing. Preview or edit a matched page and recheck the live URL in Search Console. Absent rows and zero impressions do not establish indexing status.
 
 ## Check a site that won’t load
 

@@ -97,7 +97,6 @@
   position: relative;
   pointer-events: auto;
   outline: none;
-  -webkit-tap-highlight-color: transparent;
 }
 .stage .parcel:focus-visible { outline: none; }
 .box {

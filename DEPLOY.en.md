@@ -6,7 +6,7 @@ One long-running Node.js process serves the directory, the admin area and option
 
 ## Install with Docker
 
-Use the [image-based Compose project](deploy/compose.yaml) on a Linux amd64 host with Docker Compose v2 (including `up --wait`), OpenSSL and tar. **Existing 1Panel installations:** keep your current configuration and mounts; see [upgrades](#upgrades-and-rollbacks). This helper creates a separate, empty directory service.
+Use the [image-based Compose project](deploy/compose.yaml) on a Linux amd64 host with Docker Compose v2 (including `up --wait`), OpenSSL and tar. **Existing deployments:** keep your current configuration and mounts; see [upgrades](#upgrades-and-rollbacks). This helper creates a separate, empty directory service.
 
 Extract the `*-install.tar.gz` archive from [Releases](https://github.com/lottshin/nav-atlas/releases) or clone the repository. From `deploy/`, substitute your own URL:
 
@@ -29,16 +29,16 @@ The default is `ghcr.io/lottshin/nav-atlas:latest`. Specify a custom image after
 
 ### Offline installation
 
-Download both archives, `image-digest.txt` and `SHA256SUMS` from the same release and transfer them to the server. Replace 1.2.0 with the actual version.
+Download both archives, `image-digest.txt` and `SHA256SUMS` from the same release and transfer them to the server. Replace 1.3.0 with the actual version.
 
 ```sh
 sha256sum -c SHA256SUMS
-docker load -i nav-atlas-1.2.0-linux-amd64.tar.gz
-tar -xzf nav-atlas-1.2.0-install.tar.gz
+docker load -i nav-atlas-1.3.0-linux-amd64.tar.gz
+tar -xzf nav-atlas-1.3.0-install.tar.gz
 cd deploy
 ```
 
-For a new site, run `sh atlas.sh offline ghcr.io/lottshin/nav-atlas:1.2.0 https://nav.example.com`. For an update run `sh atlas.sh offline ghcr.io/lottshin/nav-atlas:1.2.0` in the existing directory. Neither command pulls from a registry. In 1Panel, import the image archive under **Images → Import image**, then edit the original Compose project to use the imported tag.
+For a new site, run `sh atlas.sh offline ghcr.io/lottshin/nav-atlas:1.3.0 https://nav.example.com`. For an update run `sh atlas.sh offline ghcr.io/lottshin/nav-atlas:1.3.0` in the existing directory. Neither command pulls from a registry. If you manage the deployment yourself, use the imported tag in your existing configuration and keep the same mounts and environment variables.
 
 ## Prepare the host
 
@@ -59,7 +59,7 @@ mkdir -p /opt/nav-website/shared/data /opt/nav-website/shared/env
 sudo chown 1000:1000 /opt/nav-website/shared/data
 ```
 
-For a new installation, create `shared/env/production.env` from the [production template](.env.production.example). Set your admin credentials, session secret and public origin. In 1Panel you can set the same variables directly on the container. **Production startup fails if passwords or secrets are too short, reused or set to sample values.**
+For a new installation, create `shared/env/production.env` from the [production template](.env.production.example). Set your admin credentials, session secret and public origin. You can also supply the same environment variables at container startup. **Production startup fails if passwords or secrets are too short, reused or set to sample values.**
 
 | Variable | Value |
 | --- | --- |
@@ -79,9 +79,9 @@ On first read, file mode creates an empty `navigation-store.json` if none exists
 
 ## Start the application
 
-### Option A · Use the GHCR image in 1Panel
+### Option A · Use a prebuilt image
 
-Check that the image tag you need has been published. For a private image, sign in to GitHub Container Registry with an account that can pull the package. In 1Panel, use the following container settings:
+Check that the image tag you need has been published. For a private image, sign in to GitHub Container Registry with an account that can pull the package. Run the image directly or add it to your existing deployment with these settings:
 
 | Setting | Value |
 | --- | --- |
@@ -119,9 +119,11 @@ docker compose logs --tail=50
 
 ## Connect your domain and verify the installation
 
-Enable HTTPS for your domain in 1Panel or Nginx. A proxy running on the host should forward requests to `http://127.0.0.1:3000`. If the proxy runs in another container, put both services on the same Docker network and use the app’s service name, for example `http://nav-website:3000`.
+Enable HTTPS for your public domain. A proxy running on the host should forward requests to `http://127.0.0.1:3000`. If the proxy runs in another container, put both services on the same Docker network and use the app’s service name: `http://nav-atlas:3000` for the image-based Compose file or `http://nav-website:3000` for the source build.
 
-For Nginx on the host, add this block to the HTTPS server configuration:
+Preserve the original host and protocol. For visitor locations, the proxy must also overwrite `X-Real-IP` with the verified client address. Leave `NAV_TRUST_PROXY=false` if you cannot verify it.
+
+For example, if Nginx receives HTTPS directly on the host, use this server block:
 
 ```nginx
 location / {
@@ -168,3 +170,12 @@ Skip these commands in file mode. Changing `NAV_STORAGE_MODE` does not move site
 ### Guide images
 
 Set `NAV_PUBLIC_URL` to your public HTTPS origin. A published guide at `/guides/<slug>` serves its preview under `/guides/<slug>/print` and its poster at `?format=poster`. Allow crawlers to fetch the page and PNG without signing in. Docker installs Chinese and Latin fonts. For a bare Linux install, provide Noto Sans CJK and Liberation Sans (Debian: `fonts-noto-cjk fonts-liberation`).
+
+### Optional visitor location
+
+Open Analytics → Audience → Locations → Location settings. Detection checks trust and the current request header separately. Enable `NAV_TRUST_PROXY=true` only after verifying that the proxy overwrites `X-Real-IP` and cannot be bypassed. After editing the environment, restart the app or recreate the container, open the dashboard through the public domain and select **Check again**. Behind a CDN, configure client address handling first.
+
+- **One-click setup**: choose **Install free database** to download [DB-IP City Lite](https://db-ip.com/db/download/ip-to-city-lite) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) without credentials. Allow outbound HTTPS to `download.db-ip.com` and reserve at least 160 MiB of temporary disk space plus runtime memory. The download continues in the background. The app verifies the database, activates it and checks daily for the next monthly edition. If this month's file is missing it tries the previous month. Keep the attribution links wherever these results are displayed.
+- **Manual**: open Advanced settings to upload a DB-IP City Lite `.mmdb.gz`, a licensed GeoLite2 City or GeoIP2 City `.mmdb` or original MaxMind `.tar.gz` (160 MiB limit for both upload and database). The dashboard uploads in chunks and activates the validated database immediately. Alternatively place `/app/data/geoip/City.mmdb` on the persistent volume and restart.
+- **Optional MaxMind updates**: a MaxMind account ID and license key are saved only after a successful GeoLite2 City download. Credentials are encrypted with a key derived from `AUTH_SECRET` at `data/geoip/maxmind.enc`. The scheduler checks every 24 hours on a half-hour timer. Allow HTTPS access to the MaxMind download service and its signed storage destination. Paid GeoIP2 City databases require manual updates. Disconnecting removes credentials but keeps the local database.
+- **Test lookup**: the app runs a test after installation. Without a trusted public address it uses a sample. Test another address under Advanced settings. Real visits remain unlocated without proxy trust, a valid address and an installed database. Visitor IPs never go to MaxMind. Analytics stores no raw addresses or full user agents. Proxy logs are independent.

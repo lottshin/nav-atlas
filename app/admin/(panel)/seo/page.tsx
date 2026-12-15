@@ -8,12 +8,13 @@ import { getAdminLocale } from "@/lib/admin-locale-server";
 import { publicOrigin } from "@/lib/site-meta";
 import { directoryDescription, publicTitle } from "@/lib/site-brand";
 import { SearchReport } from "@/components/admin/search-report";
+import { getGuideArchive } from "@/lib/guides";
 import s from "@/components/admin/studio.module.css";
 import c from "@/components/admin/operations.module.css";
 
 export default async function Seo() {
   if (!(await auth())?.user) redirect("/admin/login");
-  const [locale, paths, store] = await Promise.all([getAdminLocale(), publicPaths(), getStore()]);
+  const [locale, paths, store, archive] = await Promise.all([getAdminLocale(), publicPaths(), getStore(),getGuideArchive()]);
   const t = (zh: string, en: string) => locale === "zh" ? zh : en;
   const origin = publicOrigin();
   const local = !origin || ["localhost", "127.0.0.1", "[::1]"].includes(origin.hostname);
@@ -32,6 +33,9 @@ export default async function Seo() {
     return { ...category, problem };
   }).filter(category => category.problem);
   const guides = paths.filter(path => path.startsWith("/guides/")).length;
+  const editors: Record<string,string> = {"/":"/admin/settings", "/guides":"/admin/guides"};
+  for (const category of store.categories) editors[categoryHref(category.slug)] = "/admin/links?editCategory="+encodeURIComponent(category.id);
+  for (const {live} of archive) if (live?.published) editors["/guides/"+encodeURIComponent(live.slug)] = "/admin/guides?edit="+encodeURIComponent(live.id);
   const categoryPages = paths.filter(path => path.startsWith("/category/")).length;
   const groups = [
     { label: t("首页","Home"), n: 1 },
@@ -75,7 +79,7 @@ export default async function Seo() {
       </div>)}
       {!issues.length && guides > 0 && <p className={s.tip}>{t("分类介绍齐全，暂无待处理项。","Category descriptions are complete.")}</p>}
     </section>
-    <SearchReport locale={locale} />
+    <SearchReport locale={locale} paths={paths} origin={local ? "" : origin.origin} editors={editors}/>
     <details className={c.recent}>
       <summary>{t("检查站点地图中的地址","Inspect sitemap addresses")}</summary>
       {store.categories.filter(item => categoryCount.has(item.id)).map(item => <p key={item.id}>

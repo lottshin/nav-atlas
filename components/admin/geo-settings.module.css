@@ -1,0 +1,51 @@
+button.launch { justify-self:start; font-size:14px; color:var(--studio-accent); font-weight:580; min-height:36px; }
+button.launch:hover,.settings a:hover { text-decoration:underline; text-underline-offset:4px; }
+.settings { font-size:13px; text-align:left; }
+.overview { display:flex; align-items:flex-start; gap:12px; background:var(--studio-bg); padding:16px; border-radius:12px; margin:18px 0 4px; }
+.overview>span { flex:none; display:grid; place-items:center; width:26px; height:26px; border-radius:50%; background:var(--studio-accent); color:var(--studio-surface); font:600 14px var(--font-mono); }
+.overview strong { font-size:16px; line-height:1.6; font-weight:640; }
+.overview p,.step p { margin:4px 0 0; font-size:13px; line-height:1.65; color:var(--studio-muted); }
+.step { padding:16px 0; }
+.step+.step,.advanced { border-top:1px solid var(--studio-line); }
+.step h3 { font-size:15px; margin:0; font-weight:620; }
+.step .status { display:flex; align-items:baseline; gap:7px; }
+.step details { margin-top:9px; }
+.step summary,.step a { color:var(--studio-accent); cursor:pointer; }
+.step code { display:block; background:var(--studio-bg); padding:10px; border-radius:7px; margin-top:8px; }
+.step button,.settings>button { color:var(--studio-accent); font-weight:600; min-height:36px; }
+.step button:disabled { opacity:.65; cursor:default; }
+.step .solid { color:var(--studio-surface); background:var(--studio-accent); padding:11px 18px; border-radius:9px; margin:14px 0 4px; min-height:44px; }
+.step .solid:hover:enabled { filter:brightness(.94); }
+.step .error { color:var(--admin-status-broken); }
+.advanced>summary { padding:15px 0 3px; cursor:pointer; color:var(--studio-muted); font-weight:560; }
+@media(max-width:550px) { .step .solid { width:100%; } }
+.block { border-top:1px solid var(--studio-line); margin-top:16px; padding-top:12px; }
+.block h3 { font-size:15px; font-weight:630; margin:0; }
+.block p { margin:5px 0 0; font-size:13px; line-height:1.6; color:var(--studio-muted); }
+.row,.test { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+.row+ .row,.block p+.row,.test { margin-top:10px; }
+.block button { min-height:34px; border:1px solid var(--studio-line); border-radius:8px; padding:6px 11px; font-size:13px; font-weight:560; }
+.block button:hover:enabled,.block .solid { background:var(--studio-tint); color:var(--studio-accent); border-color:transparent; }
+.block .solid { background:var(--studio-accent); color:var(--studio-surface); }
+.block button:disabled { opacity:.5; cursor:default; }
+.block summary,.block a { cursor:pointer; color:var(--studio-accent); font-size:13px; }
+.block details { margin-top:8px; line-height:1.6; }
+.block code { display:block; background:var(--studio-bg); padding:9px 12px; margin-top:6px; border-radius:6px; font:12px/1.5 var(--font-mono); overflow-wrap:anywhere; }
+.block .status { display:flex; align-items:baseline; gap:8px; }
+.status:before { flex-shrink:0; content:""; height:7px; width:7px; border-radius:50%; background:var(--studio-muted); }
+.status[data-ok=true]:before { background:var(--studio-accent); }
+.block form { display:grid; grid-template-columns:1fr 1.6fr; margin-top:12px; gap:14px; }
+.block form .row { grid-column:1/-1; }
+.block label { display:grid; gap:6px; min-width:0; }
+.block input:not([type=file]) { box-sizing:border-box; min-width:0; width:100%; background:var(--studio-bg); color:inherit; border-radius:8px; padding:9px 10px; border:1px solid transparent; font:14px/1.35 var(--font-mono); }
+.block input[type=file] { display:none; }
+.block .test input { flex:1; }
+.settings :is(button,input,summary,a):focus-visible { outline:2px solid var(--studio-accent); outline-offset:2px; }
+.notice { position:sticky; bottom:0; background:var(--studio-tint); padding:10px 12px; margin-top:12px; color:var(--studio-accent); border-radius:8px; line-height:1.6; }
+.block .error,.notice[data-error=true] { color:var(--admin-status-broken,var(--studio-ink)); }
+@media(max-width:550px) {
+  .block form { grid-template-columns:1fr; gap:10px; }
+  .block input:not([type=file]) { font-size:16px; font-family:inherit; }
+  .block button { min-height:40px; }
+  .block .test input { flex-basis:150px; }
+}

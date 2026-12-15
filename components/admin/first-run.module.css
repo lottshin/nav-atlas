@@ -1,0 +1,34 @@
+.setup { margin:22px 0; background:var(--studio-surface); border:1px solid var(--studio-line); border-radius:16px; padding:clamp(16px,3vw,34px); }
+.top,.top ol,.top li,.head,.create,.examples,.done { display:flex; align-items:center; gap:12px; }
+.top,.head { justify-content:space-between; }
+.top ol { list-style:none; padding:0; margin:0; gap:24px; }
+.top li,.top button,.setup .import,.resume { color:var(--studio-muted); font-size:14px; }
+.top li { gap:7px; }
+.top li span { display:grid; place-items:center; width:23px; height:23px; border-radius:50%; background:var(--studio-bg); font:12px var(--font-mono); }
+.top li[aria-current],.top li[data-done=true],.setup a.import:hover,.resume:hover,.top button:hover { color:var(--studio-accent); }
+.top li[aria-current] span { color:var(--studio-surface); background:var(--studio-accent); }
+.head { margin:22px 0; }
+.head h2 { font-size:clamp(21px,2vw,30px); font-weight:650; margin:0; letter-spacing:-.035em; }
+.head p { font-size:14px; line-height:1.65; color:var(--studio-muted); margin:7px 0 0; }
+.pilot { width:120px; flex-shrink:0; transform:rotate(-5deg); }
+.pilot svg { display:block; width:100%; }
+.top button,.resume,.examples button { background:none; border:0; cursor:pointer; padding:6px 0; }
+.create input { flex:1; min-width:0; font-size:16px; padding:13px 14px; background:var(--studio-bg); color:inherit; border:1px solid var(--studio-line); border-radius:9px; }
+.create button { min-height:46px; }
+.examples,.done { flex-wrap:wrap; margin-top:12px; }
+.examples button { color:var(--studio-muted); padding:7px 12px; background:var(--studio-bg); border-radius:7px; font-size:13px; }
+.examples button[aria-pressed=true],.examples button:hover { color:var(--studio-accent); background:var(--studio-tint); }
+.import,.resume { display:inline-block; margin-top:17px; }
+.done a:not(:first-child) { color:var(--studio-accent); font-size:14px; }
+.done button { margin-left:auto; }
+@media(max-width:640px) {
+ .pilot { width:66px; }
+ .top ol,.top li,.examples,.create,.done { gap:6px; }
+ .top li,.top button { font-size:12px; }
+ .top li span { width:17px; height:17px; font-size:10px; }
+ .top li:not([aria-current]) span { display:none; }
+ .top li+li:before { content:"/"; opacity:.45; }
+ .examples button { padding-inline:8px; }
+ .done button { margin-left:0; }
+ .create button { padding-inline:10px; }
+}

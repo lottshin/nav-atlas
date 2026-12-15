@@ -1,5 +1,8 @@
 import { parseTraffic } from "@/lib/traffic-events";
+import { auth } from "@/auth";
 import { recordTraffic } from "@/lib/traffic";
+import { clientFamily } from "@/lib/traffic-profile";
+import { lookupRegion } from "@/lib/traffic-geo";
 import { getStorageMode } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
 import { getPublicDirectoryCatalog } from "@/lib/search";
@@ -27,9 +30,13 @@ export async function POST(request: Request) {
   if (h.get("x-atlas-event") !== "1" || h.get("content-type") !== "application/json" ||
     (h.has("sec-fetch-site") && h.get("sec-fetch-site") !== "same-origin")) return response(403);
   if (h.get("dnt") === "1" || h.get("sec-gpc") === "1") return response(204);
+  const agent = h.get("user-agent");
+  if (!agent || /bot\b|bot[-_/ ]|spider|crawler|headless|lighthouse|pagespeed|preview|slurp|facebookexternalhit|curl\/|wget\/|python-requests|playwright|puppeteer/i.test(agent))
+    return response(204);
   const now = Date.now();
   if (now - windowStart > 10000) { windowStart = now; requests = 0; }
   if (++requests > 600) return response(429);
+  if (h.has("cookie") && (await auth())?.user) return response(204);
   if (!request.body || Number(h.get("content-length")) > 1024) return response(400);
   let event;
   try {
@@ -52,7 +59,12 @@ export async function POST(request: Request) {
   if (!event) return response(400);
   try {
     if (event.kind === "click" && !await knownSite(event.id)) return response(400);
-    const done = recordTraffic(event);
+    const done = event.kind === "view"
+      ? recordTraffic({ ...event, profile: {
+        ...clientFamily(agent, event.tablet), ...await lookupRegion(h),
+        hour: new Date(now + 8 * 3600000).getUTCHours()
+      } }, now)
+      : recordTraffic(event, now);
     if (!done) return response(429);
     await done;
     return response(204);

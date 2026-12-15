@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { getAdminLocale } from "@/lib/admin-locale-server";
 import { trafficReport } from "@/lib/traffic";
+import { geoStatus } from "@/lib/traffic-geo";
 import { getPublicDirectoryCatalog } from "@/lib/search";
 import { hasPublicMatch } from "@/lib/directory-filter";
 import { TrafficWorkspace } from "@/components/admin/traffic-workspace";
@@ -10,7 +11,7 @@ export default async function TrafficPage({ searchParams }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   if (!(await auth())?.user) redirect("/admin/login");
-  const period = (await searchParams).days;
+  const { days: period, view } = await searchParams;
   const days = period === "90" ? 90 : period === "30" ? 30 : 7;
   const [locale, report, links] = await Promise.all([getAdminLocale(), trafficReport(days), getPublicDirectoryCatalog()]);
   const sites = new Map(links.map(link => [link.id, link]));
@@ -20,5 +21,7 @@ export default async function TrafficPage({ searchParams }: {
   });
   const gaps = report.gaps.map(row => ({ ...row, found: hasPublicMatch(links, row.term) }))
     .sort((a, b) => Number(a.found) - Number(b.found));
-  return <TrafficWorkspace locale={locale} report={{ ...report, popular, gaps }} />;
+  const audience = view === "audience";
+  return <TrafficWorkspace locale={locale} report={{ ...report, popular, gaps }}
+    audience={audience} geo={audience ? await geoStatus() : undefined} />;
 }

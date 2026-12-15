@@ -256,7 +256,7 @@ Use the same bilingual presentation style already used elsewhere in the README.
 
 - [ ] **Step 3: Add a short GHCR visibility note**
 
-Document that after first publish, the package may need to be checked in GitHub Packages/GHCR and set to public if anonymous pull is desired for 1Panel or plain Docker usage.
+Document that after first publish, the package may need to be checked in GitHub Packages/GHCR and set to public to allow anonymous pulls.
 
 - [ ] **Step 4: Keep the messaging GitHub-appropriate**
 
@@ -297,7 +297,7 @@ The image-based path must still document:
 - persistent mount to `/app/data`
 - runtime env injection from the production env file
 - single-instance file-mode limitation
-- reverse proxy / Nginx / 1Panel proxy expectations for public access
+- reverse proxy requirements for public access
 
 Do **not** let the new docs imply that “just filling the image name” is enough without env and data mounts.
 

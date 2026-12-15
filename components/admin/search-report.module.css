@@ -1,0 +1,18 @@
+.numbers,.finding,.actions { display:flex; align-items:center; gap:16px; }
+.numbers { margin:22px 0 6px; flex-wrap:wrap; color:var(--studio-muted); font-size:13px; font-variant-numeric:tabular-nums; }
+.numbers div { flex:1; }
+.numbers strong { display:block; color:var(--studio-ink); margin-top:6px; font-size:clamp(17px,2vw,28px); font-weight:620; letter-spacing:-.03em; }
+.review { margin:24px 0; }
+.review h3 { margin:0; font-size:17px; }
+.finding { justify-content:space-between; padding:14px 0; border-bottom:1px solid var(--studio-line); font-size:14px; overflow-wrap:anywhere; line-height:1.55; }
+.finding p { color:var(--studio-muted); margin:4px 0 0; }
+.actions { flex:none; color:var(--studio-accent); font-weight:580; }
+.actions a:hover { text-decoration:underline; }
+.reason { display:flex; align-items:center; flex-wrap:wrap; gap:10px; font-size:14px; margin:14px 0; }
+.reason select { font-size:16px; max-width:100%; background:var(--studio-surface); color:var(--studio-ink); border:1px solid var(--studio-line); border-radius:8px; padding:10px; }
+@media(max-width:650px) {
+ .finding { flex-direction:column; align-items:flex-start; gap:6px; }
+ .actions a { padding:8px 0; }
+ .numbers { gap:8px; }
+ .numbers button { width:100%; text-align:left; }
+}

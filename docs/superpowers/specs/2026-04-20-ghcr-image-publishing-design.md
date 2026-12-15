@@ -4,7 +4,7 @@
 
 This design adds a GitHub-native container publishing path for `D:\New_god\nav-website` so the project can be deployed like a ready-made image project instead of a source-only repository.
 
-The chosen direction is to publish Docker images to **GitHub Container Registry (GHCR)** from GitHub Actions, using the repository `https://github.com/lottshin/nav-atlas.git` as the single source of truth. The main operational goal is simple deployment: once configured, 1Panel or plain Docker can pull `ghcr.io/lottshin/nav-atlas:latest` directly.
+The chosen direction is to publish Docker images to **GitHub Container Registry (GHCR)** from GitHub Actions, using the repository `https://github.com/lottshin/nav-atlas.git` as the single source of truth. The main operational goal is simple deployment: any compatible container runtime can pull `ghcr.io/lottshin/nav-atlas:latest` directly.
 
 This is intentionally a **small operational enhancement**, not a full CI/CD platform rebuild.
 
@@ -14,7 +14,7 @@ This is intentionally a **small operational enhancement**, not a full CI/CD plat
 
 - Let the project publish a ready-to-run container image from GitHub automatically.
 - Make server deployment simpler by allowing image-based deployment instead of source clone + local build.
-- Provide a stable default image reference for 1Panel and Docker users:
+- Provide a stable default image reference for container deployments:
   - `ghcr.io/lottshin/nav-atlas:latest`
 - Keep the existing local Docker build path working.
 - Document the new image-based deployment path clearly in both README and deployment docs.
@@ -80,7 +80,7 @@ Example shape:
 - Native to the current GitHub-hosted repository
 - Can authenticate with `GITHUB_TOKEN`
 - No separate Docker Hub credentials needed
-- Cleanest path for 1Panel image deployment
+- Deploy directly from a registry without building on the host
 - Keeps code and image close together operationally
 
 **Cons**
@@ -114,7 +114,7 @@ Use:
 ghcr.io/lottshin/nav-atlas
 ```
 
-This matches the repository owner and target repository naming, and is easy to paste into 1Panel.
+The image path matches the repository owner and name.
 
 ### Trigger Strategy
 
@@ -225,21 +225,11 @@ or in Compose:
 image: ghcr.io/lottshin/nav-atlas:latest
 ```
 
-### 1Panel path
-
-In 1Panel, the user can create a container or compose app based on the image:
-
-```text
-ghcr.io/lottshin/nav-atlas:latest
-```
-
-This is the main practical benefit of the change.
-
 ### First-publish visibility caveat
 
 GHCR packages can require a visibility check after first publish. The documentation should explicitly tell the operator to inspect the package page under the repository/account and ensure the image is public if public anonymous pulls are desired.
 
-For this rollout, the intended deployment UX is **public anonymous pull** for the default image path used by 1Panel and standard Docker pulls. In other words, a successful rollout is not merely “image published”, but “image published and publicly pullable as `ghcr.io/lottshin/nav-atlas:latest`”.
+Verify that an unauthenticated client can pull `ghcr.io/lottshin/nav-atlas:latest` after publication.
 
 ### Runtime contract remains unchanged
 
@@ -256,7 +246,7 @@ For the documented default server path, this still means:
 
 - app listens on container port `3000`
 - server-side env is provided from the production env file
-- public access goes through Nginx or 1Panel reverse proxy
+- public access goes through an HTTPS reverse proxy
 - persistent host storage is mounted into `/app/data`
 
 ---
@@ -276,7 +266,7 @@ README should gain a concise GitHub-facing section that answers:
 
 `DEPLOY.md` should add a second path alongside source-based deployment:
 
-1. **Image deployment path** (recommended for servers/1Panel once GHCR image exists)
+1. **Image deployment path** (recommended once the GHCR image is available)
 2. **Source build path** (existing fallback path)
 
 This prevents the docs from implying that cloning the repo is the only option, while still preserving the same runtime requirements around env injection, `/app/data` persistence, and reverse-proxy exposure.
@@ -328,7 +318,7 @@ After pushing to GitHub, confirm in GitHub Actions and GHCR that:
 - `latest` is published
 - the package is visible
 - the published package is linked to the repository
-- the package is public if direct 1Panel / anonymous Docker pull is the target deployment path
+- the package is public if anonymous pulls are required
 - an unauthenticated pull of `ghcr.io/lottshin/nav-atlas:latest` succeeds once visibility is configured
 
 If the user later creates a Git tag like `v1.2.0`, confirm that the version tags appear as expected.

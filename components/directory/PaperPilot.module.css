@@ -6,7 +6,6 @@
   -webkit-user-select: none;
   min-height: 44px;
   touch-action: manipulation;
-  -webkit-tap-highlight-color: transparent;
 }
 .aircraft, .pilot svg {
   display: block;

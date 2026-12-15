@@ -3,6 +3,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   output: "standalone",
+  // The live catalog, analytics and local City database belong to the runtime volume.
+  outputFileTracingExcludes: { "/*": ["./data/**/*"] },
   poweredByHeader: false,
   serverExternalPackages: ["undici"],
   async headers() {

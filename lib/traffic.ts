@@ -3,7 +3,9 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { writeFileAtomic } from "./atomic-fs";
 import { getStorageMode } from "./env";
-import { sources, type TrafficEvent } from "./traffic-events";
+import { channels, sources, type Channel } from "./traffic-events";
+import { collectProfiles, profileReport, type RecordedEvent } from "./traffic-profile";
+import { addBrowser, countBrowsers, registers } from "./traffic-audience";
 
 const dayMs = 86400000;
 const directory = () => path.join(process.cwd(), "data", "traffic", getStorageMode());
@@ -14,6 +16,8 @@ export function trafficDay(now: number) {
 type SearchCounts = { total: number; empty: number; scopedEmpty: number };
 type Day = {
   date: string; views: number; clicks: number; searches: number; empty: number;
+  audience?: { measured: number; sketch: string; entries: Partial<Record<Channel, number>> };
+  profile?: ReturnType<typeof collectProfiles>;
   sites: Record<string, number>; origins: Record<string, number>; terms: Record<string, SearchCounts>;
 };
 function blank(date: string): Day {
@@ -31,10 +35,23 @@ async function read(date: string): Promise<Day> {
   }
 }
 
-export function aggregate(date: string, events: TrafficEvent[], daily = blank(date)) {
+export function aggregate(date: string, events: RecordedEvent[], daily = blank(date)) {
+  daily.profile = collectProfiles(events, daily.profile);
   let termCount = Object.keys(daily.terms).length;
+  let sketch: Buffer | undefined;
   for (const event of events) {
-    if (event.kind === "view") daily.views++;
+    if (event.kind === "view") {
+      daily.views++;
+      if (!event.browser) continue;
+      const audience = daily.audience ??= { measured: 0, sketch: "", entries: {} };
+      sketch ??= registers(audience.sketch);
+      addBrowser(sketch, event.browser);
+      audience.measured++;
+      if (event.channel) {
+        const entries = audience.entries;
+        entries[event.channel] = (entries[event.channel] || 0) + 1;
+      }
+    }
     if (event.kind === "click") {
       const id = "$" + event.id;
       daily.clicks++;
@@ -55,10 +72,11 @@ export function aggregate(date: string, events: TrafficEvent[], daily = blank(da
       if (event.empty) stats[event.scoped ? "scopedEmpty" : "empty"]++;
     }
   }
+  if (sketch && daily.audience) daily.audience.sketch = sketch.toString("base64");
   return daily;
 }
 
-type Batch = { date: string; events: TrafficEvent[]; work: Promise<void> };
+type Batch = { date: string; events: RecordedEvent[]; work: Promise<void> };
 type Runtime = { batch?: Batch; pending?: Promise<void>; cleaned?: string; count: number };
 const host = globalThis as typeof globalThis & { navTraffic?: Runtime };
 const state = host.navTraffic ??= { count: 0 } as Runtime;
@@ -78,8 +96,8 @@ async function persist(batch: Batch) {
 
 // Coalesce bursts. One writer serializes atomic replacements across Next
 // bundles, and requests resolve only after their own batch is on disk.
-export function recordTraffic(event: TrafficEvent) {
-  const date = trafficDay(Date.now());
+export function recordTraffic(event: RecordedEvent, now = Date.now()) {
+  const date = trafficDay(now);
   if (state.count >= 512) return null;
   if (!state.batch || state.batch.date !== date) {
     const batch: Batch = { date, events: [], work: Promise.resolve() };
@@ -100,8 +118,20 @@ export function recordTraffic(event: TrafficEvent) {
 export function summarizeTraffic(days: Day[]) {
   const sites = new Map<string, number>();
   const terms = new Map<string, SearchCounts>();
-  const totals = { views: 0, clicks: 0, searches: 0, empty: 0 };
-  const trend = days.map(({ date, views, clicks, searches, empty, sites: rows, terms: words }) => {
+  const totals = { views: 0, visits: 0, visitors: 0, clicks: 0, searches: 0, empty: 0 };
+  const combined = registers();
+  let measured = 0;
+  const arrivals = channels.map(channel => ({ channel, count: 0 }));
+  const trend = days.map(({ date, views, clicks, searches, empty, audience, sites: rows, terms: words }) => {
+    const visitors = audience ? Math.min(audience.measured, countBrowsers(registers(audience.sketch), combined)) : 0;
+    measured += audience?.measured || 0;
+    let visits = 0;
+    for (const row of arrivals) {
+      const n = audience?.entries[row.channel] || 0;
+      visits += n;
+      row.count += n;
+    }
+    totals.visits += visits;
     totals.views += views;
     totals.clicks += clicks;
     totals.searches += searches;
@@ -114,11 +144,13 @@ export function summarizeTraffic(days: Day[]) {
       sum.scopedEmpty += counts.scopedEmpty;
       terms.set(key, sum);
     }
-    return { date, views, clicks, searches, empty };
+    return { date, views, visits, visitors, measured: audience?.measured || 0, clicks, searches, empty };
   });
+  totals.visitors = Math.min(measured, countBrowsers(combined));
   const queries = Array.from(terms, ([key, counts]) => ({ term: key.slice(1), ...counts }));
   return {
-    totals, trend,
+    totals, trend, measured, profile: profileReport(days),
+    arrivals: arrivals.filter(row => row.count).sort((a,b) => b.count - a.count),
     origins: sources.map(source => ({ source, count: days.reduce((n,d) => n + (d.origins[source] || 0), 0) })).sort((a,b) => b.count - a.count),
     popular: Array.from(sites, ([key, count]) => ({ id: key.slice(1), count })).sort((a,b) => b.count - a.count).slice(0, 10),
     searches: queries.sort((a,b) => b.total - a.total).slice(0, 10),

@@ -1,18 +1,27 @@
 "use client";
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useState, type PointerEvent } from "react";
 import type { trafficReport } from "@/lib/traffic";
 import type { AdminLocale } from "@/lib/admin-locale";
 import { ArrowUpRightIcon, SiteIcon } from "@/components/icons";
 import { TopicDesk, type Topic } from "./topic-desk";
+import type { geoStatus } from "@/lib/traffic-geo";
 
 import s from "./studio.module.css";
 import css from "./traffic-workspace.module.css";
 
 type Report = Awaited<ReturnType<typeof trafficReport>>;
+// Render localized map labels once: browser and server ICU versions can differ.
+const Audience = dynamic(() => import("./traffic-insights"), {
+  ssr: false,
+  loading: () => <div className={css.loading} aria-busy="true" />
+});
 type Props = {
   locale: AdminLocale;
+  audience: boolean;
+  geo?: Awaited<ReturnType<typeof geoStatus>>;
   report: Omit<Report, "popular" | "gaps"> & {
     popular: (Report["popular"][number] & { title: string | null })[];
     gaps: (Report["gaps"][number] & { found: boolean })[];
@@ -46,14 +55,20 @@ function FlightPrint() {
   </svg>;
 }
 
-function curve(values: number[], peak: number) {
+function curve(values: (number | null)[], peak: number) {
   const step = 1000 / (values.length - 1);
-  const y = (i: number) => 200 - values[i] / peak * 200;
-  return values.map((_, i) => {
-    if (!i) return "M0 " + y(i);
+  const y = (i: number) => 200 - (values[i] ?? 0) / peak * 200;
+  let line = "", fill = "";
+  values.forEach((value, i) => {
+    if (value === null) return;
     const x = step * i;
-    return "C" + [x - step * .56, y(i - 1), x - step * .44, y(i), x, y(i)].join(" ");
-  }).join(" ");
+    const segment = values[i-1] == null ? "M" + x + " " + y(i) + "h0" :
+      "C" + [x - step * .56, y(i - 1), x - step * .44, y(i), x, y(i)].join(" ");
+    line += segment;
+    fill += values[i-1] == null ? "M" + x + " 200V" + y(i) : segment;
+    if (values[i+1] == null) fill += "V200Z";
+  });
+  return { line, fill };
 }
 
 function Ranking({ title, rows, empty }: {
@@ -75,21 +90,37 @@ function Ranking({ title, rows, empty }: {
   </section>;
 }
 
-export function TrafficWorkspace({ locale, report }: Props) {
+export function TrafficWorkspace({ locale, report, audience, geo }: Props) {
   const t = (zh: string, en: string) => locale === "zh" ? zh : en;
-  const { trend, totals, popular, origins, searches, gaps } = report;
+  const { trend, totals, popular, origins, searches, gaps, arrivals, measured } = report;
   const [metric, setMetric] = useState<keyof typeof totals>("views");
   const [day, setDay] = useState<number>();
   const [topic, setTopic] = useState<Topic>();
   const selected = trend[day ?? -1] ?? trend[trend.length - 1];
   const peak = Math.max(1, ...trend.map(d => d[metric]));
   const labels = {
-    views: t("页面浏览", "Page views"), clicks: t("外链点击", "Site clicks"),
+    views: t("页面浏览", "Page views"), visits: t("访问次数", "Visits"), visitors: t("独立访客", "Visitors"),
+    clicks: t("外链点击", "Site clicks"),
     searches: t("站内搜索", "Searches"), empty: t("无结果搜索", "No results")
   };
   const empty = !totals.views && !totals.clicks && !totals.searches;
-  const icons = { views: "globe", clicks: "link", searches: "search", empty: "compass" };
-  const line = curve(trend.map(row => row[metric]), peak);
+  const icons = { views: "globe", visits: "clock", visitors: "users", clicks: "link", searches: "search", empty: "compass" };
+  const audienceMetric = (key: keyof typeof totals) => key === "visits" || key === "visitors";
+  const unavailable = (row: typeof selected) => audienceMetric(metric) && row.views > 0 && !row.measured;
+  const { line, fill } = curve(trend.map(row => unavailable(row) ? null : row[metric]), peak);
+  const channelNames = {
+    direct: t("直接访问或未知", "Direct or unknown"), portfolio: t("个人主页", "Portfolio"),
+    github: "GitHub", google: "Google", bing: "Bing", baidu: t("百度", "Baidu"),
+    x: "X", rednote: t("小红书", "rednote"), other: t("其他外部网站", "Other referrals")
+  };
+  const definitions = {
+    views: t("每次打开或刷新公开页面都计一次浏览（PV）。", "Every public page load or refresh counts as a page view (PV)."),
+    visits: t("同一浏览器间隔 30 分钟或更久再次浏览，计为新的一次访问。", "A new visit starts after 30 minutes or more between page views."),
+    visitors: t("按浏览器估算独立访客（UV）。上方按整个周期去重，图中按天去重。", "Estimated unique browsers (UV). The total deduplicates across the period; the chart deduplicates each day."),
+    clicks: t("访客点击推荐网站的次数。", "Clicks to listed websites."),
+    searches: t("只统计主搜索框中已完成的搜索，过滤疑似敏感词。", "Completed searches in the main search box, excluding likely sensitive terms."),
+    empty: t("包括全站和筛选范围内没有匹配结果的搜索。", "Searches with no matches sitewide or within the selected filters.")
+  };
   function point(event: PointerEvent<HTMLDivElement>) {
     const bounds = event.currentTarget.getBoundingClientRect();
     const index = Math.round((event.clientX - bounds.left) * (trend.length - 1) / bounds.width);
@@ -114,20 +145,25 @@ export function TrafficWorkspace({ locale, report }: Props) {
         <SiteIcon name="pen" width={17}/>{t("选题工作台","Plan a guide")}
       </button>
       <nav aria-label={t("统计周期", "Time period")} className={css.range}>
-        {[7, 30, 90].map(n => <Link key={n} href={"/admin/traffic?days=" + n}
+        {[7, 30, 90].map(n => <Link key={n} href={"/admin/traffic?days=" + n + (audience ? "&view=audience" : "")}
           prefetch={false} aria-current={trend.length === n ? "page" : undefined} onClick={() => setDay(undefined)}>
           {n + t(" 天", " days")}
         </Link>)}
       </nav>
       </div>
     </header>
+    <nav className={css.tabs} aria-label={t("报表","Reports")}>
+      <Link href={"/admin/traffic?days="+trend.length} prefetch={false} aria-current={!audience ? "page" : undefined}>{t("访问概览","Overview")}</Link>
+      <Link href={"/admin/traffic?days="+trend.length+"&view=audience"} prefetch={false} aria-current={audience ? "page" : undefined}>{t("访客画像","Audience")}</Link>
+    </nav>
+    {audience ? <Audience locale={locale} data={report.profile} views={totals.views} geo={geo}/> : <>
     <section className={css.panel} data-empty={empty} aria-label={t("每日趋势", "Daily activity")}>
       {empty && <div className={css.hero}>
         <FlightPrint />
         <div className={css.lead}>
           <div className={css.interval}>{date(trend[0].date)} — {date(trend[trend.length - 1].date)}</div>
           <h2>{t("暂无访问记录", "No visits yet")}</h2>
-          <p>{t("有人浏览前台后，这里会显示每日趋势。试着搜一个词，或打开一个站点，再回来刷新。", "Daily trends will appear after a visit. Try a search or open a site, then refresh this page.")}</p>
+          <p>{t("首位访客到来后，这里会显示每日趋势。已登录管理员的浏览不计入统计。", "Trends appear after the first visit. Signed-in admins are excluded.")}</p>
           <a className={css.visit} href="/" target="_blank" rel="noopener noreferrer">{t("打开前台", "Open directory")}<ArrowUpRightIcon width={16} height={16}/></a>
         </div>
       </div>}
@@ -135,18 +171,19 @@ export function TrafficWorkspace({ locale, report }: Props) {
         {(Object.keys(labels) as (keyof typeof labels)[]).map(key => <button key={key} disabled={empty}
           aria-pressed={!empty && metric === key} onClick={() => { setMetric(key); setDay(undefined); }}>
           <span><SiteIcon name={icons[key]} width={17} height={17}/>{labels[key]}</span>
-          <strong>{totals[key].toLocaleString()}</strong>
+          <strong>{audienceMetric(key) && totals.views && !measured ? "—" : totals[key].toLocaleString()}</strong>
         </button>)}
       </div>
       {!empty && <div className={css.chart}>
         <div className={css.readout} aria-live="polite">
           <strong>{labels[metric]}</strong>
-          <span>{selected.date}<b>{selected[metric].toLocaleString()}</b></span>
+          <span>{selected.date}<b>{unavailable(selected) ? "—" : selected[metric].toLocaleString()}</b></span>
         </div>
+        <p className={css.explain}>{definitions[metric]}</p>
         <div className={css.plot}>
           <div className={css.scale}><span>{peak.toLocaleString()}</span><span>0</span></div>
           <div className={css.graph} role="slider" tabIndex={0} aria-valuemin={1} aria-valuemax={trend.length}
-            aria-valuenow={trend.indexOf(selected) + 1} aria-valuetext={selected.date + " · " + selected[metric]}
+            aria-valuenow={trend.indexOf(selected) + 1} aria-valuetext={selected.date + " · " + (unavailable(selected) ? t("未统计","Unavailable") : selected[metric])}
             aria-label={labels[metric]} onPointerLeave={e => { if (e.pointerType === "mouse") setDay(undefined); }}
             onPointerDown={point} onPointerMove={point}
             onKeyDown={e => {
@@ -166,23 +203,37 @@ export function TrafficWorkspace({ locale, report }: Props) {
               </defs>
               {[0,50,100,150,200].map(y => <path key={y} d={"M0 " + y + "h1000"} stroke="var(--studio-line)"
                 vectorEffect="non-scaling-stroke" strokeDasharray={y === 200 ? undefined : "2 4"} />)}
-              <path d={line + " L1000 200H0Z"} fill="url(#trend-fill)"/>
+              <path d={fill} fill="url(#trend-fill)"/>
               <path d={line} vectorEffect="non-scaling-stroke" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round"/>
             </svg>
             <span className={css.cursor} style={{ left: 100 * trend.indexOf(selected) / (trend.length - 1) + "%" }}>
-              <i style={{ bottom: 100 * selected[metric] / peak + "%" }}/>
+              {!unavailable(selected) && <i style={{ bottom: 100 * selected[metric] / peak + "%" }}/>}
             </span>
           </div>
           <div className={css.axis}>{[0, Math.floor(trend.length / 2), trend.length - 1].map(i =>
             <span key={i}>{date(trend[i].date)}</span>)}</div>
         </div>
+        {measured < totals.views && <p className={css.note}>{t(
+          `有 ${(totals.views - measured).toLocaleString()} 次浏览来自旧版或无法使用本地存储，未计入访问次数、独立访客及来源。`,
+          `${(totals.views - measured).toLocaleString()} views predate tracking or lack storage. Visits, visitors and referrals exclude them.`)}</p>}
       </div>}
     </section>
+    {!empty && <section className={css.incoming}>
+      <div><h2>{t("访问来源", "Incoming traffic")}</h2>
+        <p className={css.explain}>{t("按每次访问的首个入口统计。", "First entry point of each visit.")}</p>
+      </div>
+      {!arrivals.length ? <p className={css.empty}>{t("暂无可归因的访问。", "No visits recorded yet.")}</p> :
+        <ol>{arrivals.map(({ channel, count }) => <li key={channel}>
+          <span>{channelNames[channel]}</span>
+          <i aria-hidden="true"><span style={{ width: 100 * count / totals.visits + "%" }}/></i>
+          <small>{(100 * count / totals.visits).toFixed(1)}%</small><b>{count.toLocaleString()}</b>
+        </li>)}</ol>}
+    </section>}
     {!empty && <div className={css.columns}>
       <Ranking title={t("热门站点", "Most clicked")} empty={noClicks}
         rows={popular.map(r => ({ label: r.title || t("已移除站点", "Removed site"), count: r.count,
           href: r.title ? "/admin/links?edit=" + encodeURIComponent(r.id) : undefined }))}/>
-      <Ranking title={t("点击来源", "Click sources")} empty={t("按精选、列表、搜索等入口区分点击来源。", "Clicks will be grouped by entry point.")}
+      <Ranking title={t("外链点击入口", "Outbound click sources")} empty={t("按精选、列表、搜索等入口区分点击来源。", "Clicks will be grouped by entry point.")}
         rows={origins.filter(o => o.count).map(o => ({ label: source[o.source], count: o.count }))}/>
       <Ranking title={t("常搜词", "Top searches")} empty={t("访客使用站内搜索后，这里会显示常搜词。", "Search terms will appear here.")}
         rows={searches.map(r => ({ label: r.term, count: r.total, href: siteSearch(r.term) }))}/>
@@ -199,11 +250,12 @@ export function TrafficWorkspace({ locale, report }: Props) {
           "Historical misses. Open a term for collection ideas or a guide using existing sites.")}</p>}
       </section>
     </div>}
+    </>}
     {topic && <TopicDesk topic={topic} en={locale === "en"} close={() => setTopic(undefined)} />}
     <footer className={css.foot}>
       <Link href="/admin/links?new=1">{t("新增站点", "New site")} →</Link>
       <Link href="/admin/seo">{t("搜索引擎曝光", "Search visibility")} →</Link>
-      <p>{t("按天汇总最近 90 天的活动，浏览量不是独立访客数。搜索统计来自主搜索框，过滤疑似敏感内容。", "Daily totals for 90 days. Views are not unique visitors. Main search box only; likely sensitive terms are filtered.")}</p>
+      <p>{t("保留最近 90 天的每日汇总。新版排除已登录管理员和可识别的自动化访问。不同设备、不同浏览器或清除本地存储后会分别计数。", "Daily totals for 90 days. New data excludes signed-in admins and recognized bots. Different browsers, devices and cleared storage count separately.")}</p>
     </footer>
   </div>;
 }

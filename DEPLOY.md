@@ -6,7 +6,7 @@
 
 ## Docker 快速安装
 
-首次安装使用独立的 [镜像版 Compose](deploy/compose.yaml)，不需要构建源码。需要 Linux amd64、Docker Compose v2（支持 `up --wait`）、OpenSSL、tar。已有 1Panel 编排请沿用原挂载和配置，直接看[升级与回滚](#升级与回滚)，不要另建一份空目录。
+首次安装使用独立的 [镜像版 Compose](deploy/compose.yaml)，不需要构建源码。需要 Linux amd64、Docker Compose v2（支持 `up --wait`）、OpenSSL、tar。已有部署请沿用原数据卷和环境配置，直接看[升级与回滚](#升级与回滚)，不要另建一份空目录。
 
 从 [Releases](https://github.com/lottshin/nav-atlas/releases) 下载并解压 `*-install.tar.gz`，或克隆仓库。进入 `deploy/`，将域名改成自己的：
 
@@ -29,16 +29,16 @@ sh atlas.sh install https://nav.example.com
 
 ### 网络慢时离线安装
 
-在能访问 GitHub 的电脑下载同一 Release 的两个压缩包、`image-digest.txt` 和 `SHA256SUMS`，传到服务器。以下以 1.2.0 为例，替换成实际版本：
+在能访问 GitHub 的电脑下载同一 Release 的两个压缩包、`image-digest.txt` 和 `SHA256SUMS`，传到服务器。以下以 1.3.0 为例，替换成实际版本：
 
 ```sh
 sha256sum -c SHA256SUMS
-docker load -i nav-atlas-1.2.0-linux-amd64.tar.gz
-tar -xzf nav-atlas-1.2.0-install.tar.gz
+docker load -i nav-atlas-1.3.0-linux-amd64.tar.gz
+tar -xzf nav-atlas-1.3.0-install.tar.gz
 cd deploy
 ```
 
-首次安装运行 `sh atlas.sh offline ghcr.io/lottshin/nav-atlas:1.2.0 https://nav.example.com`。后续在原目录执行 `sh atlas.sh offline ghcr.io/lottshin/nav-atlas:1.2.0`，脚本不会联网拉取。1Panel 用户可以直接在「镜像 → 导入镜像」载入镜像包，选择导入的版本更新原编排。
+首次安装运行 `sh atlas.sh offline ghcr.io/lottshin/nav-atlas:1.3.0 https://nav.example.com`。后续在原目录执行 `sh atlas.sh offline ghcr.io/lottshin/nav-atlas:1.3.0`，脚本不会联网拉取。如果原部署由你自行管理，导入镜像后，在原部署配置中改用对应的版本标签，保留原有挂载和环境变量。
 
 ## 准备数据和配置
 
@@ -59,7 +59,7 @@ mkdir -p /opt/nav-website/shared/data /opt/nav-website/shared/env
 sudo chown 1000:1000 /opt/nav-website/shared/data
 ```
 
-首次安装时，从[生产配置模板](.env.production.example) 新建 `shared/env/production.env`，填写登录信息、会话密钥和正式域名。用 1Panel 时也可直接在容器环境变量中填写。**生产环境在启动时校验密码和密钥**，使用示例值、长度不足或重复使用会导致启动失败。
+首次安装时，从[生产配置模板](.env.production.example) 新建 `shared/env/production.env`，填写登录信息、会话密钥和正式域名。也可以在启动容器时直接注入同名环境变量。**生产环境在启动时校验密码和密钥**，使用示例值、长度不足或重复使用会导致启动失败。
 
 | 配置 | 用途 |
 | --- | --- |
@@ -79,9 +79,9 @@ sudo chown 1000:1000 /opt/nav-website/shared/data
 
 ## 启动应用
 
-### 方式一 · 1Panel 或 GHCR 镜像
+### 方式一 · 使用预构建镜像
 
-在 1Panel 的容器或编排页面配置以下参数。先确认所需镜像已发布；私有镜像需先登录有读取权限的 GHCR 账户。
+可以直接启动容器，也可以把镜像加入已有编排。先确认所需镜像已发布；私有镜像需先登录有读取权限的 GHCR 账户。以下是运行单个实例所需的配置：
 
 | 项目 | 值 |
 | --- | --- |
@@ -119,9 +119,11 @@ docker compose logs --tail=50
 
 ## 接入域名并验收
 
-在宿主机的 1Panel 或 Nginx 中为正式域名启用 HTTPS，反向代理到 `http://127.0.0.1:3000`。若代理也在容器内，使用同一 Docker 网络中的应用服务名和容器端口，例：`http://nav-website:3000`，不要指向代理容器自己的回环地址。
+为正式域名启用 HTTPS。若反向代理运行在宿主机上，将请求转发到 `http://127.0.0.1:3000`。若代理也在容器内，使用同一 Docker 网络中的应用服务名和容器端口，例如镜像版 Compose 使用 `http://nav-atlas:3000`，源码版使用 `http://nav-website:3000`。
 
-宿主机 Nginx 的 HTTPS 站点可使用以下片段：
+代理应保留原始主机名和协议。启用访客地域统计时，还需用可信的访客地址覆盖 `X-Real-IP`。若无法保证该地址可信，请保留 `NAV_TRUST_PROXY=false`。
+
+以下以宿主机上的 Nginx 直接接收 HTTPS 请求为例：
 
 ```nginx
 location / {
@@ -168,3 +170,12 @@ npx prisma db execute --schema prisma/schema.prisma --file prisma/upgrade-link-p
 ### 专题分享图片
 
 将 `NAV_PUBLIC_URL` 设为公开的 HTTPS 站点地址。已发布专题 `/guides/<slug>` 的横图在 `/guides/<slug>/print`，加 `?format=poster` 为竖版。请允许分享平台无需登录访问正文和图片。Docker 镜像安装中英文字体，裸机 Linux 请安装 Noto Sans CJK 和 Liberation Sans（Debian 包名：`fonts-noto-cjk fonts-liberation`）。
+
+### 访客地域（可选）
+
+打开「访问统计 → 访客画像 → 地域分布 → 地域统计设置」。检测会分别显示代理信任开关和本次请求是否携带公网地址，无法判断公网是否能绕过代理。仅在可信反代覆盖 `X-Real-IP` 且外部不能直连应用时启用 `NAV_TRUST_PROXY=true`，修改环境变量后重启应用或重建容器，再通过公网域名访问后台并点击「重新检测」。如果使用 CDN，先确保反代能正确识别访客地址。
+
+- **一键安装（推荐）**：在地域统计设置中选择「一键安装免费地域库」。服务器直接下载 [DB-IP City Lite](https://db-ip.com/db/download/ip-to-city-lite)（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)），无需账户或密钥。允许服务器通过 HTTPS 访问 `download.db-ip.com`，预留至少 160 MiB 临时空间及运行时内存。下载在后台继续，验证后立即生效。每天检查是否有新月份的版本；当月文件尚未发布时尝试上个月。后台展示该数据的页面保留来源链接。
+- **手动安装**：在「高级设置」中上传 DB-IP City Lite 的 `.mmdb.gz`，或 GeoLite2 City、GeoIP2 City 的 `.mmdb` 或 MaxMind 原始 `.tar.gz`。后台分片上传，文件及解压后的数据库各不超过 160 MiB。校验后替换，立即生效。也可在数据卷放置 `/app/data/geoip/City.mmdb` 并重启应用。
+- **MaxMind 自动更新（可选）**：填写 MaxMind Account ID 和 License Key，验证并下载成功后才会保存授权。授权以 `AUTH_SECRET` 派生的密钥加密，位于 `data/geoip/maxmind.enc`。每 24 小时检查一次（半小时轮询），有新版时更新 GeoLite2 City。服务器需允许通过 HTTPS 访问 MaxMind 下载服务及其签名存储地址。付费 GeoIP2 City 请手动更新。停用会删除授权并保留本地库。
+- **验证**：安装后自动检查地域库。可在「高级设置」中手动测试其他地址。没有可信的公网地址时，默认使用示例地址。未信任代理、无库或地址无效时，真实访问仍计为未知。应用在本地解析，不向 MaxMind 发送访客 IP。统计不保存原始 IP 或完整 UA，反代日志独立管理。

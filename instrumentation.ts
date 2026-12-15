@@ -13,5 +13,7 @@ export async function register() {
     startPatrol();
     const { startBackups } = await import("./lib/recovery");
     startBackups();
+    const { startGeoUpdates } = await import("./lib/geo-update");
+    startGeoUpdates();
   }
 }

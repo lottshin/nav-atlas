@@ -55,6 +55,19 @@
 | 复查链接 | 区分页面不存在、访问受限、网络超时和图标缺失。可手动对比两条网络的结果，不自动下架。 |
 | 找回误删 | 站点和空分类保留 30 天。每日和导入前自动备份，恢复前先预览冲突。 |
 
+## 从空站到第一张海报
+
+第一次打开工作台，给分类起名，粘贴一个喜欢的网址，核对内容后保存。首站默认加入首页精选，也可以取消。已有书签可以直接导入。
+
+![新手引导：创建设计灵感分类、收录网站、预览首页](docs/images/start-zh.gif)
+
+## 访客从哪来，哪些页面值得改？
+
+- **访问统计**：分别查看页面浏览、访问次数和独立访客。切换到「访客画像」看回访比例、活跃时段和设备。地域统计可选，支持免注册安装 DB-IP Lite。
+- **搜索与曝光**：导入 Search Console 效果报表，找出有展示但少人点击的页面。再导入未收录示例，核对当前站点地图，从结果直接进入对应的分类或专题编辑器。CSV 只在当前标签页读取。
+
+[查看统计口径及报表用法 →](docs/studio.md)
+
 ## 快速开始
 
 **部署到服务器** · 准备 Linux amd64、Docker Compose v2、OpenSSL 和 tar。下载[安装包](https://github.com/lottshin/nav-atlas/releases/latest)中的 `*-install.tar.gz`，或直接克隆仓库。进入 `deploy/` 目录，将示例地址换成你的域名：
@@ -63,7 +76,7 @@
 sh atlas.sh install https://nav.example.com
 ```
 
-默认拉取通过测试的 `latest`。要固定版本，在域名后加 `ghcr.io/lottshin/nav-atlas:1.2.0`。将 HTTPS 反向代理到 `127.0.0.1:3000`，在 `/admin` 用 `admin` 和 `production.env` 中生成的密码登录。后续运行 `sh atlas.sh update` 更新，或用 `sh atlas.sh rollback` 切回上一版。[离线安装和 1Panel 部署 →](DEPLOY.md)
+默认拉取通过测试的 `latest`。要固定版本，在域名后加 `ghcr.io/lottshin/nav-atlas:1.3.0`。将 HTTPS 反向代理到 `127.0.0.1:3000`，在 `/admin` 用 `admin` 和 `production.env` 中生成的密码登录。后续运行 `sh atlas.sh update` 更新，或用 `sh atlas.sh rollback` 切回上一版。[离线安装与其他部署方式 →](DEPLOY.md)
 
 ### 本地开发
 
@@ -86,13 +99,13 @@ npm run dev
 
 打开[本地首页](http://localhost:3000)，在 [`/admin`](http://localhost:3000/admin) 登录。**新安装的目录是空的**，截图里的站点和专题仅作演示。
 
-1. 创建一个分类，回到「工作台」粘贴网址，等待自动读取。
-2. 核对分类、简介和插画，勾选「首页精选」。保存后刷新首页，就能看到第一张海报。
+1. 在「工作台」创建分类，粘贴网址。
+2. 核对分类、简介和插画，保留「首页精选」。保存后点「查看首页」，检查第一张海报。
 3. 在「专题策展 → 新建专题」里选取已收录的网站。发布第一篇专题后，首页会出现「专题」入口。
 
 ## 部署
 
-将 `NAV_PUBLIC_URL` 设为站点的公开 HTTPS 地址，确保专题二维码和链接预览指向正确的域名。按[部署指南](DEPLOY.md)用 Docker Compose 或 1Panel 运行一个实例。推送到 `main` 后，[镜像工作流](.github/workflows/publish-image.yml)会发布 `ghcr.io/lottshin/nav-atlas:latest` 和对应的提交标签。
+将 `NAV_PUBLIC_URL` 设为站点的公开 HTTPS 地址，确保专题二维码和链接预览指向正确的域名。可以[使用预构建镜像或从源码构建](DEPLOY.md#启动应用)，只运行一个实例。推送到 `main` 后，[镜像工作流](.github/workflows/publish-image.yml)会发布 `ghcr.io/lottshin/nav-atlas:latest` 和对应的提交标签。
 
 **请为容器的 `/app/data` 挂载持久化目录。** 即使使用 PostgreSQL，专题、巡检设置、访问统计和恢复快照也需要这个目录。已有站点更新前请先看[升级与回滚](DEPLOY.md#升级与回滚)。
 

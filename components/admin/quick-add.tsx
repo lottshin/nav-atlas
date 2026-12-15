@@ -10,7 +10,8 @@ import { StudioNotice } from "./studio-notice";
 import c from "./operations.module.css";
 import s from "./studio.module.css";
 
-export function QuickAdd({ categories, locale }: {
+export function QuickAdd({ categories, locale, first = false }: {
+  first?: boolean;
   categories: Pick<CategoryRecord, "id" | "name">[]; locale: AdminLocale;
 }) {
   const router = useRouter();
@@ -76,7 +77,8 @@ export function QuickAdd({ categories, locale }: {
     </form>
     {error && <p role="alert" id="quick-error" className={c.quickError}>{zh ? "请输入完整网址或域名，例如 example.com。" : "Enter a website or domain, e.g. example.com."}</p>}
     {message && <StudioNotice locale={locale} message={message} onDismiss={() => setMessage("")} />}
-    {address !== null && <SiteEditor locale={locale} site={null} categories={categories} categoryId=""
-      autoStart batchText={batchText} prefillUrl={address} featured={false} onClose={close}/>}
+    {address !== null && <SiteEditor locale={locale} site={null} categories={categories}
+      categoryId={first && categories.length===1 ? categories[0].id : ""}
+      autoStart batchText={batchText} prefillUrl={address} featured={first} onClose={close}/>}
   </>;
 }
