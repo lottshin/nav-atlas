@@ -60,11 +60,11 @@ export function findPrints(term: string) {
     .map(({ id }) => id);
 }
 
-export function relatedPrints(id: IllustrationId) {
+export function relatedPrints(id: IllustrationId, limit = 4) {
   const group = shelves.find(shelf => shelf.ids.includes(id))!.ids;
   const index = group.indexOf(id);
   // Prefer the closest subjects; wrapping would pair the gamepad with People.
   return [...group].sort((a, b) =>
     Math.abs(group.indexOf(a) - index) - Math.abs(group.indexOf(b) - index)
-  ).slice(0, 4);
+  ).slice(0, limit);
 }

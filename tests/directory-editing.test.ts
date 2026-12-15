@@ -292,6 +292,14 @@ describe("directory editor", () => {
     expect((await getStore()).settings).toMatchObject({ brandMark: "导航", brandSub: "手选" });
   });
 
+  it("rejects invalid bilingual labels without partially publishing other settings", async () => {
+    await saveSettingsAction(form({ brandZh: "图鉴", brandEn: "Atlas", brandSub: "手选" }));
+    for (const [name, value] of [["brandZh", "   "], ["brandZh", "图/鉴"], ["brandEn", "A/B"]]) {
+      expect(await saveSettingsAction(form({ [name]: value, brandSub: "新副标题" }))).toEqual({ error: "invalid-brand" });
+      expect((await getStore()).settings).toMatchObject({ brandMark: "图鉴/Atlas", brandSub: "手选" });
+    }
+  });
+
   it("rejects unsafe cover schemes, internal paths and URL credentials", () => {
     for (const value of ["//site.test/x.svg", "/..//site.test/x.png", "/api/x.jpg", "/%2e%2e/a.webp", "https://127.0.0.1/cover.svg", "data:image/png,abc", "https://host.test/file.html"]) {
       expect(normalizeCoverUrl(value)).toBeNull();

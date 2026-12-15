@@ -33,8 +33,14 @@ export function siteNameFor(name: string, english: boolean) {
     ? publicTitle(english) : name.trim();
 }
 
+export function customDirectoryDescription(subtitle: string) {
+  const text = subtitle.trim();
+  return text === "按分类浏览 AI、设计、影视与高频工具网站。" ? "" : text;
+}
+
 export function directoryDescription(subtitle: string, english: boolean) {
-  if (subtitle.trim() && subtitle.trim() !== "按分类浏览 AI、设计、影视与高频工具网站。") return subtitle.trim();
+  const custom = customDirectoryDescription(subtitle);
+  if (custom) return custom;
   return siteSlogan(english) + (english
     ? " Browse design resources, developer tools and films, or tap the paper plane for a surprise pick."
     : "按分类找设计素材、开发工具、影视和实用网站，也可以点纸飞机，随机发现一个好站。");

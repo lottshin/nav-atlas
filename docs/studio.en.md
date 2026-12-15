@@ -43,9 +43,13 @@ Copy covers one purpose in one sentence per language. The limits are 32 Chinese 
 | To change | Where to look |
 | --- | --- |
 | English name and description | Open **English copy**. Without a model, suggestions come from the page, existing translations or keywords. The public site uses your English copy first, then built-in translations, then the original text. |
-| Cover | Under **Cover art**, pick a suggestion or open **Illustrations** to browse 168 prints by subject. Search in English or Chinese (try “podcast”). Click **Apply** and save the site. You can switch back to automatic matching anytime. An HTTPS image URL or local static path such as `/covers/example.webp` takes priority. If it fails to load, the illustration appears. |
-| Site icon | Leave **More settings → Site icon** blank for automatic discovery, or paste an icon URL. **Choose image** accepts PNG, JPEG and WebP up to 2 MB. Your browser resizes it to a 64 × 64 PNG and saves it with the site. Select **Reset to auto** and save to remove it. |
-| Display order | **More settings → Order** puts lower numbers first. You can also change the poster and list labels here. |
+| Cover | Under **Cover**, pick a suggestion or open **Illustrations** to browse 168 prints by subject. Search in English or Chinese (try “podcast”). Click **Apply** and save the site. You can switch back to automatic matching anytime. An HTTPS image URL or local static path such as `/covers/example.webp` takes priority. If it fails to load, the illustration appears. |
+| Site icon | Leave **Display → Site icon** blank for automatic discovery, or paste an icon URL. **Choose image** accepts PNG, JPEG and WebP up to 2 MB. Your browser resizes it to a 64 × 64 PNG and saves it with the site. Select **Reset to auto** and save to remove it. |
+| Display order | **Display → Order** puts lower numbers first. Edit both labels here and check the list preview. |
+
+Your draft stays in place when you switch sections. On phones, use **Preview** to see the poster and **Edit** to return. Saving an invalid field takes you back to the relevant section.
+
+In **Settings → General**, leave the description blank for localized defaults. A custom description applies to both languages. Use **Preview** on phones to check the homepage and search snippet. Under **AI assistance**, **Current setup** shows the saved connection; the writing test uses the values in the form.
 
 Site icons and poster covers are separate. Cached icons stay visible during background refreshes. Select sites to refresh their icons in bulk. If both the server and browser fail to fetch an icon, the directory shows fallback art. This does not mean the site is offline. Choose a local image for a consistent icon across networks.
 
@@ -106,14 +110,14 @@ Use **Settings** to change the Chinese and English brand text, headline, feature
 ### Review what search engines can discover
 
 1. Set the public origin, for example `NAV_PUBLIC_URL=https://nav.example.com`. The fallback is `NEXTAUTH_URL`. Both should use your public HTTP(S) origin in production. Keep local previews on a loopback address and never submit that address to search engines.
-2. Open **SEO & traffic → Content review**. Look for empty categories and missing or duplicate descriptions. Use **View XML** to check `/sitemap.xml`, then inspect `/robots.txt` and the share image before submitting your production sitemap.
+2. Open **Search & SEO → Site health → Content review**. Look for empty categories and missing or duplicate descriptions. Use **View XML** to check `/sitemap.xml`, then inspect `/robots.txt` and the share image before submitting your production sitemap.
 3. The sitemap includes the homepage, nonempty categories and their pages, public guides and the guide list, tags in use, and published collections and saved views with results. It excludes external destinations, drafts, admin routes, APIs and internal search results.
 
 The full catalog lives behind sign-in at **More tools → Site index** (`/admin/directory`). The old `/directory` route permanently redirects to the homepage. Admin pages, APIs and internal search results are marked noindex. The admin area also requires authentication and permission checks.
 
 ### Review on-site analytics
 
-Open **Analytics** (`/admin/traffic`). Choose 7, 30 or 90 days and select a metric for daily values. Views count displayed public pages, not unique visitors. Open a top site to edit it or a term to search Sites. **Unanswered searches** distinguishes historical sitewide and filtered misses and checks the leading terms against today's catalog.
+Open **Analytics** (`/admin/traffic`). Choose 7, 30 or 90 days and select a metric for daily values. Views count displayed public pages, not unique visitors. In **Engagement**, open a top site to edit it or a term to search Sites. **Unanswered searches** distinguishes historical sitewide and filtered misses and checks the leading terms against today's catalog.
 
 - **Page views (PV)** count each public page load or refresh. **Visits** start after a gap of at least 30 minutes between views. **Visitors (UV)** estimate distinct browsers. The chart deduplicates daily and the total deduplicates across the selected period. One browser viewing three pages on Monday and two on Tuesday in two visits counts as five views, two visits and one visitor.
 - **Incoming traffic** groups visits by the first entry point. A fixed `?utm_source=shinve` tag identifies the portfolio. Missing referrers are direct or unknown. **Outbound click sources** show where readers opened a listed site.
@@ -123,21 +127,21 @@ Open **Analytics** (`/admin/traffic`). Choose 7, 30 or 90 days and select a metr
 
 ### Turn search gaps into guides
 
-Open **Analytics → Plan a guide** or select an unanswered term. Check existing sites first. Suggestions distinguish filtered misses from sitewide gaps. You can also type your own topic. Local checks need no key. **Analyze with AI** sends the selected topic and up to 48 candidate names and descriptions to the configured provider, not the search log. The model proposes a collection direction and up to four existing sites. Select at least two, review the draft and choose **Save & edit**. Publication is separate. If the list is too short, collect more relevant sites first.
+Open **Analytics → Engagement → Plan a guide** or select an unanswered term. Check existing sites first. Suggestions distinguish filtered misses from sitewide gaps. You can also type your own topic. Local checks need no key. **Analyze with AI** sends the selected topic and up to 48 candidate names and descriptions to the configured provider, not the search log. The model proposes a collection direction and up to four existing sites. Select at least two, review the draft and choose **Save & edit**. Publication is separate. If the list is too short, collect more relevant sites first.
 
 ### Audience
 
 Choose 7, 30 or 90 days under Analytics → Audience. Only views recorded with this feature have profile data. The heatmap groups views by weekday and hour in UTC+8. Hover, tap or use the arrow keys to inspect counts. Device, OS and browser estimates use browser information and count page views. New and returning visitor estimates deduplicate browsers over the full period. A browser first seen in that period stays in the new group. With storage disabled, only view-based metrics apply.
 
-The world map groups countries and regions. The China view groups provincial divisions. Percentages include unlocated views within the selected area. A network exit location is approximate. Map outlines are simplified from Natural Earth 1:50m Admin 0 Countries and Admin 1 States and Provinces. Open **Location settings** beside the map to install DB-IP Lite without an account. The app tests it automatically. A sample result checks the database only. Advanced settings includes uploads, manual lookups and optional MaxMind credentials. [Local database setup](../DEPLOY.en.md#optional-visitor-location).
+The world map groups countries and regions. The China view groups provincial divisions. Percentages include unlocated views within the selected area. A network exit location is approximate. Map outlines are simplified from Natural Earth 1:50m Admin 0 Countries and Admin 1 States and Provinces. Open **Location settings** under **Locations** to install DB-IP Lite without an account. The app tests it automatically. A sample result checks the database only. Advanced settings includes uploads, manual lookups and optional MaxMind credentials. [Local database setup](../DEPLOY.en.md#optional-visitor-location).
 
 ### Read actual search performance
 
-Sitemap counts do not tell you how many pages search engines have indexed. To see impressions, clicks, click-through rates and average positions, export a Performance report from Google Search Console and unzip it. In **SEO & traffic → Search performance**, choose a queries, pages or dates CSV in English or Chinese, up to 5 MB. The report stays in the current tab. It is never uploaded or saved, and refreshing clears it.
+Sitemap counts do not tell you how many pages search engines have indexed. To see impressions, clicks, click-through rates and average positions, export a Performance report from Google Search Console and unzip it. In **Search & SEO → Performance**, choose a queries, pages or dates CSV in English or Chinese, up to 5 MB. The report stays in this browser tab when switching between these three views. It is never uploaded or saved, and refreshing clears it.
 
 With a public origin configured, page reports include only matching sitemap URLs. Overall CTR is total clicks divided by total impressions. The shortlist shows up to five rows with at least 20 impressions and either no clicks or below-average CTR, in descending order of impressions.
 
-For **Indexing review**, export example URLs from a specific non-indexing group. Include URL and Last crawled or Reason. Choose the original group if the reason is missing. Preview or edit a matched page and recheck the live URL in Search Console. Absent rows and zero impressions do not establish indexing status.
+For **Search & SEO → Indexing**, export example URLs from a specific non-indexing group. Include URL and Last crawled or Reason. Choose the original group if the reason is missing. Preview or edit a matched page and recheck the live URL in Search Console. Absent rows and zero impressions do not establish indexing status.
 
 ## Check a site that won’t load
 

@@ -76,7 +76,7 @@
 sh atlas.sh install https://nav.example.com
 ```
 
-默认拉取通过测试的 `latest`。要固定版本，在域名后加 `ghcr.io/lottshin/nav-atlas:1.3.0`。将 HTTPS 反向代理到 `127.0.0.1:3000`，在 `/admin` 用 `admin` 和 `production.env` 中生成的密码登录。后续运行 `sh atlas.sh update` 更新，或用 `sh atlas.sh rollback` 切回上一版。[离线安装与其他部署方式 →](DEPLOY.md)
+默认拉取通过测试的 `latest`。要固定版本，在域名后加 `ghcr.io/lottshin/nav-atlas:1.3.1`。将 HTTPS 反向代理到 `127.0.0.1:3000`，在 `/admin` 用 `admin` 和 `production.env` 中生成的密码登录。后续运行 `sh atlas.sh update` 更新，或用 `sh atlas.sh rollback` 切回上一版。[离线安装与其他部署方式 →](DEPLOY.md)
 
 ### 本地开发
 

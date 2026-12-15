@@ -4,6 +4,7 @@ import { useState, type KeyboardEvent } from "react";
 import type { AdminLocale } from "@/lib/admin-locale";
 import type { profileReport } from "@/lib/traffic-profile";
 import type { geoStatus } from "@/lib/traffic-geo";
+import { CatPlane } from "@/components/directory/CatPlane";
 import world from "./traffic-world.json";
 import provinces from "./traffic-provinces.json";
 import s from "./traffic-insights.module.css";
@@ -38,6 +39,14 @@ function Geography({ data, locale, geo }: Props) {
     invalid: zh ? "地域库无法读取，请重新上传。" : "Upload a valid City database.",
     ready: zh ? "本地查询，仅保留地区计数。" : "Local lookup. Only regional totals are stored."
   };
+  const settings = <GeoSettings zh={zh} provinceName={code=>localNames[code]?.[zh?0:1] ?? code}/>;
+  if (!Object.keys(data.country).length) return <section className={s.geoEmpty}>
+    <div>
+      <h2>{zh ? "地域分布" : "Locations"}</h2>
+      <p>{geo === "ready" ? (zh ? "本周期暂无可定位的浏览。" : "No located views in this period.") : geo && messages[geo]}</p>
+    </div>
+    {settings}
+  </section>;
   return <section className={s.geo}>
     <header>
       <h2>{zh ? "地域分布" : "Locations"}</h2>
@@ -69,7 +78,7 @@ function Geography({ data, locale, geo }: Props) {
         {base>measured && <p>{zh ? "未知地区" : "Unknown location"} · {(base-measured).toLocaleString()}</p>}
         <p>{geo && messages[geo]}</p>
         {data.dbip && <p>{zh ? "地域数据：" : "IP data: "}<a href="https://db-ip.com/" target="_blank" rel="noopener noreferrer">DB-IP</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></p>}
-        <GeoSettings zh={zh} provinceName={code=>localNames[code]?.[zh?0:1] ?? code}/>
+        {settings}
       </div>
     </div>
   </section>;
@@ -116,8 +125,19 @@ export default function Insights(props: Props) {
   const groups: [string,Counts][] = [
     [zh?"设备":"Devices",data.device],[zh?"操作系统":"Operating systems",data.os],[zh?"浏览器":"Browsers",data.browser]
   ];
+  if (!data.views) return <div className={s.insights}>
+    <section className={s.waiting}>
+      <div>
+        <h2>{zh ? "本周期暂无访客画像" : "No audience data for this period"}</h2>
+        <p>{zh ? "有新的访客浏览后，这里会显示访问时段、设备和新老访客比例。升级前的浏览不补算。" :
+          "New visits will show activity by hour, device and visitor type. Earlier views have no profile data."}</p>
+      </div>
+      <div className={s.pilot} aria-hidden="true"><CatPlane/></div>
+    </section>
+    <Geography {...props}/>
+  </div>;
   return <div className={s.insights}>
-    <p>{!data.views ? (zh ? "本周期暂无画像数据。升级前的浏览记录不会补算。" : "No audience data for this period. Earlier views cannot be reconstructed.") :
+    <p>{
       zh ? "画像覆盖 "+data.views.toLocaleString()+" / "+views.toLocaleString()+" 次浏览。地域、时段和设备均按浏览量统计。" :
       "Profile coverage: "+data.views.toLocaleString()+" / "+views.toLocaleString()+" views. Location, time and device breakdowns count page views."}</p>
     <div className={s.split}>
@@ -139,7 +159,6 @@ export default function Insights(props: Props) {
     <Geography {...props}/>
     <div className={s.breakdowns}>
       {groups.map(([title,counts])=><section key={title}><h2>{title}</h2>
-      {!data.views && <p>{zh?"暂无数据":"No data yet"}</p>}
       {rows(counts).map(([label,n])=><div className={s.row} key={label}>
         <span>{labels[label] || label}</span><small>{pct(n,data.views)}</small><b>{n.toLocaleString()}</b>
         <i><i style={{width:pct(n,data.views)}}/></i>

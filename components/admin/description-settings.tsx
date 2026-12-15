@@ -47,6 +47,7 @@ export function DescriptionSettingsPanel({ locale, initial }: { locale: AdminLoc
   const [busy, setBusy] = useState<Task | null>(null);
   const [notice, setNotice] = useState("");
   const [problem, setProblem] = useState("");
+  const [failedAction, setFailedAction] = useState<Task | null>(null);
   const [listError, setListError] = useState("");
   const [keyRequested, setKeyRequested] = useState(false);
   const [test, setTest] = useState<Report | null>(null);
@@ -96,6 +97,7 @@ export function DescriptionSettingsPanel({ locale, initial }: { locale: AdminLoc
   }, [active, chosen]);
 
   function invalidate(source: "protocol" | "url" | "key" | "model") {
+    setFailedAction(null);
     setKeyRequested(false);
     setInvalid(null);
     setTest(null);
@@ -140,6 +142,11 @@ export function DescriptionSettingsPanel({ locale, initial }: { locale: AdminLoc
     setProtocol(settings.protocol);
   }
 
+  function discardChanges() {
+    reset(saved);
+    requestAnimationFrame(() => document.getElementById("model-title")?.focus());
+  }
+
   async function run(task: Task) {
     if (busy || (confirmation && task !== "clear")) return;
     setShowKey(false);
@@ -151,6 +158,7 @@ export function DescriptionSettingsPanel({ locale, initial }: { locale: AdminLoc
       baseUrl, protocol, model, apiKey: keyField.current?.value ?? "",
       reuseKeyFrom: confirmed ? { baseUrl: saved.baseUrl, protocol: saved.protocol } : undefined
     };
+    setFailedAction(null);
     setKeyRequested(false);
     setInvalid(null);
     setNotice("");
@@ -213,6 +221,7 @@ export function DescriptionSettingsPanel({ locale, initial }: { locale: AdminLoc
       } else {
         const result = await configureDescriptionAction(task === "clear" ? null : input);
         if (!result.ok) {
+          setFailedAction(task);
           if (result.reason === "model" || result.reason === "key" || result.reason === "endpoint") {
             setInvalid(result.reason === "endpoint" ? "base" : result.reason);
           }
@@ -230,6 +239,7 @@ export function DescriptionSettingsPanel({ locale, initial }: { locale: AdminLoc
           : t("配置已保存并启用。", "Settings saved and enabled."));
       }
     } catch {
+      setFailedAction(task);
       if (task === "list") setListError(modelMessage("failed", en));
       else setProblem(modelMessage("failed", en));
     } finally {
@@ -239,13 +249,14 @@ export function DescriptionSettingsPanel({ locale, initial }: { locale: AdminLoc
   }
 
   const previewPath = spec.path.replace("{model}", model.trim().replace(/^models\//, "") || "{model}");
-  const state = dirty ? t("未保存", "Unsaved") : saved.enabled ? t("已启用", "Enabled") : t("未启用", "Off");
+  const state = saved.unreadable ? t("需重新配置", "Reconnect") :
+    saved.enabled ? t("已启用", "Enabled") : t("未启用", "Off");
   const status = busy === "test" ? t("正在试写…", "Testing…") :
     test?.ok ? t("连接成功 · 试写通过", "Connected · Sample passed") :
       !test ? t("尚未测试", "Not tested") :
         test.reason === "format" || test.reason === "insufficient" ? t("已连接 · 试写未通过", "Connected · Sample rejected") :
           t("测试未通过", "Test unsuccessful");
-  const charge = t("测试将生成一条双语简介，服务商可能计费。", "Testing generates one bilingual description. Your provider may charge for this.");
+  const charge = t("试写一条双语简介，服务商可能计费。", "One bilingual sample. Provider charges may apply.");
   return (
     <section id="description-model" className={s.settings + " " + css.panel} aria-labelledby="model-title">
       <form noValidate onSubmit={event => { event.preventDefault(); if (!confirmation) void run("save"); }}
@@ -260,8 +271,11 @@ export function DescriptionSettingsPanel({ locale, initial }: { locale: AdminLoc
         }}>
         <fieldset className={s.paper} disabled={!!busy} aria-busy={!!busy}>
           <header>
-            <h2 id="model-title">{t("模型连接", "Model connection")}</h2>
-            <span className={css.status} data-on={!dirty && saved.enabled}>{state}</span>
+            <h2 id="model-title" tabIndex={-1}>{t("模型连接", "Model connection")}</h2>
+            {dirty && <button type="button" className={css.reset} onClick={() => {
+              if (keyEntered || changed > 1) { setShowKey(false); setConfirmation("reset"); }
+              else discardChanges();
+            }}><ControlIcon name="undo" size={16}/>{t("撤销修改", "Reset")}</button>}
           </header>
           <label>{t("接口协议", "Protocol")}
             <select value={protocol} onChange={event => chooseProtocol(event.target.value as ModelProtocol)}>
@@ -270,7 +284,7 @@ export function DescriptionSettingsPanel({ locale, initial }: { locale: AdminLoc
           </label>
           <div className={css.control}>
             <div className={css.row}>
-              <label htmlFor="provider-base">{t("接口地址 · Base URL", "Base URL")}<span className={css.required} aria-hidden="true">*</span></label>
+              <label htmlFor="provider-base">{t("接口地址", "Base URL")}</label>
               {baseUrl !== spec.base && <button type="button" className={css.inline} onClick={() => {
                 invalidate("url"); setBaseUrl(spec.base);
               }}>{t("填入官方地址", "Use official URL")}</button>}
@@ -282,7 +296,7 @@ export function DescriptionSettingsPanel({ locale, initial }: { locale: AdminLoc
           </div>
           <div className={css.control}>
             <div className={css.row}>
-              <label htmlFor="provider-key">{t("接口密钥 · API Key", "API key")}{!canReuse && <span aria-hidden="true" className={css.required}>*</span>}</label>
+              <label htmlFor="provider-key">API Key</label>
               {keyEntered && <CopyControl read={() => keyField.current?.value ?? ""} en={en} label={t("复制密钥", "Copy API key")} />}
               {stored && !confirmed && <span className={css.keyState}>{t("已加密保存", "Saved securely")}</span>}
               {!keyEntered && policy === "confirm" && <button className={css.inline} type="button"
@@ -298,7 +312,7 @@ export function DescriptionSettingsPanel({ locale, initial }: { locale: AdminLoc
                 ref={keyField} type={showKey ? "text" : "password"}
                 spellCheck={false} autoCapitalize="off" required={!canReuse} maxLength={4096} autoComplete="new-password"
                 onChange={event => { invalidate("key"); setKeyOrigin(event.target.value ? origin : null); }}
-                placeholder={stored ? "••••••••••••••••••••••••" : t("请输入服务商密钥", "Enter a provider key")} />
+                placeholder={stored ? "••••••••••••" : t("输入服务商密钥", "Enter a provider key")} />
               {keyEntered ? <button className={css.eye} type="button" aria-controls="provider-key"
                 aria-pressed={showKey} aria-label={revealLabel} title={revealLabel}
                 onMouseDown={event => event.preventDefault()}
@@ -324,13 +338,14 @@ export function DescriptionSettingsPanel({ locale, initial }: { locale: AdminLoc
             {keyRequested && <small role="status" className={s.notice}>{t("已连通网关。输入密钥后可获取模型。", "Gateway reached. Enter your API key to list models.")}</small>}
           </div>
           <div className={css.control}>
-            <label htmlFor="provider-model">{t("模型 · Model ID", "Model ID")}<span className={css.required} aria-hidden="true">*</span></label>
+            <label htmlFor="provider-model">{t("模型 ID", "Model ID")}</label>
             <div className={css.row}>
               <input id="provider-model" aria-invalid={invalid === "model"} aria-describedby={invalid === "model" ? "provider-model-error" : undefined}
                 value={model} required maxLength={160} autoComplete="off" spellCheck={false}
-                placeholder={t("手动输入或从列表选择", "Type or pick from the list")} onChange={event => chooseModel(event.target.value)} />
+                placeholder={t("输入或选择模型", "Type or select")} onChange={event => chooseModel(event.target.value)} />
               <button ref={listButton} type="button" className={s.secondary} aria-busy={busy === "list"}
                 aria-describedby={listError ? "provider-list-error" : undefined} onClick={() => void run("list")}>
+                <ControlIcon name={catalog || busy === "list" ? "refresh" : "down"} size={16} />
                 {busy === "list" ? t("获取中…", "Loading…") : catalog ? t("刷新列表", "Refresh") : t("获取模型", "Fetch models")}
               </button>
             </div>
@@ -377,33 +392,25 @@ export function DescriptionSettingsPanel({ locale, initial }: { locale: AdminLoc
             </>}
           </div>
 
-          <div ref={resultBox} className={css.result} aria-live="polite" data-passed={test?.ok}>
-            <div className={css.row}>
-              <strong>{status}</strong>
-              {test && <small>{test.elapsedMs} ms</small>}
-            </div>
-            {test && !test.ok && !invalid && <p role="alert">{modelMessage(test.reason, en)}</p>}
-            <small>{charge}</small>
-          </div>
+          <p id="model-test-cost" className={css.charge}>{charge}</p>
           <div className={css.actions}>
-            <button type="button" ref={testButton} className={s.secondary} aria-busy={busy === "test"} onClick={() => void run("test")}>
+            <button type="button" ref={testButton} className={s.secondary} aria-busy={busy === "test"}
+              aria-describedby="model-test-cost" onClick={() => void run("test")}>
               <ControlIcon name="connect" size={17} />
               {busy === "test" ? t("测试中…", "Testing…") : t("测试连接", "Test connection")}
             </button>
             <button className={s.primary} type="submit" aria-keyshortcuts="Control+s Meta+s" disabled={!dirty && saved.enabled}>
+              <ControlIcon name="check" size={17}/>
               {busy === "save" ? t("保存中…", "Saving…") : saved.enabled ? t("保存修改", "Save changes") : t("保存并启用", "Save and enable")}
             </button>
-            {dirty && <button type="button" className={css.inline} onClick={() => {
-              if (keyEntered || changed > 1) { setShowKey(false); setConfirmation("reset"); }
-              else reset(saved);
-            }}>{t("撤销修改", "Reset")}</button>}
           </div>
-          {!invalid && problem ? <p ref={reportBox} tabIndex={-1} role="alert" className={css.error}>{problem}</p>
+          {!invalid && problem ? <p ref={reportBox} tabIndex={-1} role="alert" className={css.error + " " + css.feedback}>
+            <strong>{failedAction === "save" ? t("保存失败", "Could not save") :
+              failedAction === "clear" ? t("未能清除配置", "Could not disconnect") : t("测试未通过","Test unsuccessful")}</strong>
+            {problem}
+          </p>
             : (notice || saved.unreadable) && <p ref={reportBox} tabIndex={-1} role="status" className={s.tip}>{notice ||
               t("密钥无法解密，请重新配置或清除。", "Could not read credentials. Reconnect or remove them.")}</p>}
-          {(saved.enabled || saved.unreadable) && <button className={css.disconnect} type="button" disabled={!!busy}
-            onClick={() => { setShowKey(false); setConfirmation("clear"); }}>
-            {t("停用并清除配置", "Disconnect and clear settings")}</button>}
         </fieldset>
       </form>
       {confirmation === "clear" && <ConfirmDialog
@@ -417,10 +424,24 @@ export function DescriptionSettingsPanel({ locale, initial }: { locale: AdminLoc
         description={keyEntered ? t("本次输入的密钥会被清空，已保存的配置不变。", "Your new key will be cleared. Saved settings will stay in place.")
           : t("模型设置将恢复到上次保存的内容。", "Model settings will return to their last saved values.")}
         confirmLabel={t("撤销修改", "Discard edits")} cancelLabel={t("继续编辑", "Keep editing")}
-        onConfirm={() => reset(saved)} onCancel={() => setConfirmation(null)} destructive />}
+        onConfirm={discardChanges} onCancel={() => setConfirmation(null)} destructive />}
       <aside className={css.notes}>
-        {test?.ok && <>
-          <h2>{t("本次试写", "Generated sample")}</h2>
+        <header>
+          <h2>{t("当前配置", "Current setup")}</h2>
+          <span className={css.status} data-on={saved.enabled}>{state}</span>
+        </header>
+        {saved.enabled && <p className={css.activeModel}>
+          <strong>{saved.model}</strong>
+          <span>{protocols[saved.protocol].label} · {new URL(saved.baseUrl).host}</span>
+        </p>}
+        {dirty && <p className={css.unsaved}>{t("修改尚未保存", "Unsaved changes")}</p>}
+        <div ref={resultBox} className={css.result} aria-live="polite" data-passed={test?.ok}>
+          <div className={css.row}>
+            <h2>{t("试写预览", "Writing test")}</h2>
+            <span>{status}{test && <small> · {test.elapsedMs} ms</small>}</span>
+          </div>
+          {test && !test.ok && !invalid && <p role="alert">{modelMessage(test.reason, en)}</p>}
+          {test?.ok ?
           <div className={css.sample}>
             <div><strong>Paper Atlas</strong>
               <span><AtlasArt category="地图" url="https://example.org" title="Paper Atlas" illustration="terrain" /></span>
@@ -428,15 +449,26 @@ export function DescriptionSettingsPanel({ locale, initial }: { locale: AdminLoc
             <p lang="zh-CN">{test.description}</p>
             <p lang="en">{test.descriptionEn}</p>
           </div>
-        </>}
-        <h2>{t("请求地址", "Request URLs")}</h2>
+          :
+          <div className={css.proof} data-busy={busy === "test"} aria-hidden="true">
+            <div>
+              <strong>Paper Atlas</strong>
+              <i/><i/>
+            </div>
+            <span><AtlasArt category="地图" url="https://example.org" title="Paper Atlas" illustration="terrain" /></span>
+          </div>}
+        </div>
+        <details>
+        <summary>{t("请求地址", "Request URLs")}</summary>
         {base ? <dl className={css.endpoints}>
           <dt>{t("获取模型", "Model list")}</dt>
           <dd><code>{base}/models</code><CopyControl compact read={() => base + "/models"} en={en} label={t("复制模型列表地址", "Copy model list URL")} /></dd>
           <dt>{t("生成简介", "Generate copy")}</dt>
           <dd><code>{base + previewPath}</code><CopyControl compact read={() => base + previewPath} en={en} label={t("复制生成地址", "Copy generation URL")} /></dd>
         </dl> : <p>{t("填入服务商的 Base URL 后，可以在这里核对实际请求路径。", "Enter a base URL to see the request paths.")}</p>}
-        <h2 id="copy-limits">{t("AI 文案上限", "AI writing limits")}</h2>
+        </details>
+        <details>
+        <summary id="copy-limits">{t("AI 文案上限", "AI writing limits")}</summary>
         <table aria-labelledby="copy-limits" className={css.limits}>
           <thead><tr>
             <th scope="col">{t("用途", "Field")}</th>
@@ -455,6 +487,7 @@ export function DescriptionSettingsPanel({ locale, initial }: { locale: AdminLoc
           </tr>)}</tbody>
         </table>
         <p className={css.rules}>{t("站点简介只写一句。格式不合格时自动重试一次。", "Site summaries use one sentence. Invalid copy is retried once.")}</p>
+        </details>
         <details>
           <summary>{t("什么时候调用模型？", "When does the model run?")}</summary>
           <p>{t("自动填写只补空白项，推荐已有分类。单独生成简介时，可对比后替换。模型收到域名、站名、网页标题和简介，推荐分类时还会收到分类名称。",
@@ -462,6 +495,9 @@ export function DescriptionSettingsPanel({ locale, initial }: { locale: AdminLoc
           <p>{t("手动起草专题时会发送专题文案、所选站点名称、用途和顺序。分类说明使用分类名及部分站点资料；网站介绍使用站名与分类名。生成建议需确认后才填入。",
             "Drafting a guide sends its copy and the names, uses and order of selected sites. Category and homepage suggestions use sample sites or category names. Review suggestions before applying.")}</p>
         </details>
+        {(saved.enabled || saved.unreadable) && <button className={css.disconnect} type="button" disabled={!!busy}
+          onClick={() => { setShowKey(false); setConfirmation("clear"); }}>
+          {t("停用并清除配置", "Disconnect and clear settings")}</button>}
       </aside>
     </section>
   );

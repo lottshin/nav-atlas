@@ -65,55 +65,53 @@ export default async function Overview() {
       <FirstRun categories={categories.map(({ id, name }) => ({ id, name }))} locale={locale}
         hasSites={linkCount > 0} featured={picks.length > 0} dismissed={dismissed}/>
 
-      <div className={c.inline}>
-        {reviewCount > 0 && <Link className={s.notice} href="/admin/health?filter=review">
-          <SiteIcon name="check" width={16} />
-          {t(`${reviewCount} 个站点待复查`, `${reviewCount} sites to review`)}
-        </Link>}
-        {drafts > 0 && <Link href="/admin/guides"><SiteIcon name="note" width={16} />
-          {t(`${drafts} 篇专题待发布`, `${drafts} pending guides`)}
-        </Link>}
-        <Link href="/admin/health">{enabled ? t("自动巡检中", "Auto-checks on") : t("设置巡检", "Set up checks")}<ArrowUpRightIcon width={16}/></Link>
-        <Link href="/admin/traffic">{t("访问统计", "Analytics")}<ArrowUpRightIcon width={16}/></Link>
-        <Link href="/admin/seo">{t("搜索表现", "Search performance")}<ArrowUpRightIcon width={16}/></Link>
-      </div>
-
-      <section className={s.group}>
-        <div className={s.sectionHead}>
-          <h2>{t("首页精选", "Featured on the homepage")}</h2>
-          <div className={s.editLinks}>
-            {guidePicks.length > 0 && <Link href="/admin/guides">{t("管理专题", "Guides")} <ArrowUpRightIcon width={17}/></Link>}
-            <Link href="/admin/links?featured=true">{t("管理精选", "Manage picks")} <ArrowUpRightIcon width={17}/></Link>
-          </div>
+      {linkCount > 0 && <>
+        <div className={c.inline}>
+          {reviewCount > 0 && <Link className={s.notice} href="/admin/health?filter=review">
+            <SiteIcon name="check" width={16} />
+            {t(`${reviewCount} 个站点待复查`, `${reviewCount} sites to review`)}
+          </Link>}
+          {drafts > 0 && <Link href="/admin/guides"><SiteIcon name="note" width={16} />
+            {t(`${drafts} 篇专题待发布`, `${drafts} pending guides`)}
+          </Link>}
+          {!reviewCount && <Link href="/admin/health">{enabled ? t("自动巡检中", "Auto-checks on") : t("设置巡检", "Set up checks")}<ArrowUpRightIcon width={16}/></Link>}
         </div>
-        {picks.length ? <div className={s.picks}>
-          {picks.map(({site, href, name, type, guide}, i) =>
-            <Link className={s.pick} key={href} href={href} data-guide={guide} title={name}>
-              <small><span>{String(i+1).padStart(2,"0")}　{type}</span><EditMark/></small>
-              <div><AtlasArt title={site.title} url={site.url} category={site.categoryName} description={site.description} illustration={site.illustration} coverUrl={guide ? undefined : site.coverUrl} motion/></div>
-              <strong>{name}</strong>
+        <section className={s.group}>
+          <div className={s.sectionHead}>
+            <h2>{t("首页精选", "Featured on the homepage")}</h2>
+            <div className={s.editLinks}>
+              {guidePicks.length > 0 && <Link href="/admin/guides">{t("管理专题", "Guides")} <ArrowUpRightIcon width={17}/></Link>}
+              <Link href="/admin/links?featured=true">{t("管理精选", "Manage picks")} <ArrowUpRightIcon width={17}/></Link>
+            </div>
+          </div>
+          {picks.length ? <div className={s.picks}>
+            {picks.map(({site, href, name, type, guide}, i) =>
+              <Link className={s.pick} key={href} href={href} data-guide={guide} title={name}>
+                <small><span>{String(i+1).padStart(2,"0")}　{type}</span><EditMark/></small>
+                <div><AtlasArt title={site.title} url={site.url} category={site.categoryName} description={site.description} illustration={site.illustration} coverUrl={guide ? undefined : site.coverUrl} motion/></div>
+                <strong>{name}</strong>
+              </Link>
+            )}
+          </div> : <p>{t("在站点编辑器勾选「首页精选」，就能在这里看到它。", "Choose a site and mark it as featured to see it here.")}</p>}
+        </section>
+        <section className={s.group}>
+          <div className={s.sectionHead}>
+            <h2>{t("最近编辑", "Recently edited")}</h2>
+            <Link href="/admin/links?view=all">{t("全部网站", "All sites")} <ArrowUpRightIcon width={17}/></Link>
+          </div>
+          {recentLinks.map(site =>
+            <Link key={site.id} className={s.line} href={editSite(site.id)}>
+              <div className={s.recentSite}>
+                <WebsiteIcon title={displayName(site)} url={site.url} icon={site.icon} linkId={site.id} iconUrl={site.iconUrl} faviconUrl={site.faviconUrl} eager/>
+                <div><strong>{displayName(site)}</strong><small>{getDomain(site.url)}</small></div>
+              </div>
+              <span>{categoryName(site.categoryName)}</span>
+              <time dateTime={site.updatedAt}>{date.format(new Date(site.updatedAt))}</time>
+              <EditMark />
             </Link>
           )}
-        </div> : <p>{t("在站点编辑器勾选「首页精选」，就能在这里看到它。", "Choose a site and mark it as featured to see it here.")}</p>}
-      </section>
-      <section className={s.group}>
-        <div className={s.sectionHead}>
-          <h2>{t("最近编辑", "Recently edited")}</h2>
-          <Link href="/admin/links?view=all">{t("全部网站", "All sites")} <ArrowUpRightIcon width={17}/></Link>
-        </div>
-        {recentLinks.map(site =>
-          <Link key={site.id} className={s.line} href={editSite(site.id)}>
-            <div className={s.recentSite}>
-              <WebsiteIcon title={displayName(site)} url={site.url} icon={site.icon} linkId={site.id} iconUrl={site.iconUrl} faviconUrl={site.faviconUrl} eager/>
-              <div><strong>{displayName(site)}</strong><small>{getDomain(site.url)}</small></div>
-            </div>
-            <span>{categoryName(site.categoryName)}</span>
-            <time dateTime={site.updatedAt}>{date.format(new Date(site.updatedAt))}</time>
-            <EditMark />
-          </Link>
-        )}
-        {!recentLinks.length && <p>{t("保存第一个网站后，最近编辑的内容会出现在这里。","Your latest changes will appear here after you save a site.")}</p>}
-      </section>
+        </section>
+      </>}
     </div>
   );
 }

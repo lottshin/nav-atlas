@@ -35,19 +35,20 @@ export function IndexReview({locale,paths,origin,editors}:Targets) {
     const path = matchPath(row.url,origin,pages);
     if (path) matches.set(path,row); else ignored++;
   }
-  return <section className={s.group}>
+  return <section className={r.report}>
     <div className={s.sectionHead}>
-      <h2>{t("未收录页面复查","Indexing review")}</h2>
+      <h2>{t("未收录页面","Unindexed pages")}</h2>
       <a href="https://search.google.com/search-console/index" target="_blank" rel="noopener noreferrer">Search Console ↗</a>
     </div>
-    <div className={c.strip}>
-      <div>
-        <strong>{t("对照站点地图，排查未收录示例","Match reported examples to your sitemap")}</strong>
-        <p>{origin ? t("从「网页索引」打开一项未收录原因，导入示例网址 CSV。仅比对本域名的公开页面，未出现的网址不作判断。",
+    <div className={examples ? r.loaded : c.strip}>
+      {!examples && <div>
+        <strong>{t("对照站点地图检查示例网址","Match reported examples to your sitemap")}</strong>
+        <p>{origin ? t("从「网页索引」打开一项未收录原因，导入示例网址 CSV。仅比对本域名的公开页面，未出现的网址不作判断。刷新后清空。",
         "Export the example URLs for one non-indexing reason. Only current public URLs on this domain are matched. Missing rows have unknown status.") :
         t("请先配置 NAV_PUBLIC_URL 为网站的公开地址，再比对报表。","Set NAV_PUBLIC_URL to your public origin to match exports.")}</p>
-      </div>
-      {origin && <label className={s.secondary+" "+c.upload}>{t("导入未收录示例","Load examples")}
+      </div>}
+      {examples && <strong>{t("匹配本站页面","Matching pages")} · {matches.size}</strong>}
+      {origin && <label className={s.secondary+" "+c.upload}>{examples ? t("更换 CSV","Replace CSV") : t("导入未收录示例","Load examples")}
         <input type="file" accept=".csv,text/csv" onChange={async e=>{
           const file=e.target.files?.[0]; e.target.value="";
           if (!file) return;
@@ -57,11 +58,11 @@ export function IndexReview({locale,paths,origin,editors}:Targets) {
           catch { setError(t("请选择含网址和上次抓取时间或原因的示例 CSV，不能使用汇总表。","Choose an example CSV with URL and Last crawled or Reason, not the summary.")); }
         }}/>
       </label>}
+      {examples && <button type="button" className={c.textButton} onClick={()=>setExamples(undefined)}>{t("清除","Clear")}</button>}
     </div>
     {error && <p role="alert">{error}</p>}
     {examples && <>
-      <p className={s.tip}>{t("匹配本站页面","Matching pages")} · {matches.size}　{t("站外或不在站点地图","Outside sitemap")} · {ignored}
-        {" · "}<button className={c.textButton} onClick={()=>setExamples(undefined)}>{t("清除","Clear")}</button></p>
+      <p className={s.tip}>{t("已忽略站外或不在站点地图中的网址：","Ignored off-site or unlisted URLs: ")}{ignored}</p>
       {Array.from(matches.values()).some(row=>!row.reason) && <label className={r.reason}>
         {t("报表未注明原因，可按导出时的分组选取","Missing reason? Select the group you exported")}
         <select value={cause} onChange={e=>setCause(e.target.value as typeof cause)}>

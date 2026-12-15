@@ -29,16 +29,16 @@ The default is `ghcr.io/lottshin/nav-atlas:latest`. Specify a custom image after
 
 ### Offline installation
 
-Download both archives, `image-digest.txt` and `SHA256SUMS` from the same release and transfer them to the server. Replace 1.3.0 with the actual version.
+Download both archives, `image-digest.txt` and `SHA256SUMS` from the same release and transfer them to the server. Replace 1.3.1 with the actual version.
 
 ```sh
 sha256sum -c SHA256SUMS
-docker load -i nav-atlas-1.3.0-linux-amd64.tar.gz
-tar -xzf nav-atlas-1.3.0-install.tar.gz
+docker load -i nav-atlas-1.3.1-linux-amd64.tar.gz
+tar -xzf nav-atlas-1.3.1-install.tar.gz
 cd deploy
 ```
 
-For a new site, run `sh atlas.sh offline ghcr.io/lottshin/nav-atlas:1.3.0 https://nav.example.com`. For an update run `sh atlas.sh offline ghcr.io/lottshin/nav-atlas:1.3.0` in the existing directory. Neither command pulls from a registry. If you manage the deployment yourself, use the imported tag in your existing configuration and keep the same mounts and environment variables.
+For a new site, run `sh atlas.sh offline ghcr.io/lottshin/nav-atlas:1.3.1 https://nav.example.com`. For an update run `sh atlas.sh offline ghcr.io/lottshin/nav-atlas:1.3.1` in the existing directory. Neither command pulls from a registry. If you manage the deployment yourself, use the imported tag in your existing configuration and keep the same mounts and environment variables.
 
 ## Prepare the host
 

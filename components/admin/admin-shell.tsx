@@ -37,11 +37,13 @@ export function AdminShell({ branding, locale, theme, storageMode, children }: P
     ["/admin/links?featured=true", t("首页精选", "Featured"), "spark"],
     ["/admin/guides", t("专题策展", "Guides"), "book"],
   ];
+  const reports = [
+    ["/admin/traffic", t("访问统计", "Analytics"), "chart"],
+    ["/admin/seo", t("搜索与曝光", "Search & SEO"), "search"]
+  ];
   const maintenance = [
     ["/admin/health", t("链接巡检", "Link checks"), "check"],
     ["/admin/recovery", t("回收站与备份", "Trash & backups"), "archive"],
-    ["/admin/traffic", t("访问统计", "Analytics"), "chart"],
-    ["/admin/seo", t("搜索与曝光", "Search & SEO"), "search"],
     ["/admin/settings", t("网站设置", "Settings"), "palette"]
   ];
   const more = [
@@ -111,7 +113,7 @@ export function AdminShell({ branding, locale, theme, storageMode, children }: P
           <span>{branding}</span>
         </Link>
         <div className={s.tools}>
-          <StudioSearch pages={[...pages, ...maintenance, ...more]} en={locale === "en"} onOpen={() => setOpen(false)}/>
+          <StudioSearch pages={[...pages, ...maintenance, ...reports, ...more]} en={locale === "en"} onOpen={() => setOpen(false)}/>
           <AdminLocaleSwitcher locale={locale} returnTo={here} compact />
           <AdminThemeToggle initialTheme={theme} locale={locale} compact />
           <Link href="/" target="_blank" rel="noopener" className={s.visit} aria-label={t("查看网站", "View site")}>
@@ -122,6 +124,8 @@ export function AdminShell({ branding, locale, theme, storageMode, children }: P
       {open && <button type="button" tabIndex={-1} className={s.veil} onClick={() => { setOpen(false); menu.current?.focus(); }} aria-label={t("关闭菜单","Close menu")}/>}
       <nav ref={sidebar} id="studio-menu" data-open={open} className={s.side} aria-label={t("后台导航", "Admin")}>
         {pages.map(nav)}
+        <div className={s.divider} />
+        {reports.map(nav)}
         <div className={s.divider} />
         {maintenance.map(nav)}
         <details key={active} open={more.some(([href]) => active === href)}>

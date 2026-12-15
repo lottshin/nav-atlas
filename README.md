@@ -76,7 +76,7 @@ Name a category in Studio, paste a URL and review the result. Your first site is
 sh atlas.sh install https://nav.example.com
 ```
 
-The default is the tested `latest` image. To pin a release, append `ghcr.io/lottshin/nav-atlas:1.3.0` after the URL. Proxy HTTPS to `127.0.0.1:3000` and sign in at `/admin` as `admin` with the password generated in `production.env`. Use `sh atlas.sh update` for upgrades or `sh atlas.sh rollback` to restore the previous image. [Offline installation and other deployment options →](DEPLOY.en.md)
+The default is the tested `latest` image. To pin a release, append `ghcr.io/lottshin/nav-atlas:1.3.1` after the URL. Proxy HTTPS to `127.0.0.1:3000` and sign in at `/admin` as `admin` with the password generated in `production.env`. Use `sh atlas.sh update` for upgrades or `sh atlas.sh rollback` to restore the previous image. [Offline installation and other deployment options →](DEPLOY.en.md)
 
 ### Local development
 

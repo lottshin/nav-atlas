@@ -671,6 +671,11 @@ export async function saveSettingsAction(formData: FormData) {
   const [previousZh, previousEn = ""] = current.brandMark.split("/");
   const brandZh = formData.has("brandZh") ? safeTrim(formData.get("brandZh")) : previousZh;
   const brandEn = formData.has("brandEn") ? safeTrim(formData.get("brandEn")) : previousEn;
+  // The slash separates the two labels in legacy stores.
+  if ((formData.has("brandZh") && (!brandZh || brandZh.includes("/"))) ||
+      (formData.has("brandEn") && brandEn.includes("/"))) {
+    return { error: "invalid-brand" as const };
+  }
   const input: UpdateSettingsInput = {
     siteName: value("siteName"),
     brandMark: formData.has("brandZh") || formData.has("brandEn")

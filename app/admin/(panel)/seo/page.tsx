@@ -7,7 +7,7 @@ import { categoryHref } from "@/lib/category-pages";
 import { getAdminLocale } from "@/lib/admin-locale-server";
 import { publicOrigin } from "@/lib/site-meta";
 import { directoryDescription, publicTitle } from "@/lib/site-brand";
-import { SearchReport } from "@/components/admin/search-report";
+import { SearchWorkspace } from "@/components/admin/search-workspace";
 import { getGuideArchive } from "@/lib/guides";
 import s from "@/components/admin/studio.module.css";
 import c from "@/components/admin/operations.module.css";
@@ -43,27 +43,31 @@ export default async function Seo() {
     { label: t("已发布专题","Published guides"), n: guides },
     { label: t("其他公开页面","Other pages"), n: paths.length - categoryPages - guides - 1 }
   ];
-  return <>
-    <div className={s.head}>
-      <div><h1>{t("搜索与曝光", "Search & traffic")}</h1>
-        <p>{t("站点地图列出本站页面，不代表搜索引擎已经收录。","Sitemap entries are not a guarantee of indexing.")}</p>
-      </div>
-      <Link href="/admin/settings" className={s.primary}>{t("编辑标题和摘要", "Edit title & description")}</Link>
-    </div>
+  const issueRows = issues.map(item => <div className={c.advice} key={item.id}>
+    <span><strong>{item.name}</strong>　{item.problem}</span>
+    {categoryCount.has(item.id) ? <Link href={"/admin/links?editCategory=" + encodeURIComponent(item.id)}>{t("编辑分类","Edit category")} →</Link> :
+      <Link href={"/admin/links?new=1&category=" + encodeURIComponent(item.id)}>{t("添加站点","Add site")} →</Link>}
+  </div>);
+  return <SearchWorkspace locale={locale} paths={paths} origin={local ? "" : origin.origin} editors={editors}>
     <div className={c.split}>
       <div className={s.snippet}>
+        <div className={s.sectionHead}>
+          <h2>{t("首页预览", "Homepage snippet")}</h2>
+          <Link href="/admin/settings#search-sharing">{t("编辑摘要", "Edit snippet")} →</Link>
+        </div>
         <small>{origin?.origin || t("尚未配置公开域名","Public origin missing")}</small>
         <strong>{publicTitle(locale === "en")}</strong>
         <p>{directoryDescription(store.settings.heroSubtitle, locale === "en")}</p>
         {local && <p className={s.tip}>{t("当前为本地预览，请勿提交本地地址。","Local preview. Do not submit this address.")}</p>}
       </div>
-      <div className={s.paper}>
+      <div className={s.paper+" "+c.sitemap}>
         <div className={s.sectionHead}><h2>{t("站点地图", "Sitemap")} · {paths.length}</h2>
           <a href="/sitemap.xml" target="_blank" rel="noopener">{t("查看 XML","View XML")} ↗</a>
         </div>
         <div className={c.summary}>
           {groups.map(group => <span key={group.label}>{group.label} <b>{group.n}</b></span>)}
         </div>
+        <p className={s.tip}>{t("列入站点地图不代表已被搜索引擎收录。","A sitemap entry does not guarantee indexing.")}</p>
       </div>
     </div>
     <section className={s.group}>
@@ -72,14 +76,13 @@ export default async function Seo() {
         <span>{t("还没有公开专题。挑几个常用网站，写一篇解决具体问题的指南。","Start your first guide with a few tools that solve one problem.")}</span>
         <b>{t("写专题","Write a guide")} →</b>
       </Link>}
-      {issues.map(item => <div className={c.advice} key={item.id}>
-        <span><strong>{item.name}</strong>　{item.problem}</span>
-        {categoryCount.has(item.id) ? <Link href={"/admin/links?editCategory=" + encodeURIComponent(item.id)}>{t("编辑分类","Edit category")} →</Link> :
-          <Link href={"/admin/links?new=1&category=" + encodeURIComponent(item.id)}>{t("添加站点","Add site")} →</Link>}
-      </div>)}
+      {issueRows.slice(0,5)}
+      {issues.length>5 && <details className={c.moreIssues}>
+        <summary>{t("更多待处理分类", "More categories to review")} · {issues.length-5}</summary>
+        {issueRows.slice(5)}
+      </details>}
       {!issues.length && guides > 0 && <p className={s.tip}>{t("分类介绍齐全，暂无待处理项。","Category descriptions are complete.")}</p>}
     </section>
-    <SearchReport locale={locale} paths={paths} origin={local ? "" : origin.origin} editors={editors}/>
     <details className={c.recent}>
       <summary>{t("检查站点地图中的地址","Inspect sitemap addresses")}</summary>
       {store.categories.filter(item => categoryCount.has(item.id)).map(item => <p key={item.id}>
@@ -87,5 +90,5 @@ export default async function Seo() {
       </p>)}
       <p><a href="/robots.txt" target="_blank" rel="noopener">robots.txt ↗</a>　<a href="/opengraph-image.png" target="_blank" rel="noopener">{t("查看分享图","Share image")} ↗</a></p>
     </details>
-  </>;
+  </SearchWorkspace>;
 }

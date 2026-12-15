@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useId, useRef, useState } from "react";
+import { useActionState, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { prepareWebsite } from "@/lib/intake-action";
@@ -10,12 +10,15 @@ import type { IntakeDraft } from "@/lib/intake";
 
 import { saveLinkAction, type SaveLinkActionState } from "@/app/admin/actions";
 import { SitePoster } from "./site-poster";
+import { WebsiteIcon } from "@/components/directory/website-icon";
+import { AtlasArt } from "@/components/directory/AtlasArt";
+import { ControlIcon } from "./control-icon";
 import { BatchIntake } from "./batch-intake";
 import { ArrowUpRightIcon } from "@/components/icons";
-import { englishCategory, englishDescription, englishTitle } from "@/lib/directory-english";
+import { englishCategory, englishChip, englishDescription, englishTitle } from "@/lib/directory-english";
 import { IllustrationPicker } from "./illustration-picker";
 import { ConfirmDialog } from "./confirm-dialog";
-import { illustrationLabels, isIllustrationId, resolveIllustration } from "@/lib/illustrations";
+import { resolveIllustration } from "@/lib/illustrations";
 import { normalizeCoverUrl, normalizeWebsiteUrl } from "@/lib/link-editor";
 import { modelMessage } from "@/lib/model-messages";
 import { isSafeIconInput } from "@/lib/url-safety";
@@ -76,8 +79,10 @@ function SingleSiteEditor({ locale, site, categories, categoryId, categoryPreset
   const dialog = useRef<HTMLDialogElement>(null);
   const error = useRef<HTMLParagraphElement>(null);
   const address = useRef<HTMLInputElement>(null);
-  const scroller = useRef<HTMLDivElement>(null);
-  const scrollPosition = useRef(0);
+  const scroller = useRef<HTMLFieldSetElement>(null);
+  const poster = useRef<HTMLElement>(null);
+  const scrollPosition = useRef({ content: 0, art: 0, display: 0 });
+  const [section, setSection] = useState<keyof typeof scrollPosition.current>("content");
   const lastField = useRef<HTMLElement | null>(null);
   const closePosition = useRef(0);
   const backdrop = useRef(false);
@@ -85,7 +90,6 @@ function SingleSiteEditor({ locale, site, categories, categoryId, categoryPreset
   const [result, action, pending] = useActionState(saveLinkAction, initialResult);
   const [previewEn, setPreviewEn] = useState(locale === "en");
   const [showPoster, setShowPoster] = useState(false);
-  const [shortcut, setShortcut] = useState("Ctrl S");
   const [failedCover, setFailedCover] = useState("");
   const [showValidation, setShowValidation] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -332,7 +336,6 @@ function SingleSiteEditor({ locale, site, categories, categoryId, categoryPreset
   useEffect(() => {
     const node = dialog.current!;
     node.showModal();
-    if (/Mac|iPad|iPhone/.test(navigator.platform)) setShortcut("⌘ S");
     if (window.matchMedia("(pointer: fine)").matches) address.current?.focus({ preventScroll: true });
     else node.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
     return () => node.close();
@@ -348,12 +351,30 @@ function SingleSiteEditor({ locale, site, categories, categoryId, categoryPreset
     return () => window.removeEventListener("beforeunload", warn);
   }, [changed, pending]);
 
+  useEffect(() => {
+    const mobile = window.matchMedia("(max-width: 740px)");
+    const resetPreview = () => setShowPoster(false);
+    mobile.addEventListener("change", resetPreview);
+    return () => mobile.removeEventListener("change", resetPreview);
+  }, []);
+
+  useLayoutEffect(() => {
+    if (showPoster) {
+      if (poster.current) poster.current.scrollTop = 0;
+    } else if (scroller.current) {
+      scroller.current.scrollTop = scrollPosition.current[section];
+    }
+  }, [section, showPoster]);
+
+  function switchSection(next: typeof section, preview = false) {
+    if (!showPoster) scrollPosition.current[section] = scroller.current?.scrollTop ?? 0;
+    setShowPoster(preview);
+    setSection(next);
+    lastField.current = null;
+  }
+
   function togglePoster() {
-    if (!showPoster) scrollPosition.current = scroller.current?.scrollTop ?? 0;
-    setShowPoster(!showPoster);
-    requestAnimationFrame(() => {
-      if (scroller.current) scroller.current.scrollTop = showPoster ? scrollPosition.current : 0;
-    });
+    switchSection(section, !showPoster);
   }
 
   useEffect(() => {
@@ -435,9 +456,29 @@ function SingleSiteEditor({ locale, site, categories, categoryId, categoryPreset
     { language: "en", label: t("英文", "English"), from: draft.descriptionEn.trim(), to: proposal.descriptionEn }
   ].filter(line => line.from !== line.to) : [];
   const subject = originalName.length > 48 ? originalName.slice(0, 47) + "…" : originalName;
+  const listTag = draft.displayChipSecondary.trim();
+  const listName = previewEn ? draft.titleEn.trim() || englishTitle(name) : name;
+  const listText = previewEn ? draft.descriptionEn.trim() || englishDescription(description) : description;
+  // A preview must not start favicon discovery for an unpublished address.
+  const savedIcon = site && site.url === url && site.icon === draft.icon ? site : null;
+  const listPreview = section === "display" && <div className={css.listPreview}>
+    <h3>{t("列表预览", "List preview")}</h3>
+    <div className={css.listRow} lang={previewEn ? "en" : "zh-CN"}>
+      <WebsiteIcon url={savedIcon?.url ?? ""} title={listName} icon={invalidIcon ? "" : draft.icon}
+        linkId={savedIcon?.id} iconUrl={savedIcon?.iconUrl} faviconUrl={savedIcon?.faviconUrl}
+        fallback={<span className={css.listArt}><AtlasArt title={name} url={url} category={category?.name || ""}
+          description={description} illustration={draft.illustration}/></span>}/>
+      <span className={css.listCopy}>
+        <strong>{listName}</strong>
+        <span>{listText || domain}</span>
+      </span>
+      <small>{(previewEn ? englishChip(listTag) : listTag) || domain}</small>
+      <ArrowUpRightIcon width={17}/>
+    </div>
+  </div>;
 
   return <>
-    <dialog ref={dialog} className={css.sheet} aria-labelledby="site-editor-title"
+    <dialog ref={dialog} className={css.sheet + " " + css.single} aria-labelledby="site-editor-title"
       onCancel={event => { event.preventDefault(); if (showPoster && !discard) togglePoster(); else requestClose(); }}
       onKeyDown={event => {
         if (event.defaultPrevented || event.nativeEvent.isComposing) return;
@@ -471,7 +512,7 @@ function SingleSiteEditor({ locale, site, categories, categoryId, categoryPreset
           event.preventDefault();
           setShowValidation(true);
           setSubmitted(true);
-          setShowPoster(false);
+          switchSection(first === "coverUrl" ? "art" : first === "sortOrder" || first === "icon" ? "display" : "content");
           const input = form.elements.namedItem(first) as HTMLInputElement;
           input.closest("details")?.setAttribute("open", "");
           requestAnimationFrame(() => {
@@ -482,20 +523,35 @@ function SingleSiteEditor({ locale, site, categories, categoryId, categoryPreset
       }}>
         <header className={css.heading}>
           <h2 tabIndex={-1} id="site-editor-title">{site ? t("编辑站点", "Edit site") : t("新增站点", "Add site")}</h2>
+          {domain && <span className={css.domain} dir="auto">{domain}</span>}
           <button type="button" className={css.posterToggle} aria-pressed={showPoster} onClick={togglePoster}>
+            <ControlIcon name={showPoster ? "pen" : "eye"} size={17} />
             {showPoster ? t("返回编辑", "Edit") : t("预览", "Preview")}
           </button>
           <button type="button" aria-label={t("关闭编辑器", "Close editor")} disabled={pending} onClick={requestClose}>
-            <svg width="20" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M5 5 19 19M5 19 19 5" /></svg>
+            <ControlIcon name="close" size={21}/>
           </button>
         </header>
-        <div ref={scroller} className={css.body} data-preview={showPoster} onFocusCapture={event => {
+        <div className={css.sections} data-preview={showPoster} role="group" aria-label={t("站点编辑分区", "Site editor sections")}>
+          {([
+            ["content", t("基本信息", "Details"), invalidUrl || duplicate || invalidCategory],
+            ["art", t("封面插画", "Cover"), invalidCover],
+            ["display", t("展示设置", "Display"), invalidOrder || invalidIcon]
+          ] as const).map(([key, label, issue]) =>
+            <button key={key} type="button" aria-controls={session + "-" + key}
+              aria-pressed={section === key} onClick={() => switchSection(key)}>
+              {label}{issue && <span className={css.issue} aria-label={t("需要修改", "Invalid value")} role="img"/>}
+            </button>
+          )}
+        </div>
+        <div className={css.body} data-preview={showPoster} data-section={section} onFocusCapture={event => {
           if (event.target.matches("input, textarea, select, summary")) lastField.current = event.target;
         }}>
-          <fieldset className={css.fields} disabled={pending}>
+          <fieldset ref={scroller} className={css.fields} disabled={pending}>
             {site && <input type="hidden" name="id" value={site.id} />}
             <input type="hidden" name="locale" value={locale} />
             <input type="hidden" name="editorSessionKey" value={session} />
+            <div id={session + "-content"} hidden={section !== "content"}>
             <div className={css.addressLabel}>
               <label htmlFor={session + "-url"}>{t("网址", "Website")}</label>
               {allowBatch && <button type="button" className={css.action} onClick={() => onBatch("")}>{t("批量收录", "Add multiple")}</button>}
@@ -535,7 +591,7 @@ function SingleSiteEditor({ locale, site, categories, categoryId, categoryPreset
               </div>
               <button type="button" disabled={!url || busy || duplicate}
                 className={css.fill} aria-busy={reading} onClick={autoFill}>
-                {reading && <span aria-hidden="true" className={css.spinner} />}
+                {reading ? <span aria-hidden="true" className={css.spinner} /> : <ControlIcon name="pen" size={16}/>}
                 {reading ? t("处理中", "Working") : suggestion?.retry ? t("重新填写", "Retry") : t("自动填写", "Autofill")}
               </button>
             </div>
@@ -555,7 +611,7 @@ function SingleSiteEditor({ locale, site, categories, categoryId, categoryPreset
               <label className={css.field}>
                 <span>{t("分类", "Category")}</span>
                 <select {...field("categoryId")} required aria-invalid={invalidCategory} aria-describedby={invalidCategory ? "site-category-error" : undefined}>
-                  <option disabled value="">{t("选择分类", "Choose a category")}</option>
+                  <option disabled value="">{t("选择分类", "Choose…")}</option>
                   {categories.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
                 </select>
                 {invalidCategory && <small role="alert" id="site-category-error" className={css.error}>{t("请选择一个分类。", "Select a category.")}</small>}
@@ -584,11 +640,6 @@ function SingleSiteEditor({ locale, site, categories, categoryId, categoryPreset
               {writingError && <small role="alert" className={css.error}>{writingError}</small>}
               {sameCopy && <small role="status">{t("生成的简介与原文相同。", "The generated copy matches the original.")}</small>}
             </div>
-            <label className={css.feature}>
-              <span>{t("首页精选", "Feature on home")}</span>
-              <input type="checkbox" role="switch" name="featured" checked={draft.featured}
-                onChange={event => setDraft({ ...draft, featured: event.target.checked })} />
-            </label>
             <details className={css.options}>
               <summary>{t("英文版", "English copy")}
                 {draft.descriptionEn.trim() ? <small>{t("已填写", "Added")}</small>
@@ -606,12 +657,15 @@ function SingleSiteEditor({ locale, site, categories, categoryId, categoryPreset
                 </label>
               </div>
             </details>
-            <details className={css.options}>
-              <summary>{t("封面插画", "Cover art")}<small className={css.artHint}>{draft.coverUrl.trim() ? t("自定义图片", "Custom image") :
-                isIllustrationId(draft.illustration) ? illustrationLabels[draft.illustration][locale === "en" ? 1 : 0] : t("自动匹配", "Automatic")}</small></summary>
-              <div>
+            <label className={css.feature}>
+              <span>{t("首页精选", "Feature on home")}</span>
+              <input type="checkbox" role="switch" name="featured" checked={draft.featured}
+                onChange={event => setDraft({ ...draft, featured: event.target.checked })} />
+            </label>
+            </div>
+            <div id={session + "-art"} hidden={section !== "art"} className={css.coverSection}>
                 <input type="hidden" name="illustration" value={draft.illustration} />
-                {!draft.coverUrl.trim() && <IllustrationPicker value={draft.illustration} english={locale === "en"}
+                {section === "art" && !draft.coverUrl.trim() && <IllustrationPicker suggestions={8} value={draft.illustration} english={locale === "en"}
                   automatic={resolveIllustration({ title: originalName, url, category: category?.name ?? "", description }).id}
                   onChange={illustration => setDraft(current => ({ ...current, illustration }))} />}
                 <label className={css.field}>
@@ -624,12 +678,8 @@ function SingleSiteEditor({ locale, site, categories, categoryId, categoryPreset
                 {draft.coverUrl && <button className={css.action} type="button" onClick={() => setDraft({ ...draft, coverUrl: "" })}>
                   {t("改用插画", "Use illustration")}
                 </button>}
-              </div>
-            </details>
-
-            <details className={css.options}>
-              <summary>{t("更多设置", "More settings")}<small>{t("顺序、图标和标签", "Order, icon & labels")}</small></summary>
-              <div>
+            </div>
+            <div id={session + "-display"} hidden={section !== "display"} className={css.displaySection}>
                 <div className={`${css.pair} ${css.iconPair}`}>
                   <label className={css.field}>
                     <span>{t("顺序", "Order")}</span>
@@ -682,11 +732,11 @@ function SingleSiteEditor({ locale, site, categories, categoryId, categoryPreset
                     {t("清空列表标签", "Clear list label")}
                   </button>
                 </div>
-              </div>
-            </details>
+                {listPreview}
+            </div>
           </fieldset>
 
-          <aside className={css.preview} aria-label={t("实时预览", "Live preview")}>
+          <aside ref={poster} className={css.preview} aria-label={t("实时预览", "Live preview")}>
             <div className={css.previewHeader}>
               <span>{t("实时预览", "Live preview")}</span>
               <div>
@@ -696,12 +746,12 @@ function SingleSiteEditor({ locale, site, categories, categoryId, categoryPreset
             </div>
             <SitePoster draft={draft} url={url} name={name} category={category?.name}
               en={previewEn} coverUrl={coverUrl} onCoverError={() => setFailedCover(coverUrl || "")} />
-            {url && <div className={css.previewFoot}>
+            {url && section !== "display" && <div className={css.previewFoot}>
               <a className={css.visit} href={url} target="_blank" rel="noreferrer noopener">
                 {domain}<ArrowUpRightIcon width="16" />
               </a>
               {beforeFill.icon !== undefined && draft.icon && <button type="button" onClick={() => {
-                setShowPoster(false);
+                switchSection("display");
                 const field = dialog.current?.querySelector<HTMLInputElement>('input[name="icon"]');
                 field?.closest("details")?.setAttribute("open", "");
                 requestAnimationFrame(() => {
@@ -722,8 +772,8 @@ function SingleSiteEditor({ locale, site, categories, categoryId, categoryPreset
               </span>}
           <button type="button" className={css.cancel} disabled={pending} onClick={requestClose}>{t("取消", "Cancel")}</button>
           <button className={css.primary} type="submit" disabled={busy || duplicate || !categories.length} aria-keyshortcuts="Meta+S Control+S">
-            {pending ? t("保存中…", "Saving…") : site ? t("保存修改", "Save changes") : t("创建站点", "Create link")}
-            <kbd aria-hidden="true">{shortcut}</kbd>
+            <ControlIcon name="check" size={17}/>
+            {pending ? t("保存中…", "Saving…") : site ? t("保存修改", "Save changes") : t("创建站点", "Create site")}
           </button>
         </footer>
       </form>

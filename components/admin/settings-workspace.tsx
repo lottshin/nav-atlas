@@ -5,8 +5,10 @@ import { saveSettingsAction } from "@/app/admin/actions";
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { useUnsavedNavigation } from "@/components/admin/use-unsaved-navigation";
 import { useEditorialSuggestion } from "./editorial-suggestion";
+import { CatPlane } from "@/components/directory/CatPlane";
+import { ControlIcon } from "./control-icon";
 import editorial from "./editorial-suggestion.module.css";
-import { directoryDescription, displayBrand, publicTitle } from "@/lib/site-brand";
+import { customDirectoryDescription, directoryDescription, displayBrand, publicTitle } from "@/lib/site-brand";
 import type { AdminLocale } from "@/lib/admin-locale";
 import type { SiteSettingsRecord } from "@/lib/types";
 import s from "./studio.module.css";
@@ -22,7 +24,7 @@ export function SettingsWorkspace({ settings, locale, origin, children }: {
   const brand = displayBrand(settings);
   const defaults = {
     brandZh: brand.zh, brandEn: brand.en, siteName: settings.siteName, heroTitle: brand.title,
-    heroSubtitle: settings.heroSubtitle, featuredSectionTitle: brand.featured,
+    heroSubtitle: customDirectoryDescription(settings.heroSubtitle), featuredSectionTitle: brand.featured,
     defaultTheme: settings.defaultTheme, adminBranding: settings.adminBranding,
     secondaryEntrySource: settings.secondaryEntrySource, secondaryEntryFallback: settings.secondaryEntryFallback
   };
@@ -36,14 +38,16 @@ export function SettingsWorkspace({ settings, locale, origin, children }: {
   const [modelDirty, setModelDirty] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [previewEn, setPreviewEn] = useState(locale === "en");
+  const [showPreview, setShowPreview] = useState(false);
   const page = useRef<HTMLDivElement>(null);
   const general = useRef<HTMLFormElement>(null);
+  const feedback = useRef<HTMLSpanElement>(null);
   const changed = (Object.keys(saved) as (keyof typeof saved)[]).filter(key => saved[key] !== draft[key]);
   const dirty = changed.length > 0;
   const { leave, stay } = useUnsavedNavigation(dirty || modelDirty);
   const unsaved = t("未保存", "Unsaved");
   const required = t("此项不能为空。", "This field is required.");
-  const slash = t("名称不能包含 / 。", "The name cannot contain a slash.");
+  const slash = t("请去掉名称中的斜杠（/）。", "Remove the slash (/) from the name.");
 
   const suggestion = useEditorialSuggestion({
     kind: "homepage", name: draft.siteName, existing: draft.heroSubtitle, locale
@@ -66,20 +70,50 @@ export function SettingsWorkspace({ settings, locale, origin, children }: {
     };
   }
 
+  function textField(name: keyof typeof draft, label: string, maxLength: number, english?: boolean) {
+    const issue = name === invalid;
+    return (
+      <label>{label}
+        <input {...field(name)} maxLength={maxLength} required={name !== "brandEn"}
+          onFocus={english === undefined ? undefined : () => setPreviewEn(english)}
+          aria-label={label} aria-describedby={issue ? "settings-field-error" : undefined} />
+        {issue && <small className={css.validation} id="settings-field-error" role="alert">
+          {draft[name].trim() ? slash : required}
+        </small>}
+      </label>
+    );
+  }
+
   useLayoutEffect(() => {
-    const sync = () => setModelTab(window.location.hash === "#description-model");
+    const mobile = window.matchMedia("(max-width: 980px)");
+    const sync = () => {
+      setModelTab(window.location.hash === "#description-model");
+      setShowPreview(false);
+    };
     sync();
     window.addEventListener("hashchange", sync);
-    return () => window.removeEventListener("hashchange", sync);
+    mobile.addEventListener("change", sync);
+    return () => {
+      window.removeEventListener("hashchange", sync);
+      mobile.removeEventListener("change", sync);
+    };
   }, []);
   function switchTab(model: boolean) {
     history.replaceState(history.state, "", location.pathname + location.search + (model ? "#description-model" : ""));
+    setShowPreview(false);
     setModelTab(model);
+  }
+
+  function reportChanges(text: string) {
+    setNotice(text);
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) feedback.current?.focus({ preventScroll: true });
+    });
   }
 
   function reset() {
     setDraft(saved);
-    setNotice("");
+    reportChanges(t("已撤销改动。", "Changes discarded."));
     setInvalid("");
     setError(false);
     setResetting(false);
@@ -88,25 +122,34 @@ export function SettingsWorkspace({ settings, locale, origin, children }: {
   async function save(form: HTMLFormElement) {
     if (busy || !dirty) return;
     for (const el of form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input,textarea")) {
-      const reason = el.required && !el.value.trim() ? required : el.validity.patternMismatch ? slash : "";
-      if (!reason) continue;
+      const invalidBrand = (el.name === "brandZh" || el.name === "brandEn") && el.value.includes("/");
+      if (!invalidBrand && !(el.required && !el.value.trim())) continue;
       el.closest("details")?.setAttribute("open", "");
       setInvalid(el.name);
-      el.focus();
-      setError(true);
-      setNotice(el.name === "heroSubtitle" ? t("请填写网站介绍。", "Enter a site description.") :
-        (el.labels?.[0]?.textContent || "") + t("：", ": ") + reason);
+      setShowPreview(false);
+      requestAnimationFrame(() => {
+        el.focus({ preventScroll:true });
+        el.scrollIntoView({ block:"center" });
+      });
+      setError(false);
+      setNotice("");
       return;
     }
     setBusy(true);
     setError(false);
     setNotice("");
     try {
-      await saveSettingsAction(new FormData(form));
+      const result = await saveSettingsAction(new FormData(form));
+      if (result?.error) {
+        setError(true);
+        setShowPreview(false);
+        setNotice(t("请填写中文名称，并确保两个名称中都没有 /。", "Enter a Chinese name and remove slashes from both names."));
+        return;
+      }
       const committed = Object.fromEntries(Object.entries(draft).map(([key, value]) => [key, value.trim()])) as typeof draft;
       setSaved(committed);
       setDraft(committed);
-      setNotice(t("已保存到网站。", "Published."));
+      reportChanges(t("已保存到网站。", "Published."));
     } catch {
       setError(true);
       setNotice(t("未能保存。请检查登录状态后重试。", "Could not save. Check your session and try again."));
@@ -126,7 +169,13 @@ export function SettingsWorkspace({ settings, locale, origin, children }: {
     }}>
       <header className={s.head}>
         <h1>{t("网站设置", "Settings")}</h1>
-        <div className={s.tabs} role="group" aria-label={t("设置分区", "Settings section")}>
+        {!modelTab && <button type="button" className={css.mobilePreview} aria-pressed={showPreview}
+          aria-controls="settings-preview" onClick={() => setShowPreview(!showPreview)}>
+          <ControlIcon name={showPreview ? "pen" : "eye"} size={17}/>
+          {showPreview ? t("返回编辑","Edit") : t("预览","Preview")}
+        </button>}
+      </header>
+        <div className={css.sections} role="group" aria-label={t("设置分区", "Settings section")}>
           <button type="button" aria-pressed={!modelTab} onClick={() => switchTab(false)}>
             {t("常规", "General")}{modelTab && dirty && <span className={css.dirty} role="img" aria-label={unsaved} title={unsaved}/>}
           </button>
@@ -134,54 +183,65 @@ export function SettingsWorkspace({ settings, locale, origin, children }: {
             {t("大模型设置", "AI assistance")}{!modelTab && modelDirty && <span className={css.dirty} role="img" aria-label={unsaved} title={unsaved}/>}
           </button>
         </div>
-      </header>
       <form hidden={modelTab} ref={general} noValidate onSubmit={event => { event.preventDefault(); void save(event.currentTarget); }}>
-        <div className={s.settings}>
+        <div className={s.settings} data-preview={showPreview}>
           <div className={css.editor}>
             <fieldset className={s.paper} disabled={busy}>
               <h2 className={css.editorTitle}>{t("首页", "Homepage")}</h2>
               <div className={s.pair}>
-                <label>{t("左上角 · 中文", "Brand · Chinese")}<input {...field("brandZh")} onFocus={() => setPreviewEn(false)} maxLength={28} pattern="[^/]+" required /></label>
-                <label>{t("左上角 · 英文", "Brand · English")}<input {...field("brandEn")} onFocus={() => setPreviewEn(true)} maxLength={36} pattern="[^/]*"/></label>
+                {textField("brandZh", t("左上角 · 中文", "Brand · Chinese"), 28, false)}
+                {textField("brandEn", t("左上角 · 英文", "Brand · English"), 36, true)}
               </div>
               <div className={s.pair}>
-                <label>{t("首页大标题", "Headline")}<input {...field("heroTitle")} maxLength={28} required /></label>
-                <label>{t("精选栏标题", "Featured label")}<input {...field("featuredSectionTitle")} onFocus={() => setPreviewEn(false)} maxLength={16} required /></label>
+                {textField("heroTitle", t("首页大标题", "Headline"), 28)}
+                {textField("featuredSectionTitle", t("精选栏标题", "Featured label"), 16, false)}
               </div>
-              <label>{t("首次访问时的主题", "First visit theme")}
-                <select {...field("defaultTheme")}><option value="light">{t("浅色", "Light")}</option><option value="dark">{t("深色", "Dark")}</option></select>
-              </label>
-              <h2>{t("搜索与分享", "Search and sharing")}</h2>
-              <label>{t("网站名称", "Site name")}<input {...field("siteName")} maxLength={60} required /></label>
+              <div className={css.theme}>
+                <span id="initial-theme">{t("首次访问时的主题", "First visit theme")}</span>
+                <input type="hidden" name="defaultTheme" value={draft.defaultTheme} />
+                <div role="group" aria-labelledby="initial-theme">
+                  {(["light", "dark"] as const).map(value =>
+                    <button key={value} type="button" aria-pressed={draft.defaultTheme === value}
+                      onClick={() => edit("defaultTheme", value)}>
+                      <span data-mode={value} aria-hidden="true"/>
+                      {value === "light" ? t("浅色", "Light") : t("深色", "Dark")}
+                    </button>)}
+                </div>
+              </div>
+              <h2 className={css.shareTitle} id="search-sharing">{t("搜索与分享", "Search and sharing")}</h2>
+              {textField("siteName", t("网站名称", "Site name"), 60)}
               <div className={editorial.field}>
                 <div className={editorial.heading}>
                   <label htmlFor="site-description">{t("网站介绍", "Site description")}</label>
-                  <small aria-hidden="true">{draft.heroSubtitle.length} / 240</small>
+                  <small>{draft.heroSubtitle.trim() ? draft.heroSubtitle.length + " / 240" : t("默认 · 随语言切换", "Default · localized")}</small>
                   {suggestion.button}
                 </div>
-                <textarea id="site-description" {...field("heroSubtitle")} rows={3} maxLength={240} required />
+                <textarea id="site-description" {...field("heroSubtitle")} rows={4} maxLength={240}
+                  placeholder={directoryDescription("", previewEn)} />
               </div>
               <details>
                 <summary>{t("页脚引言与后台名称", "Footer quote and dashboard name")}</summary>
                 <label>{t("引言来源", "Quote source")}<select {...field("secondaryEntrySource")}><option value="jinrishici">{t("今日诗词", "Jinrishici")}</option><option value="hitokoto">{t("一言", "Hitokoto")}</option></select></label>
                 <label>{t("暂时无法获取引言时显示", "Fallback quote")}<textarea {...field("secondaryEntryFallback")} rows={2}/></label>
-                <label>{t("后台名称", "Dashboard name")}<input {...field("adminBranding")} required maxLength={40}/></label>
+                {textField("adminBranding", t("后台名称", "Dashboard name"), 40)}
               </details>
             </fieldset>
-            <div className={css.commit}>
-              <button className={s.primary} type="submit" disabled={busy || !dirty} aria-keyshortcuts="Control+s Meta+s">
-                {busy ? t("保存中…", "Saving…") : t("保存修改", "Save changes")}
-              </button>
-              <button type="button" className={s.secondary} disabled={busy || !dirty}
-                onClick={() => changed.length > 1 ? setResetting(true) : reset()}>
-                {t("撤销改动", "Discard edits")}
-              </button>
-              <span role={error ? "alert" : "status"} data-error={error}>
+            {(dirty || notice || busy) && <div className={css.commit}>
+              <span ref={feedback} tabIndex={-1} role={error ? "alert" : "status"} data-error={error}>
                 {notice || (dirty && !busy ? t("未保存", "Unsaved") : "")}
               </span>
-            </div>
+              {dirty && <button type="button" className={s.secondary} disabled={busy}
+                onClick={() => changed.length > 1 ? setResetting(true) : reset()}>
+                <ControlIcon name="undo" size={16}/>
+                {t("撤销改动", "Discard edits")}
+              </button>}
+              {dirty && <button className={s.primary} type="submit" disabled={busy} aria-keyshortcuts="Control+s Meta+s">
+                <ControlIcon name="check" size={16}/>
+                {busy ? t("保存中…", "Saving…") : t("保存修改", "Save changes")}
+              </button>}
+            </div>}
           </div>
-          <aside className={s.previews}>
+          <aside className={s.previews} id="settings-preview">
             <div className={s.previewHeading}>
               <h2>{t("首页预览", "Homepage preview")}</h2>
               <div className={s.tabs} role="group" aria-label={t("预览语言", "Preview language")}>
@@ -189,10 +249,16 @@ export function SettingsWorkspace({ settings, locale, origin, children }: {
                 <button type="button" aria-pressed={previewEn} onClick={() => setPreviewEn(true)}>EN</button>
               </div>
             </div>
-            <div data-theme={draft.defaultTheme} className={s.homePreview}>
+            <div data-mode={draft.defaultTheme} className={css.front}>
               <small>{previewEn && draft.brandEn.trim() || draft.brandZh}</small>
-              <strong>{draft.heroTitle}</strong>
-              <div>✳　{previewEn ? "Editor's pick" : draft.featuredSectionTitle}</div>
+              <div className={css.mast}>
+                <strong>{draft.heroTitle || "Nav Atlas"}</strong>
+                <CatPlane/>
+              </div>
+              <div className={css.featured}>
+                <span>{previewEn ? "Editor's pick" : draft.featuredSectionTitle}</span>
+                <ControlIcon name="next" size={17}/>
+              </div>
             </div>
             <h2>{t("搜索结果预览", "Search preview")}</h2>
             <div className={s.snippet}>

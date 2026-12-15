@@ -4,7 +4,7 @@
 .insights h2 { margin:0; font-size:18px; font-weight:650; letter-spacing:-.025em; }
 .insights b { font-size:14px; font-weight:610; }
 .insights header,.times footer,.mapCaption,.mapCaption span { display:flex; align-items:center; justify-content:space-between; gap:8px; }
-.insights button { background:none; border:none; padding:0; font:inherit; color:inherit; cursor:pointer; }
+.insights :where(button) { background:none; border:none; padding:0; font:inherit; color:inherit; cursor:pointer; }
 .insights :is(button,[role=slider]):focus-visible { outline:2px solid var(--studio-accent); outline-offset:3px; }
 .split,.geoBody,.breakdowns { display:grid; gap:clamp(16px,2vw,32px); grid-template-columns:minmax(235px,1fr) minmax(0,2.1fr); }
 .split section,.geo { padding:clamp(18px,2vw,28px); border:1px solid var(--studio-line); border-radius:16px; background:var(--studio-surface); }
@@ -27,6 +27,21 @@
 .times footer { min-height:28px; font-size:13px; flex-wrap:wrap; }
 .times button { color:var(--studio-accent); }
 .geo { margin:24px 0 30px; }
+.waiting,.geoEmpty { display:flex; justify-content:space-between; align-items:center; gap:24px; }
+.waiting { padding:clamp(24px,4vw,60px); background:var(--studio-surface); border-radius:16px; border:1px solid var(--studio-line); }
+.waiting h2 { font-size:clamp(20px,2vw,28px); text-wrap:balance; }
+.waiting p { max-width:50ch; margin-top:12px; font-size:15px; line-height:1.8; }
+.pilot { width:clamp(100px,14vw,190px); flex:none; margin-inline:4%; }
+.pilot svg { width:100%; display:block; }
+.geoEmpty { margin-block:32px; flex-wrap:wrap; gap:8px 24px; }
+.geoEmpty p { margin-top:6px; }
+.geoEmpty button { min-height:44px; }
+@media(max-width:600px) {
+ .waiting { flex-direction:column-reverse; gap:18px; align-items:flex-start; }
+ .waiting p { font-size:14px; }
+ .pilot { margin:0; width:88px; }
+ .geoEmpty { margin-block:24px; }
+}
 .switcher { display:flex; gap:3px; padding:3px; border:1px solid var(--studio-line); border-radius:9px; font-size:13px; }
 .switcher button { font-weight:560; padding:7px 14px; color:var(--studio-muted); border-radius:6px; }
 .switcher button[aria-pressed=true],.switcher button:hover { background:var(--studio-tint); color:var(--studio-accent); }

@@ -21,7 +21,7 @@ export default async function TrafficPage({ searchParams }: {
   });
   const gaps = report.gaps.map(row => ({ ...row, found: hasPublicMatch(links, row.term) }))
     .sort((a, b) => Number(a.found) - Number(b.found));
-  const audience = view === "audience";
-  return <TrafficWorkspace locale={locale} report={{ ...report, popular, gaps }}
-    audience={audience} geo={audience ? await geoStatus() : undefined} />;
+  const section = view === "audience" || view === "engagement" ? view : "overview";
+  return <TrafficWorkspace key={section} locale={locale} report={{ ...report, popular, gaps }}
+    section={section} geo={section === "audience" ? await geoStatus() : undefined} />;
 }

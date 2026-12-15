@@ -10,6 +10,7 @@ import { TopicDesk, type Topic } from "./topic-desk";
 import type { geoStatus } from "@/lib/traffic-geo";
 
 import s from "./studio.module.css";
+import layout from "./reports.module.css";
 import css from "./traffic-workspace.module.css";
 
 type Report = Awaited<ReturnType<typeof trafficReport>>;
@@ -20,7 +21,7 @@ const Audience = dynamic(() => import("./traffic-insights"), {
 });
 type Props = {
   locale: AdminLocale;
-  audience: boolean;
+  section: "overview" | "engagement" | "audience";
   geo?: Awaited<ReturnType<typeof geoStatus>>;
   report: Omit<Report, "popular" | "gaps"> & {
     popular: (Report["popular"][number] & { title: string | null })[];
@@ -90,10 +91,13 @@ function Ranking({ title, rows, empty }: {
   </section>;
 }
 
-export function TrafficWorkspace({ locale, report, audience, geo }: Props) {
+export function TrafficWorkspace({ locale, report, section, geo }: Props) {
   const t = (zh: string, en: string) => locale === "zh" ? zh : en;
   const { trend, totals, popular, origins, searches, gaps, arrivals, measured } = report;
-  const [metric, setMetric] = useState<keyof typeof totals>("views");
+  const engagement = section === "engagement";
+  const metrics: (keyof typeof totals)[] = engagement ? ["clicks", "searches", "empty"] : ["views", "visits", "visitors"];
+  const [metric, setMetric] = useState(metrics[0]);
+  const url = (days: number, tab = section) => "/admin/traffic?days=" + days + (tab === "overview" ? "" : "&view=" + tab);
   const [day, setDay] = useState<number>();
   const [topic, setTopic] = useState<Topic>();
   const selected = trend[day ?? -1] ?? trend[trend.length - 1];
@@ -103,7 +107,7 @@ export function TrafficWorkspace({ locale, report, audience, geo }: Props) {
     clicks: t("外链点击", "Site clicks"),
     searches: t("站内搜索", "Searches"), empty: t("无结果搜索", "No results")
   };
-  const empty = !totals.views && !totals.clicks && !totals.searches;
+  const empty = engagement ? !totals.clicks && !totals.searches : !totals.views;
   const icons = { views: "globe", visits: "clock", visitors: "users", clicks: "link", searches: "search", empty: "compass" };
   const audienceMetric = (key: keyof typeof totals) => key === "visits" || key === "visitors";
   const unavailable = (row: typeof selected) => audienceMetric(metric) && row.views > 0 && !row.measured;
@@ -136,44 +140,37 @@ export function TrafficWorkspace({ locale, report, audience, geo }: Props) {
   const noClicks = t("有访客打开外部站点后，这里会显示点击次数。", "Clicks appear when visitors open a listed site.");
   return <div className={css.work}>
     <header className={s.head}>
-      <div>
-        <h1>{t("访问统计", "Analytics")}</h1>
-        <p>{t("前台活动 · 北京时间", "Public activity · UTC+8")}</p>
-      </div>
-      <div className={css.topActions}>
-      <button className={s.secondary} onClick={() => setTopic(gaps[0] || {term: searches[0]?.term || ""})}>
-        <SiteIcon name="pen" width={17}/>{t("选题工作台","Plan a guide")}
-      </button>
+      <h1>{t("访问统计", "Analytics")}</h1>
       <nav aria-label={t("统计周期", "Time period")} className={css.range}>
-        {[7, 30, 90].map(n => <Link key={n} href={"/admin/traffic?days=" + n + (audience ? "&view=audience" : "")}
-          prefetch={false} aria-current={trend.length === n ? "page" : undefined} onClick={() => setDay(undefined)}>
+        {[7, 30, 90].map(n => <Link key={n} href={url(n)} prefetch={false}
+          aria-current={trend.length === n ? "page" : undefined} onClick={() => setDay(undefined)}>
           {n + t(" 天", " days")}
         </Link>)}
       </nav>
-      </div>
     </header>
-    <nav className={css.tabs} aria-label={t("报表","Reports")}>
-      <Link href={"/admin/traffic?days="+trend.length} prefetch={false} aria-current={!audience ? "page" : undefined}>{t("访问概览","Overview")}</Link>
-      <Link href={"/admin/traffic?days="+trend.length+"&view=audience"} prefetch={false} aria-current={audience ? "page" : undefined}>{t("访客画像","Audience")}</Link>
+    <nav className={layout.tabs} aria-label={t("报表","Reports")}>
+      <Link href={url(trend.length,"overview")} prefetch={false} aria-current={section === "overview" ? "page" : undefined}>{t("访问概览","Overview")}</Link>
+      <Link href={url(trend.length,"engagement")} prefetch={false} aria-current={engagement ? "page" : undefined}>{t("点击与搜索","Engagement")}</Link>
+      <Link href={url(trend.length,"audience")} prefetch={false} aria-current={section === "audience" ? "page" : undefined}>{t("访客画像","Audience")}</Link>
     </nav>
-    {audience ? <Audience locale={locale} data={report.profile} views={totals.views} geo={geo}/> : <>
-    <section className={css.panel} data-empty={empty} aria-label={t("每日趋势", "Daily activity")}>
+    {section === "audience" ? <Audience locale={locale} data={report.profile} views={totals.views} geo={geo}/> : <>
+    <section className={css.panel} aria-label={t("每日趋势", "Daily activity")}>
       {empty && <div className={css.hero}>
         <FlightPrint />
         <div className={css.lead}>
           <div className={css.interval}>{date(trend[0].date)} — {date(trend[trend.length - 1].date)}</div>
-          <h2>{t("暂无访问记录", "No visits yet")}</h2>
-          <p>{t("首位访客到来后，这里会显示每日趋势。已登录管理员的浏览不计入统计。", "Trends appear after the first visit. Signed-in admins are excluded.")}</p>
+          <h2>{engagement ? t("暂无点击和搜索", "No clicks or searches yet") : t("暂无访问记录", "No visits yet")}</h2>
+          <p>{engagement ? t("访客打开外链或使用站内搜索后，这里会显示每日趋势。", "Trends appear when visitors follow a link or search the directory.") : t("首位访客到来后，这里会显示每日趋势。已登录管理员的浏览不计入统计。", "Trends appear after the first visit. Signed-in admins are excluded.")}</p>
           <a className={css.visit} href="/" target="_blank" rel="noopener noreferrer">{t("打开前台", "Open directory")}<ArrowUpRightIcon width={16} height={16}/></a>
         </div>
       </div>}
-      <div className={css.metrics}>
-        {(Object.keys(labels) as (keyof typeof labels)[]).map(key => <button key={key} disabled={empty}
-          aria-pressed={!empty && metric === key} onClick={() => { setMetric(key); setDay(undefined); }}>
+      {!empty && <div className={css.metrics}>
+        {metrics.map(key => <button key={key}
+          aria-pressed={metric === key} onClick={() => { setMetric(key); setDay(undefined); }}>
           <span><SiteIcon name={icons[key]} width={17} height={17}/>{labels[key]}</span>
           <strong>{audienceMetric(key) && totals.views && !measured ? "—" : totals[key].toLocaleString()}</strong>
         </button>)}
-      </div>
+      </div>}
       {!empty && <div className={css.chart}>
         <div className={css.readout} aria-live="polite">
           <strong>{labels[metric]}</strong>
@@ -213,23 +210,28 @@ export function TrafficWorkspace({ locale, report, audience, geo }: Props) {
           <div className={css.axis}>{[0, Math.floor(trend.length / 2), trend.length - 1].map(i =>
             <span key={i}>{date(trend[i].date)}</span>)}</div>
         </div>
-        {measured < totals.views && <p className={css.note}>{t(
+        {!engagement && measured < totals.views && <p className={css.note}>{t(
           `有 ${(totals.views - measured).toLocaleString()} 次浏览来自旧版或无法使用本地存储，未计入访问次数、独立访客及来源。`,
           `${(totals.views - measured).toLocaleString()} views predate tracking or lack storage. Visits, visitors and referrals exclude them.`)}</p>}
       </div>}
     </section>
-    {!empty && <section className={css.incoming}>
+    {!engagement && arrivals.length > 0 && <section className={css.incoming}>
       <div><h2>{t("访问来源", "Incoming traffic")}</h2>
         <p className={css.explain}>{t("按每次访问的首个入口统计。", "First entry point of each visit.")}</p>
       </div>
-      {!arrivals.length ? <p className={css.empty}>{t("暂无可归因的访问。", "No visits recorded yet.")}</p> :
-        <ol>{arrivals.map(({ channel, count }) => <li key={channel}>
+      <ol>{arrivals.map(({ channel, count }) => <li key={channel}>
           <span>{channelNames[channel]}</span>
           <i aria-hidden="true"><span style={{ width: 100 * count / totals.visits + "%" }}/></i>
           <small>{(100 * count / totals.visits).toFixed(1)}%</small><b>{count.toLocaleString()}</b>
-        </li>)}</ol>}
+        </li>)}</ol>
     </section>}
-    {!empty && <div className={css.columns}>
+    {engagement && <div className={css.planning}>
+      <button className={s.secondary} onClick={() => setTopic(gaps[0] || {term: searches[0]?.term || ""})}>
+        <SiteIcon name="pen" width={17}/>{t("选题工作台","Plan a guide")}
+      </button>
+      <p>{t("从站内搜索词出发，查缺少的网站，或起草一篇专题。","Use search terms to find gaps in the directory or start a guide.")}</p>
+    </div>}
+    {engagement && !empty && <div className={css.columns}>
       <Ranking title={t("热门站点", "Most clicked")} empty={noClicks}
         rows={popular.map(r => ({ label: r.title || t("已移除站点", "Removed site"), count: r.count,
           href: r.title ? "/admin/links?edit=" + encodeURIComponent(r.id) : undefined }))}/>
@@ -253,9 +255,10 @@ export function TrafficWorkspace({ locale, report, audience, geo }: Props) {
     </>}
     {topic && <TopicDesk topic={topic} en={locale === "en"} close={() => setTopic(undefined)} />}
     <footer className={css.foot}>
-      <Link href="/admin/links?new=1">{t("新增站点", "New site")} →</Link>
-      <Link href="/admin/seo">{t("搜索引擎曝光", "Search visibility")} →</Link>
-      <p>{t("保留最近 90 天的每日汇总。新版排除已登录管理员和可识别的自动化访问。不同设备、不同浏览器或清除本地存储后会分别计数。", "Daily totals for 90 days. New data excludes signed-in admins and recognized bots. Different browsers, devices and cleared storage count separately.")}</p>
+      <details>
+        <summary>{t("统计说明 · 北京时间", "How we count · UTC+8")}</summary>
+        <p>{t("保留最近 90 天的每日汇总。新版排除已登录管理员和可识别的自动化访问。不同设备、不同浏览器或清除本地存储后会分别计数。", "Daily totals for 90 days. New data excludes signed-in admins and recognized bots. Different browsers, devices and cleared storage count separately.")}</p>
+      </details>
     </footer>
   </div>;
 }

@@ -12,6 +12,7 @@ type Props = {
   automatic: IllustrationId;
   onChange: (value: string) => void;
   english: boolean;
+  suggestions?: 4 | 8;
 };
 
 function Print({ id, live }: { id: IllustrationId; live?: boolean }) {
@@ -190,7 +191,7 @@ export function IllustrationPicker(props: Props) {
   const { value, automatic, english, onChange } = props;
   const [open, setOpen] = useState(false);
   const active = isIllustrationId(value) ? value : null;
-  const quick = relatedPrints(automatic);
+  const quick = relatedPrints(automatic, props.suggestions);
   if (active && !quick.includes(active)) quick[quick.length - 1] = active;
 
   return (

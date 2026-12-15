@@ -54,7 +54,13 @@ function Finder({ pages, en, close }: Omit<Props, "onOpen"> & { close: () => voi
     ["/admin/guides?new=1", t("写专题", "New guide"), "book"],
     ["/admin/settings#description-model", t("大模型设置", "AI assistance"), "spark"]
   ];
-  const pageHits = (term ? [...actions, ...pages] : [...actions, pages[1], pages[4]])
+  const reports = [
+    ["/admin/traffic?view=engagement", t("点击与搜索 · 选题工作台", "Engagement · Plan a guide"), "chart"],
+    ["/admin/traffic?view=audience", t("访客画像 · 地域统计", "Audience · Locations"), "globe"],
+    ["/admin/seo?view=performance", t("搜索表现", "Search performance"), "search"],
+    ["/admin/seo?view=indexing", t("收录复查", "Indexing"), "search"]
+  ];
+  const pageHits = (term ? [...actions, ...pages, ...reports] : [...actions, pages[1], pages[4]])
     .filter(([, name]) => name.toLowerCase().includes(term.toLowerCase()))
     .map(([href,title,icon]) => ({href,title,icon,hint:t("前往", "Open")}));
   const results = [...pageHits, ...(term && ready ? found.sites : [])];

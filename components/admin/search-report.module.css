@@ -1,10 +1,14 @@
+.report { padding-top:6px; font-variant-numeric:tabular-nums; }
+.report > [role=alert] { color:var(--admin-status-broken); font-size:14px; }
+.report :is(button,a):focus-visible { outline:2px solid var(--studio-accent); outline-offset:3px; }
+.report p { max-width:68ch; }
 .numbers,.finding,.actions { display:flex; align-items:center; gap:16px; }
 .numbers { margin:22px 0 6px; flex-wrap:wrap; color:var(--studio-muted); font-size:13px; font-variant-numeric:tabular-nums; }
 .numbers div { flex:1; }
 .numbers strong { display:block; color:var(--studio-ink); margin-top:6px; font-size:clamp(17px,2vw,28px); font-weight:620; letter-spacing:-.03em; }
-.review { margin:24px 0; }
+.review { margin:32px 0; }
 .review h3 { margin:0; font-size:17px; }
-.finding { justify-content:space-between; padding:14px 0; border-bottom:1px solid var(--studio-line); font-size:14px; overflow-wrap:anywhere; line-height:1.55; }
+.finding { justify-content:space-between; padding:18px 0; border-bottom:1px solid var(--studio-line); font-size:14px; overflow-wrap:anywhere; line-height:1.55; }
 .finding p { color:var(--studio-muted); margin:4px 0 0; }
 .actions { flex:none; color:var(--studio-accent); font-weight:580; }
 .actions a:hover { text-decoration:underline; }
@@ -15,4 +19,31 @@
  .actions a { padding:8px 0; }
  .numbers { gap:8px; }
  .numbers button { width:100%; text-align:left; }
+}
+
+.loaded {
+  display:flex; align-items:center; gap:12px 20px; flex-wrap:wrap;
+  font-size:14px; padding:12px 0; border-block:1px solid var(--studio-line);
+}
+.loaded strong { flex:1 1 auto; overflow-wrap:anywhere; }
+.loaded button { min-height:44px; }
+.report table { font-variant-numeric:tabular-nums; }
+@media(max-width:600px) {
+  .loaded { gap:8px 14px; }
+  .loaded label { padding-inline:10px; }
+  .report table, .report thead, .report tbody { display:block; }
+  .report tr {
+    display:grid;
+    grid-template-columns:1.35fr 1fr 1fr 1fr;
+    align-items:center;
+    gap:6px;
+    border-bottom:1px solid var(--studio-line);
+    padding:14px 0;
+  }
+  .report tr :is(th,td):first-child { grid-column:1/-1; font-size:14px; line-height:1.6; }
+  .report tr > :is(th,td) { border:0; padding:0; font-size:13px; white-space:normal; overflow-wrap:anywhere; }
+  .report tr > :nth-child(2) { text-align:left; }
+  .report tr button { font-size:13px; min-height:44px; }
+  .report tr td:not(:first-child) { color:var(--studio-muted); }
+  .report :is(h2, h3) { font-size:17px; }
 }
