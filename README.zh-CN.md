@@ -51,6 +51,16 @@
 
 ## 快速开始
 
+**部署到服务器** · 准备好 Docker Compose，进入仓库的 `deploy/` 目录。将示例地址替换为你的域名：
+
+```sh
+sh atlas.sh install https://nav.example.com
+```
+
+在 `production.env` 查看随机生成的后台密码。后续运行 `sh atlas.sh update` 更新，或用 `sh atlas.sh rollback` 切回上一版。[离线安装和 1Panel 部署 →](DEPLOY.md)
+
+### 本地开发
+
 准备 Node.js 22（22.12 或更高的小版本）和 npm。默认用文件保存数据，无需安装数据库。
 
 ```sh

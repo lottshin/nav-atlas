@@ -4,6 +4,40 @@
 
 一台服务器、一个常驻的 Node 进程，就能运行前台、后台和可选的定时巡检。默认用文件存储，无需安装数据库。**先准备持久化目录和配置，再选一种启动方式。** 已在运行的站点请直接看[升级与回滚](#升级与回滚)。
 
+## Docker 快速安装
+
+首次安装使用独立的 [镜像版 Compose](deploy/compose.yaml)，不需要构建源码。需要 Linux amd64、Docker Compose v2（支持 `up --wait`）、OpenSSL、tar。已有 1Panel 编排请沿用原挂载和配置，直接看[升级与回滚](#升级与回滚)，不要另建一份空目录。
+
+从 [Releases](https://github.com/lottshin/nav-atlas/releases) 下载并解压 `*-install.tar.gz`，或克隆仓库。进入 `deploy/`，将域名改成自己的：
+
+```sh
+sh atlas.sh install https://nav.example.com
+```
+
+安装脚本会生成仅当前用户可读的 `production.env`。用户名是 `admin`，请在该文件中查看随机密码。将 HTTPS 站点反向代理至 `http://127.0.0.1:3000`，访问 `/admin`。如需改端口，安装前在该目录的 `.env` 单独一行写入 `NAV_PORT=13000`。数据保存在 Docker 命名卷 `catalogue`，不要执行 `down -v`。
+
+| 操作 | 在同一个 deploy 目录执行 |
+| --- | --- |
+| 更新到通过测试的主线版本 | `sh atlas.sh update` |
+| 指定版本或自己的镜像源 | `sh atlas.sh update 仓库地址:版本号` |
+| 切回上一个镜像 | `sh atlas.sh rollback` |
+| 查看状态 | `docker compose ps` |
+
+默认源为 `ghcr.io/lottshin/nav-atlas:latest`。使用其他仓库时每次指定完整镜像地址。首次安装也可在域名后加镜像地址。更新脚本只管理自己的文件模式实例：先拉取，镜像 ID 相同就退出；有变化时暂停原容器，将数据卷保存为 `.state/previous-data.tar`，再等待新容器健康。失败自动切回原镜像。**回退只切程序，不覆盖数据。** 快照只保留最近一次；另外备份整个部署目录和持久卷，尤其是 `production.env`。
+
+### 网络慢时离线安装
+
+在能访问 GitHub 的电脑下载同一 Release 的两个压缩包、`image-digest.txt` 和 `SHA256SUMS`，传到服务器。以下以 1.2.0 为例，替换成实际版本：
+
+```sh
+sha256sum -c SHA256SUMS
+docker load -i nav-atlas-1.2.0-linux-amd64.tar.gz
+tar -xzf nav-atlas-1.2.0-install.tar.gz
+cd deploy
+```
+
+首次安装运行 `sh atlas.sh offline ghcr.io/lottshin/nav-atlas:1.2.0 https://nav.example.com`。后续在原目录执行 `sh atlas.sh offline ghcr.io/lottshin/nav-atlas:1.2.0`，脚本不会联网拉取。1Panel 用户可以直接在「镜像 → 导入镜像」载入镜像包，选择导入的版本更新原编排。
+
 ## 准备数据和配置
 
 以下示例沿用 [Compose 文件](docker-compose.yml) 的相对路径。已有安装可以继续使用原来的目录，关键是容器更新后仍挂载同一份数据。
@@ -62,6 +96,12 @@ sudo chown 1000:1000 /opt/nav-website/shared/data
 服务器拉取 GHCR 较慢时，可以启用[镜像同步](.github/workflows/mirror-acr.yml)。在 GitHub 仓库 **Settings → Secrets and variables → Actions** 先添加两个仓库密钥 `ACR_USERNAME`、`ACR_PASSWORD`（使用有仓库推送权限的镜像服务登录名和访问密码），再添加仓库变量 `ACR_IMAGE`，值为阿里云仓库完整公网地址，形如 `<主机名>.cr.aliyuncs.com/<命名空间>/<仓库>`，不带协议或标签。未设置该变量时跳过同步。
 
 首次配置后，在 Actions 手动运行 **Mirror verified image to Alibaba Cloud**。之后每次推送到 main，CI 与 GHCR 发布均成功后才同步当前提交，核对提交和镜像摘要，再更新阿里云的 `latest`。服务器可从该仓库拉取 `sha-<短提交号>`；私有仓库另需配置拉取授权。同步不负责替换线上容器。
+
+个人版仓库只用于开发测试，正式部署可选择 GHCR、离线包或适用于生产的自有镜像仓库。镜像会先完整下载到构建机，再同步到目标仓库，避免上传慢时长时间占用源连接。
+
+### 维护者发布版本
+
+等待 `main` 上的 [Publish GHCR image](.github/workflows/publish-image.yml) 通过。它先运行 CI，再验证实际容器的安装、更新、持久化、手动回退和健康检查失败时的自动回退。确认 `package.json` 中的版本号没有发布过，再为该提交推送对应的 `vX.Y.Z` 标签。[Release 工作流](.github/workflows/release.yml) 复用这次构建，不重新打包源码；它检查镜像的提交标签、版本号和摘要，创建 GitHub Release、安装包、离线镜像及 SHA-256 校验清单。不要为旧版本补推标签覆盖更新的主次版本别名。
 
 ### 方式二 · 从源码构建
 

@@ -16,3 +16,13 @@ tmp*
 .gitignore
 .DS_Store
 *.tsbuildinfo
+deploy/*
+!deploy/healthcheck.cjs
+docker-compose.yml
+*.tar
+*.tar.gz
+*.zip
+.worktrees
+**/production.env
+**/.state
+prisma/*.db*

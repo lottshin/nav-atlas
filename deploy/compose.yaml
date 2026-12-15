@@ -1,0 +1,12 @@
+name: nav-atlas-standalone
+services:
+  nav-atlas:
+    image: ${NAV_IMAGE:-ghcr.io/lottshin/nav-atlas:latest}
+    restart: unless-stopped
+    env_file: ./production.env
+    ports:
+      - "127.0.0.1:${NAV_PORT:-3000}:3000"
+    volumes:
+      - catalogue:/app/data
+volumes:
+  catalogue:

@@ -51,6 +51,16 @@ Visitors searched for *sound effects* and found nothing. Was the entire director
 
 ## Quick start
 
+**Deploy on a server** · From `deploy/` with Docker Compose installed, replace the example URL:
+
+```sh
+sh atlas.sh install https://nav.example.com
+```
+
+Read the generated admin password in `production.env`. Use `sh atlas.sh update` for upgrades or `sh atlas.sh rollback` to restore the previous image. [Offline installation and 1Panel →](DEPLOY.en.md)
+
+### Local development
+
 Use Node.js 22 (22.12 or later) and npm. The default file store needs no database.
 
 ```sh

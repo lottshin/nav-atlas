@@ -2,7 +2,7 @@ name: Mirror verified image to Alibaba Cloud
 
 on:
   workflow_run:
-    workflows: [CI, Publish GHCR image]
+    workflows: [Publish GHCR image]
     types: [completed]
     branches: [main]
   workflow_dispatch:
@@ -22,14 +22,14 @@ jobs:
       (github.event_name == 'workflow_dispatch' ||
        (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success'))
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
     env:
       TARGET: ${{ vars.ACR_IMAGE }}
       SOURCE: ghcr.io/lottshin/nav-atlas
     steps:
-      # Whichever workflow finishes last can promote the exact same commit.
+      # Publication already requires CI and an isolated runtime smoke test.
       # Never check out upstream code or consume artifacts from a PR.
-      - name: Check current main and both push runs
+      - name: Check verified publication for current main
         id: gate
         env:
           GH_TOKEN: ${{ github.token }}
@@ -44,14 +44,8 @@ jobs:
             echo "Skipping an older commit."
             exit 0
           fi
-          for workflow in ci.yml publish-image.yml; do
-            result=$(gh api "$api/actions/workflows/$workflow/runs?head_sha=$REV&event=push&branch=main" --jq '.workflow_runs[0].conclusion // "pending"')
-            if [[ "$result" != success ]]; then
-              echo "$workflow: $result; no promotion."
-              if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then exit 1; fi
-              exit 0
-            fi
-          done
+          result=$(gh api "$api/actions/workflows/publish-image.yml/runs?head_sha=$REV&branch=main" --jq '.workflow_runs[0].conclusion // "pending"')
+          [[ "$result" == success ]] || { echo "Publication: $result"; exit 1; }
           echo "revision=$REV" >> "$GITHUB_OUTPUT"
 
       - name: Copy and verify the published image before promoting latest
@@ -80,8 +74,12 @@ jobs:
           src="docker://$SOURCE@sha256:$hash"
           revision=$(skopeo inspect --config "$src" | jq -r '.config.Labels["org.opencontainers.image.revision"]')
           [[ "$revision" == "$REV" ]]
+          # A slow upload must not leave an idle GitHub download socket open.
+          local_copy="dir:$RUNNER_TEMP/nav-atlas-image"
+          skopeo copy --all --preserve-digests --retry-times 3 "$src" "$local_copy"
+          [[ "$(skopeo inspect --raw "$local_copy" | sha256sum | cut -d' ' -f1)" == "$hash" ]]
           copy_tag() {
-            skopeo copy --all --preserve-digests --retry-times 3 "$src" "docker://$TARGET:$1"
+            skopeo copy --all --preserve-digests --retry-times 3 "$local_copy" "docker://$TARGET:$1"
             [[ "$(digest "$TARGET:$1")" == "$hash" ]]
           }
           copy_tag "$tag"

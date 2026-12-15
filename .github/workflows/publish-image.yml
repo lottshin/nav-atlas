@@ -2,61 +2,70 @@ name: Publish GHCR image
 
 on:
   push:
-    branches:
-      - main
-    tags:
-      - 'v*'
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
-  packages: write
 
 concurrency:
   group: publish-image-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref == 'refs/heads/main' }}
+  cancel-in-progress: true
 
 jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
   publish:
-    name: Build and publish image
+    needs: verify
     runs-on: ubuntu-latest
-    if: ${{ github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main' }}
-
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/lottshin/nav-atlas
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Log in to GHCR
-        uses: docker/login-action@v3
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Extract Docker metadata
-        id: meta
-        uses: docker/metadata-action@v6
-        with:
-          images: ghcr.io/lottshin/nav-atlas
-          flavor: |
-            latest=false
-          tags: |
-            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
-            type=sha,prefix=sha-,format=short,enable=${{ github.ref == 'refs/heads/main' }}
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=semver,pattern={{major}}
-
-      - name: Build and push image
+      - name: Build candidate
+        id: build
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: ./Dockerfile
+          platforms: linux/amd64
           push: true
-          tags: ${{ steps.meta.outputs.tags }}
+          tags: ${{ env.IMAGE }}:build-${{ github.run_id }}-${{ github.run_attempt }}
+          cache-from: type=gha,scope=nav-atlas
+          cache-to: type=gha,scope=nav-atlas,mode=max
           labels: |
-            ${{ steps.meta.outputs.labels }}
             org.opencontainers.image.source=https://github.com/lottshin/nav-atlas
+            org.opencontainers.image.revision=${{ github.sha }}
+      - name: Test the exact image and promote it
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          ref="$IMAGE@$DIGEST"
+          docker pull "$ref"
+          docker tag "$ref" nav-atlas:qa
+          docker build -t nav-atlas:upgrade - <<'EOF'
+          FROM nav-atlas:qa
+          LABEL nav.atlas.test=upgrade
+          EOF
+          docker build -t nav-atlas:broken - <<'EOF'
+          FROM nav-atlas:qa
+          HEALTHCHECK --interval=1s --timeout=2s --retries=1 CMD exit 1
+          EOF
+          sh deploy/smoke.sh "$ref" nav-atlas:upgrade nav-atlas:broken
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          docker buildx imagetools create -t "$IMAGE:sha-${GITHUB_SHA:0:7}" -t "$IMAGE:latest" "$ref"
+          docker buildx imagetools inspect --raw "$IMAGE:latest" > "$RUNNER_TEMP/index.json"
+          echo "${DIGEST#sha256:}  $RUNNER_TEMP/index.json" | sha256sum -c -

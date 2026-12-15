@@ -4,6 +4,40 @@
 
 One long-running Node.js process serves the directory, the admin area and optional scheduled link checks. The default file store needs no database. For a fresh install, prepare the data directory and settings below, then choose a deployment method. Already running Nav Atlas? Go to [upgrades and rollbacks](#upgrades-and-rollbacks).
 
+## Install with Docker
+
+Use the [image-based Compose project](deploy/compose.yaml) on a Linux amd64 host with Docker Compose v2 (including `up --wait`), OpenSSL and tar. **Existing 1Panel installations:** keep your current configuration and mounts; see [upgrades](#upgrades-and-rollbacks). This helper creates a separate, empty directory service.
+
+Extract the `*-install.tar.gz` archive from [Releases](https://github.com/lottshin/nav-atlas/releases) or clone the repository. From `deploy/`, substitute your own URL:
+
+```sh
+sh atlas.sh install https://nav.example.com
+```
+
+Sign in as `admin` with the generated password in the owner-only `production.env` file. Proxy HTTPS to `http://127.0.0.1:3000`; use `/admin` to sign in. For a different port, put `NAV_PORT=13000` in `.env` before installing. Docker stores the directory in the named volume `catalogue`. Do not run `down -v`.
+
+| Operation | Run from the original deploy directory |
+| --- | --- |
+| Update to the tested main image | `sh atlas.sh update` |
+| Use a specific version or registry | `sh atlas.sh update registry/path:version` |
+| Restore the previous image | `sh atlas.sh rollback` |
+| Check status | `docker compose ps` |
+
+The default is `ghcr.io/lottshin/nav-atlas:latest`. Specify a custom image after the URL on install and on each update. The helper manages its own file-mode installation only. It pulls first and skips unchanged image IDs. Before switching it stops the old service, saves the data volume to `.state/previous-data.tar`, then waits for container health. Failed starts automatically restore the previous image. **Rolling back code never overwrites live data.** Only the last snapshot is kept. Back up the volume and deployment directory separately, particularly `production.env`.
+
+### Offline installation
+
+Download both archives, `image-digest.txt` and `SHA256SUMS` from the same release and transfer them to the server. Replace 1.2.0 with the actual version.
+
+```sh
+sha256sum -c SHA256SUMS
+docker load -i nav-atlas-1.2.0-linux-amd64.tar.gz
+tar -xzf nav-atlas-1.2.0-install.tar.gz
+cd deploy
+```
+
+For a new site, run `sh atlas.sh offline ghcr.io/lottshin/nav-atlas:1.2.0 https://nav.example.com`. For an update run `sh atlas.sh offline ghcr.io/lottshin/nav-atlas:1.2.0` in the existing directory. Neither command pulls from a registry. In 1Panel, import the image archive under **Images → Import image**, then edit the original Compose project to use the imported tag.
+
 ## Prepare the host
 
 The [Compose file](docker-compose.yml) uses paths relative to the checkout. If you already have a working installation, keep your current paths and make sure the new container mounts the same data.
@@ -62,6 +96,12 @@ The [image workflow](.github/workflows/publish-image.yml) publishes `latest` and
 If GHCR downloads are slow, enable the [mirror workflow](.github/workflows/mirror-acr.yml). In GitHub **Settings → Secrets and variables → Actions**, add repository secrets `ACR_USERNAME` and `ACR_PASSWORD` for a registry login with push access. Then set the repository variable `ACR_IMAGE` to the full public registry address, e.g. `<host>.cr.aliyuncs.com/<namespace>/<repository>`, without a protocol or tag. The workflow skips mirroring if this variable is unset.
 
 Run **Mirror verified image to Alibaba Cloud** manually once after setup. On subsequent pushes to main, the mirror waits for CI and GHCR publication to succeed for the current commit and verifies the revision and digest before promoting `latest`. Pull `sha-<short commit>` from the mirror on the server; private repositories also require pull credentials. Mirroring does not replace running containers.
+
+Use Personal Edition for development and testing only. For production choose GHCR, an offline bundle or your own production registry. The runner stages the whole image locally before uploading it, so slow uploads do not hold the source connection open.
+
+### Publishing a release
+
+Wait for [Publish GHCR image](.github/workflows/publish-image.yml) on main to pass CI, a fresh install, an upgrade, a persistence check and both manual and failure-triggered rollback tests. Check that the version in `package.json` is new, then push a matching `vX.Y.Z` tag on that commit. The [release workflow](.github/workflows/release.yml) reuses the same image, checks the revision, version and digest, and creates a GitHub Release with an installer, offline image and SHA-256 checksums. Do not backfill older tags over newer major/minor aliases.
 
 ### Option B · Build from source
 

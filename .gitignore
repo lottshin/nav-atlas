@@ -1,5 +1,9 @@
 /node_modules
 /.next
+/deploy/production.env
+/deploy/.state/
+/deploy/*.tar*
+/deploy/.env
 /.worktrees
 /dist
 /coverage
