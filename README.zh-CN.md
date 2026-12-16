@@ -14,9 +14,9 @@
   <a href="#快速开始">快速开始</a> · <a href="docs/studio.md">工作台指南</a> · <a href="DEPLOY.md">部署指南</a>
 </p>
 
-![Nav Atlas 桌面端和手机端：浅色模式的游戏封面专题与深色模式的电影站点推荐](docs/images/directory-zh.webp)
+![Nav Atlas 桌面端和手机端：浅色模式的游戏封面专题与深色模式的专题列表](docs/images/directory-zh.webp)
 
-忘了上次记电影的那个网站叫什么？按 <kbd>/</kbd> 搜 **观影记录**，用方向键选中结果，按 <kbd>Enter</kbd> 打开。手机上可以横滑列表翻页。首页和专题共用深浅色偏好。
+想给海报找一组配色，想不起网站名？按 <kbd>/</kbd> 输入 **设计 配色**。两个词可以分别出现在分类和简介里。用方向键选中结果，按 <kbd>Enter</kbd> 打开。手机上横滑就能翻页。
 
 ## 纸飞机特送
 
@@ -25,7 +25,7 @@
 在电脑首页停留一会儿，小猫可能会飞到某个网站旁边。这时点它，拆到的就是那家网站。「我的收藏」在礼物窗口里，书签只在当前浏览器保存站点编号。
 
 <p align="center">
-  <img src="docs/images/air-mail-zh.gif" width="800" alt="小猫乘纸飞机送来礼盒，拆开后彩纸飞散，露出 Letterboxd 推荐票。" />
+  <img src="docs/images/air-mail-zh.gif" width="800" alt="小猫乘纸飞机送来礼盒，拆开后彩纸飞散，露出 Pexels 推荐票。" />
 </p>
 
 ## 把收藏夹编成专题
@@ -33,6 +33,13 @@
 **绿色海报**直接打开推荐的网站，**小猫插画封面**带你读一篇专题。封面随标题自动匹配，也可以从 12 张插画和 4 种底色里自己搭配。比如《独立游戏封面，缩成小图还认得出吗？》，就把四个网站串在一起，讲清楚做封面的哪一步能用上它们。
 
 ![Nav Atlas 工作台：批量收录入口、专题策展和首页精选](docs/images/studio-zh.webp)
+
+<details>
+<summary>看看纸飞机小猫的 12 张专题封面</summary>
+
+![纸飞机上的小猫玩游戏、拍电影、读书和画画等 12 幅插画](docs/images/guide-covers.webp)
+
+</details>
 
 1. **收录。** 一次粘贴最多 20 个网址，或导入浏览器书签。预览时可以改分类、改文案、从 168 幅插画里挑封面。确认后只保存勾选的站点。
 2. **策展。** 选一个具体问题，排好站点顺序，写下每一步的推荐理由。可选接入 AI，起草中英文文案；修改草稿不会改变已发布版本。
@@ -76,7 +83,7 @@
 sh atlas.sh install https://nav.example.com
 ```
 
-默认拉取通过测试的 `latest`。要固定版本，在域名后加 `ghcr.io/lottshin/nav-atlas:1.3.1`。将 HTTPS 反向代理到 `127.0.0.1:3000`，在 `/admin` 用 `admin` 和 `production.env` 中生成的密码登录。后续运行 `sh atlas.sh update` 更新，或用 `sh atlas.sh rollback` 切回上一版。[离线安装与其他部署方式 →](DEPLOY.md)
+默认拉取通过测试的 `latest`。要固定版本，在域名后加 `ghcr.io/lottshin/nav-atlas:1.4.0`。将 HTTPS 反向代理到 `127.0.0.1:3000`，在 `/admin` 用 `admin` 和 `production.env` 中生成的密码登录。后续运行 `sh atlas.sh update` 更新，或用 `sh atlas.sh rollback` 切回上一版。[离线安装与其他部署方式 →](DEPLOY.md)
 
 ### 本地开发
 

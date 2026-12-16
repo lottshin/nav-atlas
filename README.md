@@ -14,9 +14,9 @@
   <a href="#quick-start">Quick start</a> · <a href="docs/studio.en.md">Editor’s guide</a> · <a href="DEPLOY.en.md">Deploy</a>
 </p>
 
-![Nav Atlas on desktop and mobile: a featured guide in light mode and a film diary recommendation in dark mode](docs/images/directory-en.webp)
+![Nav Atlas on desktop and mobile: a featured guide in light mode and the guide library in dark mode](docs/images/directory-en.webp)
 
-Can’t remember the name of that film site? Press <kbd>/</kbd> and search for **film diary**. Use the arrow keys to pick a result and <kbd>Enter</kbd> to open it. Swipe through pages on mobile. Your light or dark theme follows you into guides.
+Need a palette for a poster? Press <kbd>/</kbd> and type **design color**. A site can match “design” in its category and “color” in its description. Pick a result with the arrow keys and press <kbd>Enter</kbd> to open it. On mobile, swipe to turn the page.
 
 ## Air mail
 
@@ -25,7 +25,7 @@ Tap the cat or pull the paper plane and release it for your daily delivery. Unwr
 Leave the desktop homepage idle for a little while and the pilot may land beside a site. Click the cat there to unwrap that very site. Open **Saved sites** inside the gift window. Bookmarks stay in this browser as site IDs.
 
 <p align="center">
-  <img src="docs/images/air-mail-en.gif" width="800" alt="The cat flies in, drops a parcel and reveals Letterboxd in a burst of confetti." />
+  <img src="docs/images/air-mail-en.gif" width="800" alt="The cat flies in, drops a parcel and reveals SimilarSites in a burst of confetti." />
 </p>
 
 ## From bookmarks to guides
@@ -33,6 +33,13 @@ Leave the desktop homepage idle for a little while and the pilot may land beside
 **Lime posters** open individual sites. **Illustrated guide covers** open guides you write. Pick one of 12 illustrations and four inks or let the title choose for you. For example, *Does your indie game cover work as a thumbnail?* brings together four sites, with a note on when to use each one.
 
 ![Nav Atlas Studio: batch intake, guides and the homepage lineup](docs/images/studio-en.webp)
+
+<details>
+<summary>See the paper plane pilot on all 12 guide covers</summary>
+
+![Twelve illustrations of the pilot playing games, making films, reading and more](docs/images/guide-covers.webp)
+
+</details>
 
 1. **Collect.** Paste up to 20 URLs at once or import browser bookmarks. Review categories and descriptions, choose from 168 illustrations and save only the sites you select.
 2. **Write.** Start with a question, order the sites and explain what to do at each step. An optional AI connection can draft copy in both languages. Edits stay private until you publish.
@@ -76,7 +83,7 @@ Name a category in Studio, paste a URL and review the result. Your first site is
 sh atlas.sh install https://nav.example.com
 ```
 
-The default is the tested `latest` image. To pin a release, append `ghcr.io/lottshin/nav-atlas:1.3.1` after the URL. Proxy HTTPS to `127.0.0.1:3000` and sign in at `/admin` as `admin` with the password generated in `production.env`. Use `sh atlas.sh update` for upgrades or `sh atlas.sh rollback` to restore the previous image. [Offline installation and other deployment options →](DEPLOY.en.md)
+The default is the tested `latest` image. To pin a release, append `ghcr.io/lottshin/nav-atlas:1.4.0` after the URL. Proxy HTTPS to `127.0.0.1:3000` and sign in at `/admin` as `admin` with the password generated in `production.env`. Use `sh atlas.sh update` for upgrades or `sh atlas.sh rollback` to restore the previous image. [Offline installation and other deployment options →](DEPLOY.en.md)
 
 ### Local development
 

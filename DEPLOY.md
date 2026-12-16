@@ -29,16 +29,16 @@ sh atlas.sh install https://nav.example.com
 
 ### 网络慢时离线安装
 
-在能访问 GitHub 的电脑下载同一 Release 的两个压缩包、`image-digest.txt` 和 `SHA256SUMS`，传到服务器。以下以 1.3.1 为例，替换成实际版本：
+在能访问 GitHub 的电脑下载同一 Release 的两个压缩包、`image-digest.txt` 和 `SHA256SUMS`，传到服务器。以下以 1.4.0 为例，替换成实际版本：
 
 ```sh
 sha256sum -c SHA256SUMS
-docker load -i nav-atlas-1.3.1-linux-amd64.tar.gz
-tar -xzf nav-atlas-1.3.1-install.tar.gz
+docker load -i nav-atlas-1.4.0-linux-amd64.tar.gz
+tar -xzf nav-atlas-1.4.0-install.tar.gz
 cd deploy
 ```
 
-首次安装运行 `sh atlas.sh offline ghcr.io/lottshin/nav-atlas:1.3.1 https://nav.example.com`。后续在原目录执行 `sh atlas.sh offline ghcr.io/lottshin/nav-atlas:1.3.1`，脚本不会联网拉取。如果原部署由你自行管理，导入镜像后，在原部署配置中改用对应的版本标签，保留原有挂载和环境变量。
+首次安装运行 `sh atlas.sh offline ghcr.io/lottshin/nav-atlas:1.4.0 https://nav.example.com`。后续在原目录执行 `sh atlas.sh offline ghcr.io/lottshin/nav-atlas:1.4.0`，脚本不会联网拉取。如果原部署由你自行管理，导入镜像后，在原部署配置中改用对应的版本标签，保留原有挂载和环境变量。
 
 ## 准备数据和配置
 
