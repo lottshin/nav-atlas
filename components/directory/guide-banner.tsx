@@ -1,15 +1,14 @@
-import { AtlasArt } from "./AtlasArt";
+import { guideArt, type GuideArt } from "@/lib/guide-art";
 import { ArrowUpRightIcon } from "@/components/icons";
 import styles from "./featured-banner.module.css";
 
-export type GuideSpotlight = {
+export type GuideSpotlight = GuideArt & {
   slug: string;
   title: string;
   titleEn?: string;
   intro: string;
   introEn?: string;
   count: number;
-  art?: { title: string; url: string; category?: string; description?: string; illustration?: string | null };
 };
 
 type Props = { guide: GuideSpotlight; english: boolean };
@@ -24,7 +23,7 @@ export function GuideFace({ guide, english }: Props) {
   const parts = title.match(/^(.{4,10}[，：。！？])(.{4,10})$/u);
   const lead = intro?.match(/^.{12,46}?[。！？]/u)?.[0] || intro;
   const sites = english ? (guide.count === 1 ? "site" : "sites") : "个网站";
-  const art = guide.art ?? { title: "Book", url: "", category: "效率协作" };
+  const art = guideArt(guide);
 
   return (
     <>
@@ -43,7 +42,7 @@ export function GuideFace({ guide, english }: Props) {
       </div>
       <span className={styles.read}>{english ? "Read guide" : "阅读专题"}<ArrowUpRightIcon width={18}/></span>
       <div className={styles.visual} key={guide.slug}>
-        <AtlasArt {...art} category={art.category ?? ""} motion />
+        <img src={art.src} alt="" draggable="false" />
       </div>
     </>
   );
@@ -52,7 +51,7 @@ export function GuideFace({ guide, english }: Props) {
 // The editor uses the identical artwork and type layout, but never links to an unpublished draft.
 export function GuideBanner({ guide, english }: Props) {
   return (
-    <div className={styles.banner} data-guide="true">
+    <div className={styles.banner} data-guide="true" style={{backgroundColor:guideArt(guide).color}}>
       <div className={styles.link}>
         <GuideFace guide={guide} english={english} />
       </div>

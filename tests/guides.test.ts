@@ -49,6 +49,16 @@ const draft: Guide = {
   items: ["second", "first"].map(linkId => ({ linkId, reason: "推荐理由", reasonEn: "" }))
 };
 
+it("keeps cover choices separate until publication and rejects unknown artwork", async () => {
+  const { draft: first } = await saveGuide({ ...draft, cover:"vinyl", ink:"blue" }, "publish");
+  const { draft: second } = await saveGuide({ ...first, cover:"flight", ink:"pine" }, "draft");
+  expect((await getPublishedGuides())[0]).toMatchObject({cover:"vinyl", ink:"blue"});
+  await expect(saveGuide({...second, cover:"../bad" as Guide["cover"]}, "publish")).rejects.toThrow("invalid");
+  await expect(saveGuide({...second, ink:"invalid" as Guide["ink"]}, "draft")).rejects.toThrow("invalid");
+  await saveGuide(second, "publish");
+  expect((await getPublishedGuides())[0]).toMatchObject({cover:"flight", ink:"pine"});
+});
+
 it("keeps draft edits private, preserves reading order and withdraws the public copy", async () => {
   const initial = await saveGuide(draft, "draft");
   expect(await getPublishedGuides()).toEqual([]);

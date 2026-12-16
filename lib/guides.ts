@@ -7,9 +7,10 @@ import { writeFileAtomic } from "./atomic-fs";
 import { getLinkRecords } from "./repository";
 import type { LinkRecord } from "./types";
 import { toSafeHttpUrl } from "./url-safety";
+import { covers, inks, type GuideArt } from "./guide-art";
 
 export type GuideItem = { linkId: string; reason: string; reasonEn: string };
-export type Guide = {
+export type Guide = GuideArt & {
   id: string;
   slug: string;
   title: string;
@@ -78,6 +79,8 @@ export async function saveGuide(input: Guide, intent: GuideIntent): Promise<Guid
     const titleEn = text(input.titleEn, 160);
     const intro = text(input.intro, 1200);
     const introEn = text(input.introEn, 1800);
+    if (input.cover !== undefined && !covers.some(([key]) => key === input.cover)) throw new GuideError("invalid");
+    if (input.ink !== undefined && !inks.some(([key]) => key === input.ink)) throw new GuideError("invalid");
     if (!title) throw new GuideError("title");
     const id = previous?.draft.id ?? randomUUID();
     const slug = text(input.slug, 80).toLowerCase() || previous?.draft.slug ||
@@ -102,6 +105,7 @@ export async function saveGuide(input: Guide, intent: GuideIntent): Promise<Guid
     }
     const now = new Date(Math.max(Date.now(), previous ? Date.parse(previous.draft.updatedAt) + 1 : 0)).toISOString();
     const draft: Guide = {
+      cover: input.cover, ink: input.ink,
       id, title, titleEn, intro, introEn, slug, items, featured: input.featured === true, createdAt: previous?.draft.createdAt ?? now,
       updatedAt: now, published: intent === "publish" || intent === "draft" && !!previous?.live
     };

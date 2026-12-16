@@ -32,6 +32,13 @@ vi.mocked(getPublicDirectoryCatalog).mockResolvedValue(catalog);
 const query = (params: string) => GET(new Request("https://nav.example/api/directory?" + params));
 
 describe("public directory windows", () => {
+  it("matches multilingual purpose labels and words across fields, still respecting scope", async () => {
+    const site = { ...catalog[0], displayChipPrimary:"配色灵感" };
+    for (const q of ["灵感 Ｓｉｔｅ", "palettes site", "site 设计", "color palettes"]) {
+      expect((await searchDirectory(normalizeSearchParams({q}), [site])).total).toBe(1);
+    }
+    expect((await searchDirectory(normalizeSearchParams({q:"site 设计",category:"other"}), [site])).total).toBe(0);
+  });
   it("only suggests searches with a result in the current category", async () => {
     const word = encodeURIComponent("blue garden xyz");
     const page = await (await query("q=" + word + "&category=art")).json();

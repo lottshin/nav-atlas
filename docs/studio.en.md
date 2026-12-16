@@ -10,7 +10,7 @@ Select **Quick find** or press `Cmd K` / `Ctrl K` to find a site by name or doma
 
 Swipe the results horizontally on mobile to change pages. Click the plane or pull sideways and release for a surprise. When a query returns nothing, alternatives come from the current catalog and filters. The search waits for input composition to finish.
 
-On a published guide, **Share** offers a language-specific link, a 1080 × 1440 PNG with a QR code, and the system share sheet where available. Link previews use a separate 1200 × 630 image. The image route uses only published content; withdrawing a guide disables its image. Set the correct public origin before distributing QR codes.
+On a published guide, **Share** offers a language-specific link, a 1080 × 1440 poster with a QR code, a 1200 × 630 landscape card and the system share sheet where available. The image route uses only published content. Withdrawing a guide disables both images. Set the correct public origin before distributing QR codes.
 
 ## Add your first site
 
@@ -82,14 +82,14 @@ Each batch covers up to eight fields. The editor shows the batch count before a 
 A guide answers a question using sites already in the directory. For example, a guide to designing a first game cover might start with a visual reference library, then explain how to use a layout tool.
 
 1. Go to **Guides → New guide**. Enter a title and introduction. Under **Options: English copy and address**, add English text and an optional address. Leave the address blank to generate one.
-2. Choose 1–60 sites under **Add from sites**. The picker excludes selected sites and shows up to 25 per page. Search or use the left and right arrows to browse. Fill in **Why this site?** for each one and use the up and down arrows to set the reading order. The first site supplies the cover illustration.
+2. Choose 1–60 sites under **Add from sites**. The picker excludes selected sites and shows up to 25 per page. Search or use the left and right arrows to browse. Fill in **Why this site?** for each one and use the up and down arrows to set the reading order. **Cover and poster** lets you choose an illustration and ink. Automatic choices follow the title and stay in place when you reorder sites.
 3. Select **Preview** to check the article or **Preview banner** to see the homepage treatment in either language. Neither action publishes anything.
 4. Turn on **Feature on homepage** if you want a banner, then select **Publish**. Use **View live** to open `/guides/<slug>`.
 
 | Action | What visitors see |
 | --- | --- |
 | Save draft | A new guide stays private. If a guide is already public, readers still see its last published version. |
-| Publish / Publish edits | The guide appears at `/guides`. Featured guides appear in blue banners, most recently published first, before the green site banners. |
+| Publish / Publish edits | The guide appears at `/guides`. Featured guides appear before individual sites, most recently published first. |
 | Turn off **Feature on homepage** and publish edits | The banner disappears. The guide remains available in the list and at its original URL. |
 | Unpublish | The public version disappears and the draft remains. Unpublish before changing a published guide’s address. |
 

@@ -8,7 +8,7 @@ export async function fetchWindow(query: string, signal?: AbortSignal): Promise<
   return response.json();
 }
 
-type Load = { key: string; page?: DirectoryWindow; failed?: boolean };
+type Load = { key: string; page?: DirectoryWindow; failed?: boolean; search?: boolean };
 
 export function useWindow(
   initial: SearchDirectoryParams, seed: DirectoryWindow, params: SearchDirectoryParams, offset: number, size: number
@@ -25,7 +25,7 @@ export function useWindow(
     const timer = window.setTimeout(async () => {
       try {
         const page = await fetchWindow(key, controller.signal);
-        if (!controller.signal.aborted) setResult({ key, page });
+        if (!controller.signal.aborted) setResult({ key, page, search: !!params.q });
       } catch {
         if (!controller.signal.aborted) setResult({ key, failed: true });
       }
@@ -34,10 +34,12 @@ export function useWindow(
       clearTimeout(timer);
       controller.abort();
     };
-  }, [key, delay, retry]);
+  }, [key, delay, retry, params.q]);
   const current = result?.key === key ? result : undefined;
   return {
     page: cached ? seed : current?.page,
+    // Leave the last page visible but inert while the next query is in flight.
+    previous: !cached && !current && params.q && result?.search && result.page?.rows.length ? result.page : undefined,
     failed: current?.failed,
     retry: () => { setResult(undefined); setRetry(value => value + 1); }
   };

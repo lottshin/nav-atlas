@@ -51,15 +51,12 @@ export async function DirectoryShell({ data, title, start }: {
     .slice(0, 3).map(({ slug, title, titleEn }) => ({ slug, title, titleEn })) : [];
   const featuredGuides = initial.category || initial.tag || initial.collection || title
     ? [] : published.filter(guide => guide.featured);
-  const artById = featuredGuides.length ? new Map(catalog.map(site => [site.id, site])) : null;
-  // Only send the visible excerpt and the first illustration, never the draft or the full article.
+  // Only expose the published excerpt and artwork choices.
   const guides = featuredGuides.map(guide => {
-    const first = artById?.get(guide.items[0]?.linkId);
     return {
       slug: guide.slug, title: guide.title, titleEn: guide.titleEn, count: guide.items.length,
       intro: Array.from(guide.intro).slice(0, 160).join(""), introEn: Array.from(guide.introEn).slice(0, 240).join(""),
-      art: first && { title: first.displayTitle, url: first.url, category: first.categoryName,
-        description: first.displayDescription, illustration: first.illustration }
+      cover: guide.cover, ink: guide.ink
     };
   });
   return (

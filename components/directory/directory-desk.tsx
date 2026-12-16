@@ -48,10 +48,10 @@ type DeskProps = {
 
 function Highlight({ text, term }: { text: string; term: string }) {
   if (!term) return text;
-  const start = text.toLowerCase().indexOf(term.toLowerCase());
-  if (start < 0) return text;
-  const end = start + term.length;
-  return <>{text.slice(0, start)}<mark>{text.slice(start, end)}</mark>{text.slice(end)}</>;
+  const words = term.normalize("NFKC").split(/\s+/).filter(Boolean).sort((a,b) => b.length-a.length);
+  if (!words.length) return text;
+  const pattern = words.map(word => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+  return text.split(new RegExp("(" + pattern + ")", "iu")).map((part, i) => i % 2 ? <mark key={i}>{part}</mark> : part);
 }
 
 function Poster({ site, number, term, english }: { site: SiteCard; number: number; term: string; english: boolean }) {
@@ -118,6 +118,7 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
   }
 
   const search = useRef<HTMLInputElement>(null);
+  const [explore, setExplore] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const { theme, toggleTheme } = usePublicTheme(defaultTheme);
@@ -166,16 +167,24 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
   const BrandLabel = home ? "h1" : "span";
   const ListHeading = home ? "h2" : "h1";
   const offset = page * perPage;
-  const { page: windowData, failed, retry } = useWindow(initial, seed, params, offset, perPage);
+  const { page: windowData, previous, failed, retry } = useWindow(initial, seed, params, offset, perPage);
+  const display = windowData ?? previous;
+  const examples = useMemo(() => {
+    if (initial.q) return [];
+    const labels = seed.rows.flatMap(site => [site.displayChipPrimary, site.displayChipSecondary]);
+    const localized = english ? labels.map(englishChip) : labels;
+    return [...new Set(localized.filter((label): label is string => !!label && label.length <= 22))].slice(0, 3);
+  }, [initial.q, seed.rows, english]);
+  const showExamples = explore && !query && composition === null && !!examples.length && !paletteOpen;
   const total = windowData?.total ?? 0;
   const tracking = useSearchTraffic(term, windowData?.total, !!initial.category || scoped);
   const trackInput = tracking.type;
   const pageCount = Math.ceil(total / perPage);
   const facets = windowData?.facets;
   const visible = useMemo(() => {
-    const items = windowData?.rows.slice(0, perPage) ?? [];
+    const items = display?.rows.slice(0, perPage) ?? [];
     return english ? items.map(localizeSite) : items;
-  }, [windowData, perPage, english]);
+  }, [display, perPage, english]);
   const active = visible[selected - offset] ?? visible[0];
   useLayoutEffect(() => {
     const previous = lastPage.current;
@@ -206,7 +215,7 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
     : t("搜网站，也可以搜「观影记录」", "Try “film diary”");
 
   const activeSlug = section?.slug ?? "";
-  const { tabs, line, leave } = useCategorySlide(activeSlug, english);
+  const { tabs, line, leave, content } = useCategorySlide(activeSlug, english);
 
   function resetSelection() {
     openWhenReady.current = false;
@@ -276,6 +285,7 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
         search.current?.select();
       }
       if (e.key === "Escape") {
+        setExplore(false);
         if (query) {
           changeQuery("");
         } else search.current?.blur();
@@ -385,9 +395,13 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
             </div>
             <p className={styles.slogan}>{siteSlogan(english)}</p>
           </div>
-          <form action="/search" role="search" className={styles.search} onSubmit={event => event.preventDefault()}>
+          <form action="/search" role="search" className={styles.search} onSubmit={event => event.preventDefault()}
+            onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setExplore(false); }}
+            data-busy={!windowData && !failed && !!term}>
             <SearchIcon />
             <input ref={search} value={composition ?? query} name="q" aria-label={placeholder} placeholder={placeholder}
+              onFocus={() => setExplore(true)} onClick={() => setExplore(true)}
+              aria-controls={showExamples ? "query-examples" : "site-results"}
               autoComplete="off" maxLength={512} enterKeyHint="go" autoCapitalize="off" spellCheck={false}
               onCompositionStart={() => { tracking.start(); setComposition(query); }}
               onCompositionEnd={e => { tracking.end(); changeQuery(e.currentTarget.value); }}
@@ -399,6 +413,13 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
               changeQuery("");
               search.current?.focus();
             }}>×</button> : <kbd>/</kbd>}
+            {showExamples && <div className={styles.examples} id="query-examples">
+              <span>{t("试试","Try")}</span>
+              {examples.map(word => <button key={word} type="button" onPointerDown={e => e.preventDefault()}
+                onClick={() => { changeQuery(word); search.current?.focus({ preventScroll:true }); }}>
+                {word}
+              </button>)}
+            </div>}
           </form>
         </section>
 
@@ -415,9 +436,9 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
             </Link>
           ))}
         </nav>
-        <main id="main-content" className={home ? styles.home : styles.workspace} data-category={categoryPage}>
+        <main ref={content} id="main-content" className={home ? styles.home : styles.workspace} data-category={categoryPage}>
           {home ? <FeaturedBanner guides={guides} sites={picks} count={pickCount} localize={english ? localizeSite : site => site} english={english} label={featuredLabel} />
-            : active ? <Poster site={active} number={active.serial} term={term} english={english} />
+            : active ? <div className={styles.preview} inert={!!previous}><Poster site={active} number={active.serial} term={term} english={english} /></div>
             : <div aria-hidden="true" className={styles.standby} data-loading={!windowData && !failed}>
                 <AtlasArt title="" url="" category="" illustration={windowData ? "magnifier" : "orbit"} motion={!!windowData}/>
               </div>}
@@ -443,7 +464,7 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
                 }))}
               </div>}
 
-            <div className={styles.list} ref={list} data-browse={!term} aria-busy={!windowData && !failed}
+            <div id="site-results" className={styles.list} ref={list} data-browse={!term} aria-busy={!windowData && !failed} inert={!!previous}
               onTouchStart={e => {
                 const p = e.touches[0];
                 swiping.current = pageCount > 1 && e.touches.length === 1 && p.clientX > 26 && p.clientX < innerWidth - 26
@@ -488,7 +509,7 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
                   <ArrowUpRightIcon />
                 </a>
               );})}
-              {!windowData && <div className={styles.empty} role="status">
+              {!display && <div className={styles.empty} role="status">
                 {failed ? <button type="button" onClick={retry}>{t("加载失败，点击重试", "Could not load. Retry")}</button>
                   : t("正在加载…", "Loading…")}
               </div>}

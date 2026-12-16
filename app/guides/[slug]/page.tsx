@@ -30,7 +30,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   const { guide, title, summary, en } = await detail(props);
   const path = "/guides/" + guide.slug;
   const meta = await siteMeta(path, title, summary.slice(0, 200), true, en);
-  const url = path + "/print?lang=" + (en ? "en" : "zh") + "&v=" + Date.parse(guide.updatedAt);
+  const url = path + "/print?lang=" + (en ? "en" : "zh") + "&v=3-" + Date.parse(guide.updatedAt);
   const images = [{ url: absolute(url) ?? url, width: 1200, height: 630, alt: title }];
   return { ...meta,
     openGraph: { ...meta.openGraph, type: "article", title, images, modifiedTime: guide.updatedAt,

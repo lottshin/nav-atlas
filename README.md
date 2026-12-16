@@ -30,13 +30,13 @@ Leave the desktop homepage idle for a little while and the pilot may land beside
 
 ## From bookmarks to guides
 
-**Lime posters** open individual sites. **Blue posters** open guides you write. For example, *Does your indie game cover work as a thumbnail?* brings together four sites, with a note on when to use each one.
+**Lime posters** open individual sites. **Illustrated guide covers** open guides you write. Pick one of 12 illustrations and four inks or let the title choose for you. For example, *Does your indie game cover work as a thumbnail?* brings together four sites, with a note on when to use each one.
 
 ![Nav Atlas Studio: batch intake, guides and the homepage lineup](docs/images/studio-en.webp)
 
 1. **Collect.** Paste up to 20 URLs at once or import browser bookmarks. Review categories and descriptions, choose from 168 illustrations and save only the sites you select.
 2. **Write.** Start with a question, order the sites and explain what to do at each step. An optional AI connection can draft copy in both languages. Edits stay private until you publish.
-3. **Share.** Readers can copy a link in their chosen language or save a portrait poster with a QR code. Each published guide also gets a landscape preview for social platforms.
+3. **Share.** Readers can copy a link in their chosen language, save a portrait poster with a QR code or download the landscape card used in link previews.
 
 ## Find your next guide
 

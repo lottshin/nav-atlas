@@ -1,6 +1,7 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { GuideFace, guideTitle, type GuideSpotlight } from "./guide-banner";
+import { guideArt } from "@/lib/guide-art";
 import { ArrowUpRightIcon } from "@/components/icons";
 import { artworkFor, type SiteCard } from "@/lib/directory-window";
 import { toSafeHref } from "@/lib/url-safety";
@@ -54,6 +55,7 @@ export function FeaturedBanner({ sites, guides, english, label, count: siteCount
   return (
     <section className={styles.banner} aria-label={english ? "Editor's picks" : "精选推荐"}
       data-guide={!!guide} data-paged={count > 1}
+      style={guide ? { "--guide-ink": guideArt(guide).color } as CSSProperties : undefined}
       data-back={direction < 0}
       onKeyDown={event => {
         if (count < 2 || event.altKey || event.metaKey || event.ctrlKey) return;

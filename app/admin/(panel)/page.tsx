@@ -9,6 +9,7 @@ import { getAdminOverviewPageData } from "@/lib/queries";
 import { englishCategory, englishTitle } from "@/lib/directory-english";
 import { getDomain } from "@/lib/utils";
 import { getGuideArchive } from "@/lib/guides";
+import { guideArt } from "@/lib/guide-art";
 import { patrolEnabled } from "@/lib/patrol";
 import c from "@/components/admin/operations.module.css";
 import s from "@/components/admin/studio.module.css";
@@ -43,11 +44,11 @@ export default async function Overview() {
   const editSite = (id: string) => "/admin/links?edit=" + encodeURIComponent(id);
   const picks = [
     ...guidePicks.map(({ guide, site }) => ({
-      site, guide: true, type: t("专题", "Guide"), name: (en && guide.titleEn) || guide.title,
+      site, guide: guideArt(guide), type: t("专题", "Guide"), name: (en && guide.titleEn) || guide.title,
       href: "/admin/guides?edit=" + encodeURIComponent(guide.id)
     })),
     ...featuredLinks.slice(0, 4).map(site => ({
-      site, guide: false, type: categoryName(site.categoryName), name: displayName(site), href: editSite(site.id)
+      site, guide: null, type: categoryName(site.categoryName), name: displayName(site), href: editSite(site.id)
     }))
   ].slice(0, 4);
 
@@ -86,9 +87,11 @@ export default async function Overview() {
           </div>
           {picks.length ? <div className={s.picks}>
             {picks.map(({site, href, name, type, guide}, i) =>
-              <Link className={s.pick} key={href} href={href} data-guide={guide} title={name}>
+              <Link className={s.pick} key={href} href={href} data-guide={!!guide} title={name}
+                style={guide ? {backgroundColor:guide.color} : undefined}>
                 <small><span>{String(i+1).padStart(2,"0")}　{type}</span><EditMark/></small>
-                <div><AtlasArt title={site.title} url={site.url} category={site.categoryName} description={site.description} illustration={site.illustration} coverUrl={guide ? undefined : site.coverUrl} motion/></div>
+                <div>{guide ? <img src={guide.src} alt=""/> :
+                  <AtlasArt title={site.title} url={site.url} category={site.categoryName} description={site.description} illustration={site.illustration} coverUrl={site.coverUrl} motion/>}</div>
                 <strong>{name}</strong>
               </Link>
             )}

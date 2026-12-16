@@ -1,3 +1,7 @@
 /* Use the theme set before hydration, including on direct visits to guides. */
 .sun, :global(html[data-theme="dark"]) .moon { display:none; }
 :global(html[data-theme="dark"]) .sun { display:block; }
+@media (prefers-reduced-motion:no-preference) {
+  .sun,.moon { animation:turn .32s cubic-bezier(.2,.78,.23,1); }
+  @keyframes turn { from { transform:rotate(-42deg) scale(.79); } }
+}

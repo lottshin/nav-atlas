@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { PublicTraffic } from "@/components/directory/public-traffic";
-import { AtlasArt } from "@/components/directory/AtlasArt";
+import { guideArt } from "@/lib/guide-art";
 import { ArrowUpRightIcon } from "@/components/icons";
 import { GuideControls } from "@/components/guides/language";
 import s from "@/components/guides/guides.module.css";
@@ -14,7 +14,7 @@ export async function generateMetadata() {
 }
 
 export default async function Guides() {
-  const { guides, en, sites } = await readGuides();
+  const { guides, en } = await readGuides();
   const brand = displayBrand(await readSettings());
   const title = en ? "Guides" : "专题";
   const schema = {
@@ -30,9 +30,9 @@ export default async function Guides() {
     <header><h1>{title}</h1><span>{guides.length} {en ? (guides.length === 1 ? "GUIDE" : "GUIDES") : "篇"}</span></header>
     {!guides.length && <p>{en ? "No guides have been published yet." : "还没有发布专题。"}</p>}
     {guides.map(guide => {
-      const first = sites.get(guide.items[0].linkId)!;
+      const art = guideArt(guide);
       return <Link key={guide.id} className={s.card} href={"/guides/" + guide.slug} prefetch={false}>
-        <div className={s.tile}><AtlasArt title={first.title} category="" url={first.url} description={first.description} illustration={first.illustration} coverUrl={first.coverUrl}/></div>
+        <div className={s.tile} style={{backgroundColor:art.color}}><img src={art.src} alt="" loading="lazy"/></div>
         <div>
           <small>{guide.items.length} {en ? (guide.items.length === 1 ? "SITE" : "SITES") : "个网站"}</small>
           <h2>{en && guide.titleEn || guide.title}</h2>

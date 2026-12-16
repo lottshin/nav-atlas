@@ -133,7 +133,14 @@
   from { opacity: .15; transform: translateX(calc(45px * var(--shift))) rotate(calc(8deg * var(--shift))) scale(.95); }
 }
 @keyframes text-in {
-  from { opacity: .15; transform: translateY(10px); }
+  from { opacity: .15; transform: translateX(calc(18px * var(--shift))); }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .banner { transition:background-color .28s ease; }
+  .track svg { transition:left .46s .06s cubic-bezier(.32,.06,.19,1), background-color .28s ease; }
+  .banner .controls button:active { transform:scale(.93); }
+  .banner[data-guide=true] .visual img { transition:transform .5s cubic-bezier(.17,.79,.22,1); }
+  .banner[data-guide=true] .link:is(:hover,:focus-visible) .visual img { transform:translateY(-2%) rotate(-3deg) scale(1.04); }
 }
 @container (max-width: 800px) {
   .banner .link { min-height: 237px; padding-bottom: 72px; }
@@ -165,7 +172,7 @@
 /* Editorial covers share the carousel geometry, while the type scales with the
    panel width so the same artwork also works in a narrow editor preview. */
 .banner[data-guide="true"] {
-  --atlas-poster: #3559d6;
+  --atlas-poster: var(--guide-ink, #3559d6);
   --pad: clamp(26px, 3.2vw, 52px);
   color: #fff;
 }
@@ -199,6 +206,7 @@
   -webkit-line-clamp: 1;
 }
 .banner[data-guide="true"] .visual { inset: 13% 4.8% 7% auto; width: 36%; }
+.banner[data-guide="true"] .visual img { width:100%; height:100%; object-fit:contain; }
 .banner[data-guide="true"] .controls button:hover { background: white; }
 .banner[data-guide="true"] :is(.link, .controls button, .allGuides):focus-visible {
   outline: 2px solid #fff;
@@ -267,6 +275,7 @@
   .banner[data-paged="true"] .read { left: auto; right: max(15px,5cqw); }
 }
 @container (max-width: 345px) {
+  .banner[data-guide=true] .copy h2 { font-size:clamp(16px,5.48cqw,18px); }
   .banner[data-guide="true"] .controls { gap: 5px; }
   .banner[data-guide="true"] .track { width: 30px; margin-inline: 7px; }
   .banner[data-guide="true"] .read svg { display: none; }

@@ -156,6 +156,7 @@
 }
 .pick[data-guide=true] { --atlas-poster:#3559d6; color:#fff; }
 .pick div { min-height:0; min-width:0; }
+.pick[data-guide=true] img { width:100%; height:100%; display:block; object-fit:contain; }
 .pick small svg { flex:none; }
 .pick small { display:flex; gap:6px; align-items:center; justify-content:space-between; font:520 12px var(--font-mono); }
 .pick strong { display:block; font-weight:770; letter-spacing:-.05em; font-size:clamp(19px,1.8vw,27px); }

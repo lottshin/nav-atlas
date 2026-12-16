@@ -12,6 +12,7 @@ import { GuideBanner } from "@/components/directory/guide-banner";
 import { GuideArticle } from "@/components/guides/guide-article";
 import { englishCategory, englishTitle } from "@/lib/directory-english";
 import type { Guide, GuideEntry, GuideIntent, GuideSite } from "@/lib/guides";
+import { coverPath, covers, guideArt, inks } from "@/lib/guide-art";
 import { getDomain } from "@/lib/utils";
 import { editGuide, findSites, recoverSites } from "./actions";
 import { useGuideWriter } from "./use-guide-writer";
@@ -64,7 +65,7 @@ export function Editor({ modelEnabled, loginId, current, hasLiveSites, selected,
   const initialExclude = JSON.stringify((current?.draft.items ?? []).map(item => item.linkId).sort());
   const available = options.rows.filter(site => !used.has(site.id));
   const missing = draft.items.some(item => !sites.has(item.linkId));
-  const first = sites.get(draft.items[0]?.linkId);
+  const art = guideArt(draft);
   const live = saved?.live;
   const publicNow = live && (live.updatedAt !== current?.live?.updatedAt || hasLiveSites);
   const onHomepage = Boolean(publicNow && live?.featured);
@@ -235,9 +236,7 @@ export function Editor({ modelEnabled, loginId, current, hasLiveSites, selected,
       {banner ? <>
         <GuideBanner guide={{
           ...draft,
-          count: draft.items.filter(item => sites.has(item.linkId)).length,
-          art: first ? { title: first.title, url: first.url, description: first.description, illustration: first.illustration,
-            category: categories.find(c => c.id === first.categoryId)?.name } : undefined
+          count: draft.items.filter(item => sites.has(item.linkId)).length
         }} english={previewEn} />
         <p className={studio.tip}>{draft.featured || onHomepage ? featureText :
           t("仅预览效果。要放到首页，请在编辑时开启「首页精选」并发布。", "Preview only. Enable Featured in the editor and publish to show this banner.")}</p>
@@ -257,6 +256,34 @@ export function Editor({ modelEnabled, loginId, current, hasLiveSites, selected,
               placeholder={t("适合谁？这些网站怎么搭配使用？", "Who is this for? How do these sites work together?")}
               onChange={event => patch({ intro: event.target.value })}/>
           </div>
+          <details className={css.edition}>
+            <summary>
+              <span style={{backgroundColor:art.color}}><img src={art.src} alt=""/></span>
+              <span>{t("专题封面与海报", "Cover and poster")}
+                <small>{t(art.cover[1], art.cover[2])} · {t(art.ink[1], art.ink[2])}</small>
+              </span>
+            </summary>
+            <div className={css.editionHead}>
+              {t("封面插画", "Illustration")}
+              <button type="button" aria-pressed={!draft.cover} onClick={() => patch({cover:undefined})}>{t("自动匹配","Auto")}</button>
+            </div>
+            <div className={css.coverOptions}>
+              {covers.map(([key, zh, english]) => <button type="button" key={key} aria-pressed={key===art.cover[0]}
+                onClick={() => patch({cover:key})}>
+                <img src={coverPath(key)} loading="lazy" alt=""/>{t(zh, english)}
+              </button>)}
+            </div>
+            <div className={css.editionHead}>
+              {t("底色", "Ink")}
+              <button type="button" aria-pressed={!draft.ink} onClick={() => patch({ink:undefined})}>{t("自动匹配","Auto")}</button>
+            </div>
+            <div className={css.inkOptions}>
+              {inks.map(([key, zh, english, color]) => <button type="button" key={key} aria-pressed={key===art.ink[0]}
+                onClick={() => patch({ink:key})}>
+                <span style={{background:color}}/>{t(zh, english)}
+              </button>)}
+            </div>
+          </details>
           <div className={css.feature}>
             <div>
               <button role="switch" aria-checked={!!draft.featured} aria-describedby="guide-feature-note"
@@ -288,7 +315,7 @@ export function Editor({ modelEnabled, loginId, current, hasLiveSites, selected,
         </div>
         <div className={css.items}>
           <h2>{t("推荐顺序", "Reading order")} · {draft.items.length}</h2>
-          {!draft.items.length && <p>{t("从站点库添加网站，第一个网站的插画将成为封面。", "Pick a site to begin. The first site's illustration becomes the cover.")}</p>}
+          {!draft.items.length && <p>{t("从站点库选择网站，再写下推荐理由。", "Pick a site and add a note about your choice.")}</p>}
           {draft.items.map((entry, i) => {
             const site = sites.get(entry.linkId);
             const name = site ? (en ? site.titleEn || englishTitle(site.title) : site.title) : t("该站点已移除", "Missing site");
@@ -369,7 +396,7 @@ export function Editor({ modelEnabled, loginId, current, hasLiveSites, selected,
       description={saved ? t("将恢复到上次保存的草稿，公开版不受影响。", "The last saved draft will be restored. The live version won’t change.")
         : t("将清空这篇新专题的内容，包括已选网站和推荐理由。", "This clears the new guide, including the selected sites and notes.")}
       cancelLabel={t("继续编辑", "Keep editing")} confirmLabel={t("放弃修改", "Discard edits")} destructive
-      onCancel={() => setConfirmation(null)} onConfirm={() => patch({ featured: false, ...(saved?.draft ?? empty) })} />}
+      onCancel={() => setConfirmation(null)} onConfirm={() => patch({ featured: false, cover: undefined, ink: undefined, ...(saved?.draft ?? empty) })} />}
     {confirmation === "withdraw" && live && <ConfirmDialog
       title={t("取消发布这篇专题？", "Unpublish this guide?")}
       description={t("专题会从前台撤下，原链接将无法访问。当前内容会保存为草稿。", "The guide and its public link will go offline. Your current edits will be saved as a draft.")}

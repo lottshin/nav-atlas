@@ -1,11 +1,13 @@
 .pilot {
+  position: relative;
   display: flex;
   align-items: center;
   width: min(162px, 100%);
   user-select: none;
   -webkit-user-select: none;
   min-height: 44px;
-  touch-action: manipulation;
+  touch-action: pan-y pinch-zoom;
+  -webkit-touch-callout:none;
 }
 .aircraft, .pilot svg {
   display: block;
@@ -35,7 +37,7 @@
 .pilot:has(.aircraft[data-flight]) { pointer-events: none; }
 .pilot[data-away="true"] .aircraft { opacity: 0; }
 .pilot:disabled .aircraft { opacity: .4; }
-.paw { transform-origin: 40px 65px; }
+.paw { transform-origin: -.5px 0; }
 .eyes { transform-origin: 65px 37px; }
 .pilot:focus-visible { outline: none; }
 .pilot:focus-visible .trail {
@@ -78,11 +80,21 @@
   65% { transform: rotate(-5deg); }
 }
 
-.pilot { touch-action:pan-y pinch-zoom; }
+.launch { display:none; }
+.pilot:has([data-pull]) .launch {
+  display:block; pointer-events:none; position:absolute; left:10%; width:80%; bottom:-3px;
+  height:2px; background:var(--atlas-line); border-radius:2px; color:var(--atlas-action);
+}
+.launch::before { content:""; display:block; background:currentColor; width:100%; height:100%; transform:scaleX(var(--tension,0)); }
+.launch span {
+  position:absolute; opacity:0; left:50%; top:5px; transform:translateX(-50%);
+  font-size:11px; line-height:1.4; white-space:nowrap; font-weight:600; background:var(--atlas-bg);
+}
+.pilot:has([data-pull=ready]) .launch span { opacity:1; }
 .pilot[aria-busy=true] { cursor:progress; }
 @media(prefers-reduced-motion:no-preference) {
  .aircraft:not([data-flight]) {
-   translate:var(--pull-x,0) 0;
+   translate:var(--pull-x,0) var(--pull-y,0);
    rotate:var(--pull-roll,0deg);
    transition:translate .38s cubic-bezier(.18,.92,.2,1.35),rotate .38s cubic-bezier(.18,.92,.2,1.35),transform .26s;
  }
@@ -91,5 +103,10 @@
    color:var(--atlas-action); opacity:1; stroke-width:3; animation:stream .34s linear infinite;
  }
  .pilot .aircraft[data-pull=ready] { scale:1.055; }
+ .pilot .aircraft[data-pull=ready] .scarf { animation-duration:.42s; }
+ .pilot .aircraft[data-pull=ready] .paw { animation:wave .56s ease-in-out; }
+ .pilot .aircraft:not([data-flight],[data-pull]) > svg { transition:transform .36s cubic-bezier(.23,.92,.3,1.25); }
+ .pilot:is(:hover,:focus-visible) .aircraft:not([data-flight],[data-pull]) > svg { transform:translate(3%, -2%) rotate(2deg); }
+ .aircraft .eyes > g { transition:transform .12s ease-out; }
  .pilot:active .aircraft:not([data-flight],[data-pull]) { transform:scale(.92) rotate(-6deg); }
 }

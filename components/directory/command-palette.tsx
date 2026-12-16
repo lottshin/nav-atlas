@@ -45,12 +45,13 @@ export function CommandPalette({ open, items, theme, english, onClose, onToggleT
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
+  const [composing, setComposing] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(0);
 
   const [matches, setMatches] = useState<{ query: string; rows: CommandItemRecord[] }>();
   const key = new URLSearchParams({ mode: "commands", q: query.trim(), lang: english ? "en" : "zh" }).toString();
   useEffect(() => {
-    if (!open) return;
+    if (!open || composing) return;
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       try {
@@ -63,7 +64,7 @@ export function CommandPalette({ open, items, theme, english, onClose, onToggleT
       }
     }, 90);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [open, key]);
+  }, [open, key, composing]);
 
   const filteredItems = useMemo(() => {
     const keyword = query.trim().toLowerCase();
@@ -104,6 +105,7 @@ export function CommandPalette({ open, items, theme, english, onClose, onToggleT
     const node = dialog.current;
     const trigger = document.activeElement;
     setQuery("");
+    setComposing(false);
     setSelectedIndex(0);
     node.showModal();
     return () => {
@@ -113,7 +115,7 @@ export function CommandPalette({ open, items, theme, english, onClose, onToggleT
   }, [open]);
 
   function handleKeyDown(event: KeyboardEvent<HTMLDialogElement>) {
-    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (composing || event.nativeEvent.isComposing || event.keyCode === 229) return;
     const buttons = event.currentTarget.querySelectorAll("button");
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
       event.preventDefault();
@@ -154,6 +156,8 @@ export function CommandPalette({ open, items, theme, english, onClose, onToggleT
           <input
             ref={input} maxLength={512}
             value={query}
+            onCompositionStart={() => setComposing(true)}
+            onCompositionEnd={() => setComposing(false)}
             onChange={(event) => { setQuery(event.target.value); setSelectedIndex(0); }}
             className="palette-input"
             aria-label={english ? "Search commands and sites" : "搜索命令和站点"}
@@ -163,9 +167,9 @@ export function CommandPalette({ open, items, theme, english, onClose, onToggleT
         </div>
         <div className="palette-list">
           {filteredItems.length === 0 ? (
-            <div className="palette-empty">
+            <div className="palette-empty" role="status">
               <SparkIcon className="palette-icon" />
-              <span>{matches?.query !== key ? "…" : english ? "No matching commands." : "没有匹配的命令。"}</span>
+              <span>{matches?.query !== key ? (english ? "Searching…" : "正在查找…") : english ? "No sites or commands found." : "没有找到相关站点或命令"}</span>
             </div>
           ) : null}
           {filteredItems.map((item, index) => (

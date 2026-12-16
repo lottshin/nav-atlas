@@ -1,6 +1,7 @@
 import { publicOrigin } from "@/lib/site-meta";
 import { readGuides } from "@/lib/guides-public";
 import { guidePrint } from "@/lib/guide-print";
+import { guideArt } from "@/lib/guide-art";
 
 export async function GET(request: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -11,8 +12,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
   const en = query.get("lang") === "en";
   const portrait = query.get("format") === "poster";
   const origin = publicOrigin() ?? new URL(request.url);
-  const url = new URL("/guides/" + slug + (en ? "?lang=en" : ""), origin).href;
+  const url = new URL("/guides/" + slug + "?lang=" + (en ? "en" : "zh"), origin).href;
+  const art = guideArt(guide);
   const bytes = await guidePrint({
+    cover: art.cover[0], ink: art.ink[0],
     en, portrait, url, title: en && guide.titleEn || guide.title, intro: en && guide.introEn || guide.intro,
     names: guide.items.map(item => {
       const site = sites.get(item.linkId)!;
@@ -21,6 +24,6 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
   });
   return new Response(new Uint8Array(bytes), { headers: {
     "Content-Type": "image/png", "Cache-Control": "public, max-age=0, must-revalidate",
-    "Content-Disposition": (query.has("download") ? "attachment" : "inline") + '; filename="guide-' + slug + '.png"'
+    "Content-Disposition": (query.has("download") ? "attachment" : "inline") + '; filename="guide-' + slug + (portrait ? "-poster" : "-card") + (en ? "-en" : "-zh") + '.png"'
   } });
 }

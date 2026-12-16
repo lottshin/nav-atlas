@@ -15,6 +15,7 @@ let departure: Departure | undefined;
 export function useCategorySlide(slug: string, english: boolean) {
   const tabs = useRef<HTMLElement>(null);
   const line = useRef<HTMLSpanElement>(null);
+  const content = useRef<HTMLElement>(null);
 
   function leave(event: MouseEvent<HTMLAnchorElement>, destination: string) {
     if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.defaultPrevented) return;
@@ -41,6 +42,10 @@ export function useCategorySlide(slug: string, english: boolean) {
     nav.scrollLeft = origin.scroll;
     const end = marker.getBoundingClientRect();
     const dx = origin.left - end.left;
+    const enter = content.current?.animate([
+      { opacity:.56, transform:"translateX(" + (dx > 0 ? -15 : 15) + "px)" },
+      { opacity:1, transform:"none" }
+    ], {duration:270, easing:"cubic-bezier(.19,.76,.19,1)"});
     const width = origin.width / Math.max(1, end.width);
     const stretch = Math.min(.38, Math.abs(dx) / (end.width * 8));
     const slide = marker.animate([
@@ -49,8 +54,8 @@ export function useCategorySlide(slug: string, english: boolean) {
       { transform: "none" }
     ], { duration: 420, easing: "cubic-bezier(.3, .04, .2, 1)" });
     nav.scrollTo({ left: center, behavior: "smooth" });
-    return () => slide.cancel();
+    return () => { slide.cancel(); enter?.cancel(); };
   }, [english, slug]);
 
-  return { tabs, line, leave };
+  return { tabs, line, leave, content };
 }

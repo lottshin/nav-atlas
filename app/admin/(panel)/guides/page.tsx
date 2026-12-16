@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { AtlasArt } from "@/components/directory/AtlasArt";
+import { guideArt } from "@/lib/guide-art";
 import { ArrowUpRightIcon } from "@/components/icons";
 import studio from "@/components/admin/studio.module.css";
 import { getAdminLocale } from "@/lib/admin-locale-server";
@@ -35,13 +36,11 @@ export default async function GuideDesk({ searchParams }: Props) {
       categories={categories.map(({ id, name }) => ({ id, name }))} en={en} />;
   }
 
-  const categoryNames = new Map(categories.map(category => [category.id, category.name]));
   const rows = guides.map(({ draft, live }) => {
     const current = live?.items.filter(item => sites.has(item.linkId)) ?? [];
     const published = current.length > 0;
     const included = draft.items.filter(item => sites.has(item.linkId));
-    const first = sites.get(included[0]?.linkId) ?? sites.get(current[0]?.linkId);
-    return { draft, live, first, published, count: included.length };
+    return { draft, live, art:guideArt(draft), published, count: included.length };
   });
   const filters = [
     { key: "all", name: en ? "All" : "全部", count: rows.length },
@@ -75,7 +74,7 @@ export default async function GuideDesk({ searchParams }: Props) {
       </div> : !visible.length && <p className={css.noResults}>
         {en ? "No matching guides." : "没有符合条件的专题。"} <Link href="/admin/guides">{en ? "Show all" : "查看全部"}</Link>
       </p>}
-      {visible.map(({ draft, live, first, published, count }) => {
+      {visible.map(({ draft, live, art, published, count }) => {
         const missing = draft.items.length - count;
         const status = !live ? (en ? "Draft" : "草稿") : !published ? (en ? "No live sites" : "已发布站点均已移除") :
           live.featured ? (en ? "Featured" : "首页展示中") : (en ? "Published" : "已发布");
@@ -86,10 +85,8 @@ export default async function GuideDesk({ searchParams }: Props) {
         const editHref = "/admin/guides?edit=" + encodeURIComponent(draft.id);
         return <article key={draft.id} className={css.row}>
           <Link href={editHref} className={css.entry}>
-            <span className={css.art} data-draft={!published}>
-              {first ? <AtlasArt title={first.title} url={first.url} category={categoryNames.get(first.categoryId) ?? ""}
-                description={first.description} illustration={first.illustration} />
-                : <AtlasArt url="" title="" category="" illustration="book" />}
+            <span className={css.art} style={{backgroundColor:art.color}}>
+              <img src={art.src} loading="lazy" alt=""/>
             </span>
             <div className={css.copy}>
               <div className={css.meta}>

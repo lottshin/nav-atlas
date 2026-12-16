@@ -1,11 +1,13 @@
-import { englishCategory, englishDescription, englishTitle } from "@/lib/directory-english";
+import { englishCategory, englishChip, englishDescription, englishTitle } from "@/lib/directory-english";
 import type { FacetOption, PublicDirectoryLink, SearchDirectoryParams, SearchDirectoryResult, SearchSort } from "@/lib/types";
 
 export function englishSearchText(link: PublicDirectoryLink) {
   return [
     link.titleEn || englishTitle(link.displayTitle),
     link.descriptionEn || englishDescription(link.displayDescription),
-    englishCategory(link.categoryName)
+    englishCategory(link.categoryName),
+    englishChip(link.displayChipPrimary),
+    englishChip(link.displayChipSecondary)
   ]
     .join(" ").toLowerCase();
 }
@@ -23,6 +25,8 @@ function createSearchText(link: PublicDirectoryLink) {
     link.url,
     link.normalizedDomain,
     link.categoryName,
+    link.displayChipPrimary,
+    link.displayChipSecondary,
     englishSearchText(link),
     ...link.tags.map((tag) => tag.name),
     ...link.collections.map((collection) => collection.name),
@@ -31,22 +35,30 @@ function createSearchText(link: PublicDirectoryLink) {
     link.metadata?.siteName ?? ""
   ]
     .join(" ")
-    .toLowerCase();
+    .normalize("NFKC").toLowerCase();
   documents.set(link, text);
   return text;
 }
 
-function computeRelevance(link: PublicDirectoryLink, keyword: string) {
+function termsFor(value: string) {
+  const keyword = value.normalize("NFKC").trim().toLowerCase().replace(/\s+/g, " ");
+  return { keyword, terms: [...new Set(keyword.split(" "))] };
+}
+
+function computeRelevance(link: PublicDirectoryLink, { keyword, terms }: ReturnType<typeof termsFor>) {
   if (!keyword) {
     return 0;
   }
 
   const searchText = createSearchText(link);
-  if (!searchText.includes(keyword)) {
-    return -1;
-  }
+  // Allow words from different fields, but prefer the intact phrase.
+  const exact = searchText.includes(keyword);
+  if (!exact && (terms.length < 2 || !terms.every(term => searchText.includes(term)))) return -1;
 
-  let score = 0;
+  let score = exact ? 16 : 0;
+  const name = link.displayTitle.normalize("NFKC").toLowerCase();
+  if (name === keyword || link.titleEn?.toLowerCase() === keyword || link.normalizedDomain === keyword) score += 24;
+  if (link.displayChipPrimary?.includes(keyword) || link.displayChipSecondary?.includes(keyword)) score += 3;
 
   if (link.title.toLowerCase().includes(keyword) || link.titleEn?.toLowerCase().includes(keyword)) score += 4;
   if (link.displayTitle.toLowerCase().includes(keyword)) score += 3;
@@ -59,7 +71,7 @@ function computeRelevance(link: PublicDirectoryLink, keyword: string) {
 }
 
 export function hasPublicMatch(links: PublicDirectoryLink[], term: string) {
-  const keyword = term.trim().toLowerCase();
+  const keyword = termsFor(term);
   return links.some(link => computeRelevance(link, keyword) >= 0);
 }
 
@@ -139,7 +151,7 @@ function sortPublicLinks(links: PublicDirectoryLink[], sort: SearchSort, scores:
 }
 
 function filterPublicLinks(links: PublicDirectoryLink[], params: SearchDirectoryParams, scores: Map<string, number>) {
-  const keyword = params.q.trim().toLowerCase();
+  const query = termsFor(params.q);
 
   return links.filter((link) => {
     if (params.category && link.categorySlug !== params.category && link.categoryId !== params.category) {
@@ -166,8 +178,8 @@ function filterPublicLinks(links: PublicDirectoryLink[], params: SearchDirectory
       return false;
     }
 
-    if (keyword) {
-      const relevance = computeRelevance(link, keyword);
+    if (query.keyword) {
+      const relevance = computeRelevance(link, query);
       if (relevance < 0) return false;
       scores.set(link.id, relevance);
     }

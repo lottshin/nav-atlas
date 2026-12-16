@@ -3,11 +3,10 @@ import { createHash } from "node:crypto";
 import qr from "qrcode-generator";
 import sharp from "sharp";
 import { publicTitle } from "./site-brand";
+import { guideArt, type GuideArt } from "./guide-art";
 
-type Print = { title: string; intro: string; names: string[]; url: string; en: boolean; portrait: boolean };
+type Print = GuideArt & { title: string; intro: string; names: string[]; url: string; en: boolean; portrait: boolean };
 const ink = "#111622";
-const lime = "#bbf554";
-const blue = "#304fd1";
 const cache = new Map<string, Promise<Buffer>>();
 
 const escapeText = (text: string) => text.replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
@@ -63,36 +62,42 @@ function artwork(input: Print) {
     wrap(value, width / size - 1, max).map((line,i) => text(x,y+i*size*(bold ? 1.2 : 1.5),line,size,bold,color)).join("");
   const count = names.length + (en ? names.length === 1 ? " site" : " sites" : " 个站点");
   const host = new URL(url).host;
-  const seed = createHash("sha256").update(url).digest()[0];
-  const motif = Array.from({length: 22}, (_,i) =>
-    '<ellipse cx="0" cy="0" rx="207" ry="74" transform="rotate(' + (i*6.7 + seed%80) + ')"/>').join("");
-  const plane = '<path fill="white" stroke="' + ink + '" stroke-width="5" stroke-linejoin="round" d="M-145 -44L154 -106 4 110-21 7Z M4 110L19 34 154-106 101 88 19 34Z"/>' +
-    '<path d="M-21 7L154-106 19 34 4 110Z"/><path fill="' + blue + '" stroke="' + ink + '" stroke-width="4" d="M4 110L19 34 50 54Z"/>';
-  const rows = names.slice(0,names.length === 4 ? 4 : 3).map((name,i) => text(74,965+i*58,"0"+(i+1),23,false,"#b9caff") +
-    lines(138,965+i*58,name,34,842,1,true,"#fff")).join("");
-  const size = portrait ? 76 : 62;
-  const field = portrait ? 930 : 690;
+  const { color, accent } = guideArt(input);
+  const size = portrait ? 76 : 58;
+  const field = portrait ? 946 : 662;
   const breaks = title.split(/(?<=[，：。？])/u).filter(Boolean);
   const heading = breaks.length === 2 && breaks.every(part => part.length >= 4 && part.length * size <= field)
     ? breaks : wrap(title, field/size-1,3);
-  const y = portrait ? 224 : 202;
+  const y = portrait ? 211 : 205;
+  const last = y + Math.round((heading.length-1)*size*1.17);
+  const rows = names.slice(0,names.length === 4 ? 4 : 3).map((name,i) =>
+    text(70,976+i*58,"0"+(i+1),23,true,color) + lines(143,976+i*58,name,34,841,1,true)).join("");
   return '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '" font-family="Arial, Noto Sans CJK SC, Hiragino Sans GB, sans-serif" fill="' + ink + '">' +
-    '<rect width="100%" height="100%" fill="' + lime + '"/>' +
-    '<path d="M68 111H' + (w-68) + '" stroke="' + ink + '" stroke-width="2"/>' +
-    text(68,78,publicTitle(en),34,true) + text(w-320,75,en ? "GUIDE   /   " + count : "专题精选   /   " + count,24,true) +
-    (portrait ? '<path d="M-5 716C360 478 288 842 175 725S331 507 534 648" stroke="' + ink + '" stroke-width="4" stroke-dasharray="10 10" fill="none"/>' : '') +
-    '<g transform="' + (portrait ? "translate(645 705) scale(1.3)" : "translate(935 365) scale(.97)") + '">' +
-    '<g fill="none" stroke="' + ink + '" stroke-width="2.1">' + motif + '</g>' + plane + '</g>' +
-    heading.map((row,i) => text(65,y+Math.round(i*size*1.2),row,size,true)).join("") +
+    '<rect width="100%" height="100%" fill="' + color + '"/>' +
+    '<path d="M68 111H' + (w-68) + '" stroke="white" stroke-opacity=".5" stroke-width="2"/>' +
+    text(68,78,publicTitle(en),34,true,"white") + text(w-324,75,en ? "GUIDE   /   " + count : "专题精选   /   " + count,24,true,accent) +
+    heading.map((row,i) => text(65,y+Math.round(i*size*1.17),row,size,true,"white")).join("") +
     (portrait
-      ? '<rect y="880" width="1080" height="560" fill="' + blue + '"/>' + rows +
-        text(72,1152,names.length > 4 ? (en ? "+ " + (names.length-3) + " more" : "另有 " + (names.length-3) + " 个站点") : "",24,false,"white") +
-        '<path d="M0 1185H1080" stroke="white" stroke-opacity=".7" stroke-width="2" stroke-dasharray="10 10"/>' +
-        lines(70,1270,host,44,700,1,true,"white") +
-        text(72,1358,en ? "Scan to open the guide  ↗" : "扫码阅读完整专题  ↗",28,false,lime) +
+      ? '<path d="M-15 793C130 732 222 556 146 570S99 810 305 684M787 553Q937 502 1080 617" fill="none" stroke="' + accent + '" stroke-width="4" stroke-dasharray="12 14"/>' +
+        '<rect y="895" width="1080" height="545" fill="#fbf9f2"/>' + rows +
+        text(72,1152,names.length > 4 ? (en ? "+ " + (names.length-3) + " more" : "另有 " + (names.length-3) + " 个站点") : "",24,false,color) +
+        '<path d="M0 1185H1080" stroke="' + color + '" stroke-width="2" stroke-dasharray="10 10"/>' +
+        lines(70,1270,host,44,700,1,true) +
+        text(72,1358,en ? "Scan to open the guide" : "扫码阅读完整专题",28,true,color) +
         '<g transform="translate(807 1211)">' + stamp(url) + '</g>'
-      : lines(68, y+Math.round((heading.length-1)*size*1.2)+68, intro,26,618,3) +
-        lines(68,568,host,24,600,1,true)) + '</svg>';
+      : lines(68, last+68, intro,26,618,3,false,"white") +
+        lines(68,568,host,24,600,1,true,accent)) + '</svg>';
+}
+
+async function render(input: Print) {
+  const { src } = guideArt(input);
+  const box = input.portrait ? 455 : 384;
+  const art = await sharp("public" + src).resize(box, box, {
+    fit:"contain", background:"#00000000"
+  }).png().toBuffer();
+  return sharp(Buffer.from(artwork(input))).composite([{
+    input:art, left:input.portrait ? 312 : 751, top:input.portrait ? 426 : 175
+  }]).png().toBuffer();
 }
 
 // Cache only rendered bytes. The route rechecks publication and computes the
@@ -101,7 +106,7 @@ export function guidePrint(input: Print) {
   const key = createHash("sha256").update(JSON.stringify(input)).digest("hex");
   const hit = cache.get(key);
   if (hit) return hit;
-  const bytes = sharp(Buffer.from(artwork(input))).png().toBuffer().catch(e => { cache.delete(key); throw e; });
+  const bytes = render(input).catch(e => { cache.delete(key); throw e; });
   if (cache.size >= 16) cache.delete(cache.keys().next().value!);
   cache.set(key, bytes);
   return bytes;
