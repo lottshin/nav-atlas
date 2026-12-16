@@ -3,7 +3,7 @@
 <p align="center"><strong>A collection of little-known corners of the web.</strong><br/>A self-hosted directory that turns bookmarks into guides in English and Chinese.</p>
 
 <p align="center">
-  <a href="https://nav.lshinve.top/"><strong>Live demo ↗</strong></a> &nbsp; · &nbsp;
+  <a href="https://nav.lshinve.top/"><strong>Live demo · 众所周知导航 ↗</strong></a> &nbsp; · &nbsp;
   <a href="https://github.com/lottshin/nav-atlas/releases/latest">Latest release</a> &nbsp; · &nbsp;
   <a href="DEPLOY.en.md#install-with-docker">Install with Docker</a>
 </p>
@@ -83,7 +83,7 @@ Name a category in Studio, paste a URL and review the result. Your first site is
 sh atlas.sh install https://nav.example.com
 ```
 
-The default is the tested `latest` image. To pin a release, append `ghcr.io/lottshin/nav-atlas:1.4.0` after the URL. Proxy HTTPS to `127.0.0.1:3000` and sign in at `/admin` as `admin` with the password generated in `production.env`. Use `sh atlas.sh update` for upgrades or `sh atlas.sh rollback` to restore the previous image. [Offline installation and other deployment options →](DEPLOY.en.md)
+The default is the tested `latest` image. To pin a release, append `ghcr.io/lottshin/nav-atlas:1.4.1` after the URL. Proxy HTTPS to `127.0.0.1:3000` and sign in at `/admin` as `admin` with the password generated in `production.env`. Use `sh atlas.sh update` for upgrades or `sh atlas.sh rollback` to restore the previous image. [Offline installation and other deployment options →](DEPLOY.en.md)
 
 ### Local development
 

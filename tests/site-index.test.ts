@@ -1,7 +1,8 @@
 import { afterEach, expect, it, vi } from "vitest";
 import sitemap from "@/app/sitemap";
 import manifest from "@/app/manifest";
-import { displayBrand, siteNameFor } from "@/lib/site-brand";
+import { directoryDescription, displayBrand, siteAliases, siteNameFor, siteSlogan } from "@/lib/site-brand";
+import { readFileSync } from "node:fs";
 import { siteMeta, structuredData } from "@/lib/site-meta";
 import { DEFAULT_SETTINGS } from "@/lib/utils";
 import { categoryHeading, categorySummary } from "@/lib/category-copy";
@@ -34,6 +35,36 @@ it("uses the visitor language for the tab and keeps page context in share cards"
   const guide = await siteMeta("/guides/film", "Film guide");
   expect(guide.title).toBe("Film guide · As we all know");
   expect(guide.openGraph?.title).toBe("Film guide · As we all know");
+});
+
+it("uses the same recognizable name in copy, site aliases and the default search snippet", async () => {
+  const brand = displayBrand(DEFAULT_SETTINGS);
+  const aliases = siteAliases(brand.zh, brand, "nav.example.test");
+  expect(aliases).toEqual(["众所周知导航", "As we all know", "Nav Atlas", "nav.example.test"]);
+  expect(siteSlogan(false, brand.zh)).toContain(aliases[0]);
+  const meta = await siteMeta("/");
+  expect(meta.description).toContain("众所周知导航，按用途找小众网站");
+  expect(meta.openGraph?.description).toBe(meta.description);
+  expect(siteAliases(brand.en, brand)).toContain("众所周知");
+  locale.value = "en";
+  expect((await siteMeta("/")).description).toContain("Search by task");
+});
+
+it("respects custom labels and copy in self-hosted directories", () => {
+  const brand = { zh: "图鉴", en: "Index", title: "Index", featured: "推荐" };
+  expect(siteAliases("图鉴", brand)).toEqual(["Index"]);
+  expect(siteSlogan(false, brand.zh)).not.toContain("众所周知");
+  expect(directoryDescription("", false, "图鉴")).toMatch(/^图鉴/);
+  expect(directoryDescription("自己的简介", false)).toBe("自己的简介");
+});
+
+it("publishes a fixed, square PNG icon alongside vector and legacy icons", async () => {
+  const icons = (await manifest()).icons ?? [];
+  const png = icons.find(icon => icon.sizes === "96x96");
+  expect(png).toMatchObject({ src: "/favicon-96x96.png", type: "image/png" });
+  const bytes = readFileSync("public" + png?.src);
+  expect(bytes.toString("ascii", 1, 4)).toBe("PNG");
+  expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([96, 96]);
 });
 
 it("distinguishes category pages and uses just the current page's examples", async () => {

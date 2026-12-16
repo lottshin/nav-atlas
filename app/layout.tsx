@@ -23,7 +23,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const english = await publicEnglish();
   return {
     title: publicTitle(english),
-    description: directoryDescription(heroSubtitle, english),
+    description: directoryDescription(heroSubtitle, english, siteName),
     applicationName: siteNameFor(siteName, english),
     verification: { google: process.env.GOOGLE_SITE_VERIFICATION?.trim() || undefined },
     ...(metadataBase ? { metadataBase } : {}),
@@ -31,6 +31,7 @@ export async function generateMetadata(): Promise<Metadata> {
     icons: {
       icon: [
         { url: brandIcons.ico, type: "image/x-icon", sizes: "16x16 24x24 32x32 48x48 64x64 96x96 128x128 256x256" },
+        { url: brandIcons.png, type: "image/png", sizes: "96x96" },
         { url: brandIcons.svg, type: "image/svg+xml", sizes: "any" }
       ],
       apple: [

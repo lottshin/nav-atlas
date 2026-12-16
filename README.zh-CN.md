@@ -1,9 +1,9 @@
 <h1 align="center"><img src="app/icon.svg" width="32" height="32" alt="" />&nbsp; Nav Atlas</h1>
 
-<p align="center"><strong>众所周知，收藏一些鲜为人知的好网站。</strong><br/>一个可以自己部署的中英文导航站。把收藏夹里的好网站，编成别人用得上的专题。</p>
+<p align="center"><strong>众所周知导航，收藏鲜为人知的好网站。</strong><br/>一个可以自己部署的中英文导航站。把收藏夹里的好网站，编成别人用得上的专题。</p>
 
 <p align="center">
-  <a href="https://nav.lshinve.top/"><strong>在线体验 ↗</strong></a>　·　
+  <a href="https://nav.lshinve.top/"><strong>打开众所周知导航 ↗</strong></a> ·
   <a href="https://github.com/lottshin/nav-atlas/releases/latest">下载正式版</a>　·　
   <a href="DEPLOY.md#docker-快速安装">Docker 安装</a>
 </p>
@@ -83,7 +83,7 @@
 sh atlas.sh install https://nav.example.com
 ```
 
-默认拉取通过测试的 `latest`。要固定版本，在域名后加 `ghcr.io/lottshin/nav-atlas:1.4.0`。将 HTTPS 反向代理到 `127.0.0.1:3000`，在 `/admin` 用 `admin` 和 `production.env` 中生成的密码登录。后续运行 `sh atlas.sh update` 更新，或用 `sh atlas.sh rollback` 切回上一版。[离线安装与其他部署方式 →](DEPLOY.md)
+默认拉取通过测试的 `latest`。要固定版本，在域名后加 `ghcr.io/lottshin/nav-atlas:1.4.1`。将 HTTPS 反向代理到 `127.0.0.1:3000`，在 `/admin` 用 `admin` 和 `production.env` 中生成的密码登录。后续运行 `sh atlas.sh update` 更新，或用 `sh atlas.sh rollback` 切回上一版。[离线安装与其他部署方式 →](DEPLOY.md)
 
 ### 本地开发
 

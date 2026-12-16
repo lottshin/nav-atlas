@@ -393,7 +393,7 @@ export function DirectoryDesk({ categories, seed, picks, pickCount, siteCount, h
               <PaperPilot count={giftCount} getGift={gift} english={english}
                 patrol={home && !paletteOpen && !!visible.length} scope={JSON.stringify(params)} />
             </div>
-            <p className={styles.slogan}>{siteSlogan(english)}</p>
+            <p className={styles.slogan}>{siteSlogan(english, zhBrand)}</p>
           </div>
           <form action="/search" role="search" className={styles.search} onSubmit={event => event.preventDefault()}
             onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setExplore(false); }}

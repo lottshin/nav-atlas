@@ -40,6 +40,7 @@ export default async function CategoryPage(props: CategoryPageProps) {
   const { data, start, rows, en, title, summary, path, index } = await listing(props);
   const schema = {
     "@context": "https://schema.org", "@type": "CollectionPage", name: title,
+    isPartOf: { "@type": "WebSite", "@id": absolute("/#website") },
     description: summary, url: absolute(path), inLanguage: en ? "en" : "zh-CN",
     breadcrumb: { "@type": "BreadcrumbList", itemListElement: [
       { "@type": "ListItem", position: 1, name: publicTitle(en), item: absolute("/") },

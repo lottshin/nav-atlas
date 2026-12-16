@@ -57,7 +57,7 @@ export default async function Seo() {
         </div>
         <small>{origin?.origin || t("尚未配置公开域名","Public origin missing")}</small>
         <strong>{publicTitle(locale === "en")}</strong>
-        <p>{directoryDescription(store.settings.heroSubtitle, locale === "en")}</p>
+        <p>{directoryDescription(store.settings.heroSubtitle, locale === "en", store.settings.siteName)}</p>
         {local && <p className={s.tip}>{t("当前为本地预览，请勿提交本地地址。","Local preview. Do not submit this address.")}</p>}
       </div>
       <div className={s.paper+" "+c.sitemap}>

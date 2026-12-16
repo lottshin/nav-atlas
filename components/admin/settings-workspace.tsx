@@ -217,7 +217,7 @@ export function SettingsWorkspace({ settings, locale, origin, children }: {
                   {suggestion.button}
                 </div>
                 <textarea id="site-description" {...field("heroSubtitle")} rows={4} maxLength={240}
-                  placeholder={directoryDescription("", previewEn)} />
+                  placeholder={directoryDescription("", previewEn, draft.siteName)} />
               </div>
               <details>
                 <summary>{t("页脚引言与后台名称", "Footer quote and dashboard name")}</summary>
@@ -264,7 +264,7 @@ export function SettingsWorkspace({ settings, locale, origin, children }: {
             <div className={s.snippet}>
               <small>{origin}</small>
               <strong>{publicTitle(previewEn)}</strong>
-              <p>{directoryDescription(draft.heroSubtitle, previewEn)}</p>
+              <p>{directoryDescription(draft.heroSubtitle, previewEn, draft.siteName)}</p>
             </div>
           </aside>
         </div>

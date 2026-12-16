@@ -23,8 +23,13 @@ export function pageTitle(english: boolean, section?: string) {
   return [section?.trim(), publicTitle(english)].filter(Boolean).join(" · ");
 }
 
-export function siteSlogan(english: boolean) {
-  return english ? "A collection of little-known corners of the web." : "众所周知，收藏一些鲜为人知的好网站。";
+const directoryName = "众所周知导航";
+
+export function siteSlogan(english: boolean, zhBrand = publicTitle(false)) {
+  if (english) return "A collection of little-known corners of the web.";
+  return zhBrand === publicTitle(false)
+    ? directoryName + "，收藏鲜为人知的好网站。"
+    : "收藏鲜为人知的好网站。";
 }
 
 // Older stores used the project name or just the English label for both locales.
@@ -38,15 +43,26 @@ export function customDirectoryDescription(subtitle: string) {
   return text === "按分类浏览 AI、设计、影视与高频工具网站。" ? "" : text;
 }
 
-export function directoryDescription(subtitle: string, english: boolean) {
+export function siteAliases(name: string, brand: ReturnType<typeof displayBrand>, hostname?: string) {
+  // Put the distinctive, visible directory name before broader fallbacks.
+  const names = [
+    brand.zh === publicTitle(false) ? directoryName : "",
+    brand.zh, brand.en, brand.title, hostname || ""
+  ];
+  return [...new Set(names)].filter(alias => alias && alias !== name);
+}
+
+export function directoryDescription(subtitle: string, english: boolean, siteName = "") {
   const custom = customDirectoryDescription(subtitle);
   if (custom) return custom;
-  return siteSlogan(english) + (english
-    ? " Browse design resources, developer tools and films, or tap the paper plane for a surprise pick."
-    : "按分类找设计素材、开发工具、影视和实用网站，也可以点纸飞机，随机发现一个好站。");
+  const name = siteNameFor(siteName, english);
+  if (english) return name + " is a curated web directory. Search by task, from picking colors to keeping a film diary, or pull the paper plane for a surprise pick.";
+  const label = name === publicTitle(false) ? directoryName : name;
+  return label + "，按用途找小众网站。搜「设计 配色」找灵感，搜「观影记录」找电影手账，也可以拉动纸飞机，拆开今天的网站推荐。";
 }
 
 export const brandIcons = {
+  png: "/favicon-96x96.png",
   svg: "/icon.svg?v=pilot1",
   ico: "/favicon.ico?v=pilot1",
   apple: "/apple-icon.png?v=pilot1"

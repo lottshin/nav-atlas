@@ -1,5 +1,5 @@
-import { absolute, publicEnglish, siteMeta, structuredData } from "@/lib/site-meta";
-import { directoryDescription, displayBrand, publicTitle, siteNameFor, siteSlogan } from "@/lib/site-brand";
+import { absolute, publicEnglish, publicOrigin, siteMeta, structuredData } from "@/lib/site-meta";
+import { directoryDescription, displayBrand, siteAliases, siteNameFor, siteSlogan } from "@/lib/site-brand";
 import { englishCategory } from "@/lib/directory-english";
 import { DirectoryShell } from "@/components/directory/directory-shell";
 import { getHomePageData } from "@/lib/queries";
@@ -23,11 +23,12 @@ export default async function HomePage({ searchParams }: {
   const website = {
     "@context": "https://schema.org",
     "@type": "WebSite",
+    "@id": absolute("/#website"),
     name,
-    alternateName: [...new Set([publicTitle(false), publicTitle(true), brand.zh, brand.en, brand.title])].filter(alias => alias && alias !== name),
+    alternateName: siteAliases(name, brand, publicOrigin()?.hostname),
     url: absolute("/"),
-    description: directoryDescription(data.settings.heroSubtitle, en),
-    slogan: siteSlogan(en),
+    description: directoryDescription(data.settings.heroSubtitle, en, data.settings.siteName),
+    slogan: siteSlogan(en, brand.zh),
     hasPart: data.categories.filter(category => category.links.length).map(category => ({
       "@type": "CollectionPage",
       name: en ? englishCategory(category.name) : category.name,

@@ -19,6 +19,7 @@ export default async function Guides() {
   const title = en ? "Guides" : "专题";
   const schema = {
     "@context": "https://schema.org", "@type": "CollectionPage", name: title, url: absolute("/guides"),
+    isPartOf: { "@type": "WebSite", "@id": absolute("/#website") },
     mainEntity: { "@type": "ItemList", itemListElement: guides.map((guide, i) => ({
       "@type": "ListItem", position: i + 1, name: en && guide.titleEn || guide.title, url: absolute("/guides/" + guide.slug)
     })) }

@@ -31,7 +31,7 @@ export async function siteMeta(path: string, name?: string, summary?: string, in
   const english = en ?? await publicEnglish();
   const siteName = siteNameFor(settings.siteName, english);
   const title = pageTitle(english, name);
-  const description = summary?.trim() || directoryDescription(settings.heroSubtitle, english);
+  const description = summary?.trim() || directoryDescription(settings.heroSubtitle, english, settings.siteName);
   const canonical = absolute(path);
   const image = absolute("/opengraph-image.png?v=atlas120");
   return {
